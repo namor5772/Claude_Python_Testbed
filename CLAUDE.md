@@ -24,7 +24,7 @@ taskkill //F //IM pythonw.exe 2>/dev/null; taskkill //F //IM python.exe 2>/dev/n
 # macOS:
 pkill -f "python.*MyAgent.py" 2>/dev/null; pkill -f "python.*SelfBot.py" 2>/dev/null
 python -m unittest discover -s tests -t .          # the characterization suite (stdlib unittest)
-ruff check MyAgent.py myagent/                     # baseline 42 findings, all E402 — judge NEW findings only
+ruff check MyAgent.py myagent/                     # baseline 43 findings, all E402 — judge NEW findings only
 ```
 Tests: `tests/_util.py` builds bare mixin hosts via `__new__` (no Tk, keys or network); widget tests build real
 widgets on a withdrawn or transparent root and skip without a display; the five `tests/check_*_live.py` are hand-run
@@ -36,8 +36,8 @@ module-by-module test history: `docs/claude/commands-and-tests.md`.
 
 ## Project Structure
 One line per item; each item's full contract and history: `docs/claude/project-structure.md`.
-- `MyAgent.py` — entry point (`__init__` + main) for the tkinter autonomous agent; `App` inherits 27 mixins from `myagent/`; providers Anthropic, OpenAI, Google, xAI, Moonshot, Ollama
-- `myagent/` — the mixins, one module per concern: `constants.py` (tool schemas, safety patterns, models, pricing tables), the provider callers (`anthropic_` / `openai_` / `gemini_` / `xai_` / `kimi_` / `ollama_mixin.py`), `streaming_mixin.py` (the agentic loop, `_execute_tool`, cost log), `ui_` / `state_` / `instructions_` / `skills_` / `chat_` / `event_loop_mixin.py`, mail (`gmail_` / `protonmail_` / `outlook_mixin.py`, `mail_common.py`), tools (`file_` / `document_` / `desktop_` / `browser_` / `excel_` / `physical_` / `voice_mixin.py`), `safety_mixin.py`, `model_upgrade_mixin.py`, `other_setup_mixin.py`, `mcp_mixin.py`, plus `helpers.py` (stdlib-only), `retry_util.py`, `datapaths.py` (shared-store IO), `keyboard.py`, `relay.py`, `speech.py`, `pane_notes.py`, `instruction_layout.py`, `sectioned_list.py`
+- `MyAgent.py` — entry point (`__init__` + main) for the tkinter autonomous agent; `App` inherits 28 mixins from `myagent/`; providers Anthropic, OpenAI, Google, xAI, Moonshot, Ollama
+- `myagent/` — the mixins, one module per concern: `constants.py` (tool schemas, safety patterns, models, pricing tables), the provider callers (`anthropic_` / `openai_` / `gemini_` / `xai_` / `kimi_` / `ollama_mixin.py`), `streaming_mixin.py` (the agentic loop, `_execute_tool`, cost log), `ui_` / `state_` / `instructions_` / `skills_` / `chat_` / `event_loop_mixin.py`, mail (`gmail_` / `protonmail_` / `outlook_mixin.py`, `mail_common.py`), tools (`file_` / `document_` / `desktop_` / `browser_` / `excel_` / `physical_` / `voice_mixin.py`), `safety_mixin.py`, `model_upgrade_mixin.py`, `other_setup_mixin.py`, `mcp_mixin.py`, `memory_mixin.py` (what an instruction's runs remember: the run hooks, the remembering call, the Memories window), plus `helpers.py` (stdlib-only), `retry_util.py`, `datapaths.py` (shared-store IO), `keyboard.py`, `relay.py`, `speech.py`, `pane_notes.py`, `instruction_layout.py`, `sectioned_list.py`, and three pure modules of 2026-11-29 — `memory.py` (a memory's files, wording and the `manage_memories` tool), `handsfree.py` (where a spoken reply begins and ends) and `instruction_settings.py` (the per-instruction Hands-free / Memory keys as one table)
 - `SelfBot.py` — single-file Anthropic-only chatbot (never add other providers); inherits MyAgent's tool mixins; several helpers are byte-identical copies pinned by tests
 - `Heartbeat.py` — zero-token Telegram dispatcher / resident listener; `UnreadSummary.py` — zero-token daily mail digest (since 2026-11-27 a sent digest is looked for in the recipient's mailbox; one that has not arrived is emailed again without the text of its Spam / Junk entries — quoted spam text is what gets a digest discarded, and such texts are noted so later digests arrive first time — and placed in the inbox directly only if that copy does not arrive either: `docs/unread-summary-delivery-check-2026-11-27.md`)
 - `MyBackup.py`, `CSVEditor.py`, `TodoList.py` (+ native `TodoList.cpp` / `.mm` ports) — single-file tkinter apps
@@ -55,7 +55,7 @@ Per-app architecture deep-dives live in `.claude/rules/` and load automatically 
 
 ## Shared data
 Authored stores (`agent_instructions.json`, `system_prompts.json`, the `skills/` tree, the per-machine API cost logs,
-`todos.json`, MyAgent's `saved_chats/`) live in `<OneDrive>/MyAppShare/`, outside this public repo, with gitignored
+`todos.json`, MyAgent's `saved_chats/` and, since 2026-11-29, `memory/` — what instructions remember) live in `<OneDrive>/MyAppShare/`, outside this public repo, with gitignored
 repo-root fallbacks; per-machine state (`agent_state*.json`, `~/.config/myagent-*`) stays local. Full tables:
 `docs/claude/onedrive-shared-folders.md` (kept in step with the README's **OneDrive shared folders** section).
 The cost logs' stamps are UTC, marked `Z`, since 2026-11-24 — the providers book by the UTC day, and so do both
@@ -74,11 +74,11 @@ only for a genuine Anthropic API / SDK question the repo cannot answer (a new pa
 
 ## Workflow
 - After editing or changing a .py file, always re-run it automatically — close any currently running instance first if necessary
-- A session's outcome goes into the repo, not the conversation: CLAUDE.md / the rules for the contract, and for a day's significant change a dated write-up `docs/<topic>-YYYY-MM-DD.md` linked from here (e.g. `docs/bank-credentials-vault-2026-11-09.md`) — transcripts and the Claude memory folder are per machine, and the user continues work on the Mac Mini and the desktop from a `git pull` (the README's **Claude Code integration** section has the handoff notes)
+- A session's outcome goes into the repo, not the conversation: CLAUDE.md / the rules for the contract, and for a day's significant change a dated write-up `docs/<topic>-YYYY-MM-DD.md` linked from here (e.g. `docs/bank-credentials-vault-2026-11-09.md`; the newest is `docs/handsfree-memories-skill-files-2026-11-29.md` — Hands-free, Memories and the skill Files window brought over from the `robot` repository, with its open list: nobody has spoken to it yet, and macOS is unrun) — transcripts and the Claude memory folder are per machine, and the user continues work on the Mac Mini and the desktop from a `git pull` (the README's **Claude Code integration** section has the handoff notes)
 
 ## Conventions
 - Keep code simple and focused — this is a testbed for experimentation
 - Use tkinter for GUI work
 - SelfBot uses single-file architecture: all changes go in `SelfBot.py`
 - MyBackup is single-file too (`MyBackup.py`): keep its mirror engine free of Tk so `tests/test_mybackup.py` can drive it on temp trees, and keep the GUI's worker thread off Tk (events go through the queue; `_poll_queue` is the one place they become widgets)
-- MyAgent uses a mixin-based modular architecture: the `App` class in `MyAgent.py` inherits from 27 mixin classes in the `myagent/` package. Add new methods to the appropriate mixin module by concern. `MyAgent.py` itself contains only `__init__` and the entry point.
+- MyAgent uses a mixin-based modular architecture: the `App` class in `MyAgent.py` inherits from 28 mixin classes in the `myagent/` package. Add new methods to the appropriate mixin module by concern. `MyAgent.py` itself contains only `__init__` and the entry point.

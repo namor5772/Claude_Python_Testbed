@@ -65,6 +65,7 @@ from myagent.safety_mixin import SafetyMixin
 from myagent.voice_mixin import VoiceMixin
 from myagent.model_upgrade_mixin import ModelUpgradeMixin
 from myagent.other_setup_mixin import OtherSetupMixin
+from myagent.memory_mixin import MemoryMixin
 from myagent.chat_mixin import ChatMixin
 from myagent.event_loop_mixin import EventLoopMixin
 from myagent.keyboard import install_quit_handler
@@ -85,7 +86,8 @@ class App(UIMixin, StateMixin, InstructionsMixin, SkillsMixin,
           XAIMixin, KimiMixin, OllamaMixin, MCPMixin, GmailMixin,
           ProtonMailMixin, OutlookMixin, DocumentMixin, FileMixin,
           DesktopMixin, BrowserMixin, ExcelMixin, PhysicalMixin, SafetyMixin,
-          VoiceMixin, ModelUpgradeMixin, OtherSetupMixin, ChatMixin, EventLoopMixin):
+          VoiceMixin, ModelUpgradeMixin, OtherSetupMixin, MemoryMixin, ChatMixin,
+          EventLoopMixin):
 
     def __init__(self, root, launch_instruction=None, headless=False, result_file=None,
                  extra_file=None, relay_dir=None, prepend_file=None, show_window=False):
@@ -310,6 +312,40 @@ class App(UIMixin, StateMixin, InstructionsMixin, SkillsMixin,
         # instruction saved before it existed announces. Its box sits beside
         # Auto-send in the editor.
         self.announce_request = tk.BooleanVar(value=True)
+        # Hands-free (2026-11-29, from the robot): with it on, an Agent
+        # Request dialog listens through the microphone while it waits, and
+        # what is said, once the speaker pauses, is sent as the reply — no
+        # key pressed (voice_mixin's _VoiceEar). Per instruction and OFF by
+        # default: whatever the microphone hears becomes the reply, so it is
+        # for a conversational instruction, never one whose questions approve
+        # something. Its box sits beside Announce in the editor.
+        self.hands_free = tk.BooleanVar(value=False)
+        # Memory (2026-11-29, from the robot; memory_mixin): whether runs of
+        # the instruction are told what earlier runs remembered and are
+        # remembered themselves, and in WHICH memory — '' is the shared one,
+        # a name is one of its own. Per instruction (the entry's "memory" /
+        # "memory_name"); the editor's Memory box sets both.
+        self.memory_enabled = tk.BooleanVar(value=False)
+        self.memory_name = ""
+        # The running run's memory: (its Store, the note written when it
+        # woke) — None for a run without one and between runs — the block it
+        # was told (the Anthropic caller sends it behind the cache marker),
+        # and the replies that were spoken, for the transcript the
+        # remembering reads.
+        self._memory_run = None
+        self._run_memory_block = None
+        self._heard_replies = []
+        # The Memories window and its reload, and the editor's Memory box,
+        # while they are open.
+        self._memories_window = None
+        self._memories_reload = None
+        self._memory_combo = None
+        # The Skills Manager's Files dialog (2026-11-29): the dialog, its
+        # "show this skill" hook and the button whose label counts the files,
+        # while they exist.
+        self._files_dialog = None
+        self._files_show = None
+        self._files_button = None
         self._disabled_confirm_patterns = set()
         # Per-instruction hard tool blocklist: names here are stripped from the
         # offered tools AND refused at _execute_tool dispatch — a deterministic

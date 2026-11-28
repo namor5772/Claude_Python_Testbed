@@ -294,12 +294,19 @@ class WiringTests(unittest.TestCase):
         loop = inspect.getsource(sm.StreamingMixin.stream_worker)
         calls = loop.count("_close_if_due()") - loop.count("def _close_if_due()")
         self.assertEqual(calls, 2)                                # success + exception tail
-        # The close itself lives in the helper alone, and reads the flag.
-        self.assertEqual(loop.count("self.root.after(500, self._on_close)"), 1)
-        helper = loop[loop.index("def _close_if_due():"):loop.index("try:")]
+        # The close itself lives in the helper alone, and reads the flag. Since
+        # 2026-11-29 it waits for a goodbye that is being said aloud (a spoken
+        # end word to a Hands-free dialog): half a second, plus what is left
+        # of the words.
+        close = "self.root.after(500 + int(wait * 1000), self._on_close)"
+        self.assertEqual(loop.count("self._on_close)"), 1)
+        # (to the loop's own `try:` — _end_run, above the helper, has one too)
+        start = loop.index("def _close_if_due():")
+        helper = loop[start:loop.index("try:", start)]
         for name in ("self._headless", "self._result_file", "_close_after_run",
-                     "self.root.after(500, self._on_close)"):
+                     "_farewell_until", close):
             self.assertIn(name, helper)
+        self.assertIn("self._farewell_until = 0.0", loop)         # reset per run, like the flag
         self.assertIn("self._close_after_run = False", loop)      # reset per run
         tool = inspect.getsource(sm.StreamingMixin._execute_tool)
         self.assertIn("CONVO_EXIT_WORD", tool)

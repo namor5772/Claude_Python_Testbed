@@ -98,6 +98,12 @@ mcp_servers.json
 # code-interpreter outputs.
 saved_chats/
 
+# What MyAgent's instructions remember from run to run (myagent/memory.py,
+# 2026-11-29) — personal, never committed. It lives in
+# <OneDrive>/MyAppShare/memory; this repo-root folder is the fallback of a
+# machine without OneDrive. Anchored: myagent/memory.py is code.
+/memory/
+
 # Local scratch files at repo root (not part of the project)
 FROM.txt
 MyAgent_preview.png

@@ -54,6 +54,24 @@ def reminder_text(repeat):
     repeat = max(int(repeat), 0)
     return AGENT_REQUEST_REMINDERS[min(repeat, len(AGENT_REQUEST_REMINDERS) - 1)]
 
+# What a conversation's last line says aloud when the person ended it by
+# SPEAKING an end word to a Hands-free dialog (2026-11-29, the robot's
+# wording): the program's own words, no model call.
+CONVERSATION_FAREWELL = "I am ending this conversation now. Goodbye, till we meet again."
+
+
+def speaking_seconds(text):
+    """About how long ``speak`` takes to say ``text``, a little over.
+
+    ``speak`` hands the words off and returns, with no word of when they
+    end — and a Hands-free dialog must not listen while the program itself
+    is talking, or it takes its own reminder for the reply. Measured on SAPI
+    at SPEECH_RATE (2026-11-29, rendered to memory, nothing played): 2.0 s
+    for two words, 2.4 s for four, 5.9 s for eleven; this is that line with
+    room for the voice to start."""
+    return 1.8 + 0.42 * len(str(text or "").split())
+
+
 # SAPI: Volume 0-100; Rate -10..10 (0 is the default, negative is slower).
 SPEECH_VOLUME = 100
 SPEECH_RATE = -1

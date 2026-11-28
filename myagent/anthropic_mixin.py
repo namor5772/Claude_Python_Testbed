@@ -26,7 +26,7 @@ _BASE_BETAS = ["web-search-2025-03-05", "code-execution-2025-08-25", "files-api-
 class AnthropicMixin(PaneNotesMixin):
 
     @staticmethod
-    def _anthropic_cache_system(system_text):
+    def _anthropic_cache_system(system_text, tail=""):
         """System prompt as a single cached text block.
 
         Anthropic builds the cache prefix in the order tools → system →
@@ -36,10 +36,35 @@ class AnthropicMixin(PaneNotesMixin):
         prompt. Written once at 1.25x, read at 0.10x on every later turn.
 
         An empty prompt stays a bare string: a text block with "" is a 400.
+
+        `tail` (2026-11-29) is the part of the prompt that is this run's
+        alone — what the run remembers (memory_mixin) — sent as a second
+        block AFTER the marked one. It states the time and changes with
+        every run, so inside the marked block it would make each run write
+        the whole header to the cache again; behind it, the next run still
+        reads the tools and the shared prompt at 0.10x. Within the run the
+        rolling message markers cover it like the rest.
         """
         if not system_text:
-            return system_text
-        return [{"type": "text", "text": system_text, "cache_control": dict(_CACHE_CONTROL)}]
+            return [{"type": "text", "text": tail}] if tail else system_text
+        blocks = [{"type": "text", "text": system_text, "cache_control": dict(_CACHE_CONTROL)}]
+        if tail:
+            blocks.append({"type": "text", "text": tail})
+        return blocks
+
+    def _anthropic_system(self):
+        """The `system` parameter of a call: the run's prompt, with what the
+        run remembers split off behind the cache marker (see
+        _anthropic_cache_system). memory_mixin appends that block to the
+        frozen prompt for every provider and keeps it in `_run_memory_block`;
+        a prompt that does not end with it is sent whole, as ever."""
+        text = self._build_system_prompt()
+        tail = getattr(self, "_run_memory_block", None) or ""
+        if tail and text.endswith(tail) and len(text) > len(tail):
+            # The head exactly as it was frozen — the text a run without a
+            # memory sends for the same prompt — less the blank line between.
+            return self._anthropic_cache_system(text[:-len(tail)].removesuffix("\n\n"), tail)
+        return self._anthropic_cache_system(text)
 
     @staticmethod
     def _anthropic_cache_messages(messages, max_breakpoints=2):
@@ -249,7 +274,7 @@ class AnthropicMixin(PaneNotesMixin):
         tools.extend(server_tools)
         api_kwargs = {
             "model": self.model,
-            "system": self._anthropic_cache_system(self._build_system_prompt()),
+            "system": self._anthropic_system(),
             "messages": messages,  # replaced per attempt with the breakpointed copy
             "tools": tools,
         }

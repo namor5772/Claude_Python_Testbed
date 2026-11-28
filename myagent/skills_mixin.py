@@ -902,6 +902,178 @@ class SkillsMixin(PaneNotesMixin):
             except Exception:
                 pass
 
+    # ── The Files dialog (2026-11-29) ───────────────────────────────────
+    #
+    # A skill's folder IS the skill: SKILL.md may sit beside references/,
+    # scripts/, tests/ … which sync, copy and delete with it (the
+    # manage_skills file actions, 2026-09-25). Until now only a run could see
+    # them. The Files button — right of Description on the Skills Manager's
+    # Cycle Mode row, Alt+F, "Files (3)" when the skill shown has three —
+    # opens this dialog: the bundled files with their sizes, and the text of
+    # the one selected, read through the tool's own read_file (so a binary
+    # file, a missing one and the 200,000-byte cut read here exactly as a run
+    # reads them). Inspection only: nothing here writes — a run authors the
+    # files with manage_skills, the owner in the folder itself. The dialog
+    # follows the skill the manager shows (`_files_follow`), closes with it,
+    # and is placed and remembered like the other persisted windows (kind
+    # "skill_files"). Built first for the owner's robot (its Skills Manager's
+    # Files button), whose wording the two messages keep.
+
+    def _skill_files(self, name):
+        """A skill's bundled files as (path with forward slashes, bytes),
+        sorted as the tool lists them; [] for no skill, no folder, none."""
+        if not name or name not in self.skills:
+            return []
+        folder = skill_dir_for(SKILLS_DIR, name)
+        found = []
+        for rel in list_skill_resources(SKILLS_DIR, name) or ():
+            try:
+                size = os.path.getsize(os.path.join(folder, rel))
+            except OSError:
+                size = 0
+            found.append((rel.replace(os.sep, "/"), size))
+        return found
+
+    def _files_follow(self, name):
+        """The Skills Manager shows another skill, or none: the Files
+        button's count and an open Files dialog follow it."""
+        button = getattr(self, "_files_button", None)
+        try:
+            if button is not None and button.winfo_exists():
+                count = len(self._skill_files(name))
+                button.config(text=f"Files ({count})" if count else "Files")
+        except tk.TclError:
+            pass
+        show = getattr(self, "_files_show", None)
+        if show is not None:
+            try:
+                show(name)
+            except tk.TclError:
+                pass
+
+    def _open_files_dialog(self, name):
+        """The Files button: open the dialog on the skill shown, or raise the
+        one already open. A skill with no bundled files gets a sentence
+        instead of an empty window."""
+        parent = self.skills_editor_window if (
+            self.skills_editor_window and self.skills_editor_window.winfo_exists()
+        ) else self.root
+        if not name or name not in self.skills:
+            messagebox.showinfo("Skills Manager",
+                                "Select a skill first: its bundled files are shown here.",
+                                parent=parent)
+            return
+        if not self._skill_files(name):
+            messagebox.showinfo("Skills Manager",
+                                "This skill has no bundled files: it is its text alone.",
+                                parent=parent)
+            return
+        existing = getattr(self, "_files_dialog", None)
+        try:
+            if existing is not None and existing.winfo_exists():
+                existing.lift()
+                existing.focus_force()
+                self._files_show(name)
+                return
+        except tk.TclError:
+            pass
+        dlg = tk.Toplevel(parent)
+        self._files_dialog = dlg
+        dlg.withdraw()      # hidden until its geometry is set
+        if IS_WINDOWS:
+            dlg.transient(parent)
+        dlg.resizable(True, True)
+        dlg.grid_rowconfigure(1, weight=1)
+        dlg.grid_columnconfigure(1, weight=1)
+
+        hint = tk.Label(
+            dlg, text="The files this skill's folder carries beside SKILL.md — references, "
+                      "scripts, tests. They are shown here, not changed: a run writes them "
+                      "with manage_skills, and they sync, copy and delete with the skill.",
+            font=("Arial", 9), anchor="w", justify="left", wraplength=640)
+        hint.bind("<Configure>", lambda e: hint.config(wraplength=max(e.width - 4, 200)))
+        hint.grid(row=0, column=0, columnspan=3, sticky="ew", padx=15, pady=(12, 6))
+        listbox = tk.Listbox(dlg, font=("Arial", 10), width=40, exportselection=False,
+                             activestyle="dotbox")
+        listbox.grid(row=1, column=0, sticky="nsew", padx=(15, 8), pady=(0, 15))
+        box = tk.Text(dlg, wrap=tk.WORD, font=(MONO_FONT, 10), state="disabled",
+                      takefocus=1, highlightthickness=1)
+        box.grid(row=1, column=1, sticky="nsew", pady=(0, 15))
+        scroll = tk.Scrollbar(dlg, command=box.yview)
+        scroll.grid(row=1, column=2, sticky="ns", padx=(0, 15), pady=(0, 15))
+        box.config(yscrollcommand=scroll.set)
+        state = {"name": "", "files": []}
+
+        def put(text):
+            box.config(state="normal")
+            box.delete("1.0", tk.END)
+            box.insert("1.0", text)
+            box.config(state="disabled")
+
+        def on_select(event=None):
+            picked = listbox.curselection()
+            if not picked or picked[0] >= len(state["files"]):
+                return
+            path = state["files"][picked[0]][0]
+            put(self.do_manage_skills(
+                {"action": "read_file", "name": state["name"], "file_path": path}))
+
+        def show(name):
+            """Show `name`'s files (None: the manager shows no skill)."""
+            name = name if name in self.skills else ""
+            state["name"] = name
+            state["files"] = self._skill_files(name)
+            dlg.title(f"Files — {name}" if name else "Files")
+            listbox.delete(0, tk.END)
+            for path, size in state["files"]:
+                listbox.insert(tk.END, f"{path}  ({size:,} bytes)")
+            if state["files"]:
+                listbox.selection_set(0)
+                listbox.activate(0)
+                on_select()
+            elif name:
+                put("This skill has no bundled files: it is its text alone.")
+            else:
+                put("No skill is selected in the Skills Manager.")
+
+        def close(event=None):
+            self._close_files_dialog(save_state=True)
+            return "break"
+
+        listbox.bind("<<ListboxSelect>>", on_select)
+        dlg.protocol("WM_DELETE_WINDOW", close)
+        dlg.bind("<Escape>", close)     # nothing here is a draft: Escape closes
+        bind_mnemonics(dlg, {"f": listbox, "t": box})
+        self._files_show = show
+        show(name)
+
+        dlg.update_idletasks()
+        self._place_window(dlg, "skill_files", (980, 600), parent=parent, min_size=(420, 260))
+        dlg.deiconify()
+        listbox.focus_set()
+
+    def _close_files_dialog(self, save_state=False):
+        """Remember the Files dialog's geometry and destroy it; a no-op with
+        none open. `save_state` writes the state file at once (its own [X]);
+        the Skills Manager's close, which saves itself, passes nothing."""
+        dlg = getattr(self, "_files_dialog", None)
+        self._files_dialog = None
+        self._files_show = None
+        if dlg is None:
+            return
+        try:
+            if not dlg.winfo_exists():
+                return
+            self._remember_geometry("skill_files", dlg)
+            dlg.destroy()
+        except tk.TclError:
+            return
+        if save_state:
+            try:
+                self._save_last_state()
+            except Exception:
+                pass
+
     def open_skills_editor(self):
         if self.skills_editor_window and self.skills_editor_window.winfo_exists():
             self.skills_editor_window.lift()
@@ -922,12 +1094,14 @@ class SkillsMixin(PaneNotesMixin):
             # close discards with the rest, its geometry is remembered —
             # then the window, which this close saves the state for itself
             self._close_desc_dialog()
+            self._close_files_dialog()   # the Files dialog too: its geometry is remembered
             self._remember_geometry("skills", win)
             self._save_last_state()      # reads the list pane's width while it exists
             win.destroy()
             self._skills_list_pane = None
             self._skills_list = None
             self._skills_name_entry = None
+            self._files_button = None
 
         win.protocol("WM_DELETE_WINDOW", _on_skills_close)
 
@@ -1018,6 +1192,7 @@ class SkillsMixin(PaneNotesMixin):
             loaded["name"] = name           # before the reselect: on_select skips the loaded skill
             refresh_list(select=("page", name))
             self._update_skills_button()
+            self._files_follow(name)        # a save-as may just have copied bundled files in
 
         def delete_skill():
             row = skills_list.selected_row()
@@ -1057,6 +1232,7 @@ class SkillsMixin(PaneNotesMixin):
                 if loaded["name"] == name:
                     loaded["name"] = None   # its fields were just cleared too
                 self._update_skills_button()
+                self._files_follow(loaded["name"])
 
         def new_skill():
             name_entry.delete(0, tk.END)
@@ -1064,6 +1240,7 @@ class SkillsMixin(PaneNotesMixin):
             text_editor.delete("1.0", tk.END)
             skills_list.select(None)
             loaded["name"] = None   # a fresh skill has no save-as source
+            self._files_follow(None)
 
         # The three buttons hug the right edge (their frame packs RIGHT; the
         # name_entry above, fill=X + expand, absorbs the space in between) but
@@ -1116,6 +1293,14 @@ class SkillsMixin(PaneNotesMixin):
         desc_btn = tk.Button(mode_row, text="Description", font=("Arial", 9),
                              command=self._open_desc_dialog)
         desc_btn.pack(side=tk.LEFT, padx=(5, 0))
+        # Files (2026-11-29, from the robot's Skills Manager): the bundled
+        # files of the skill shown — "Files (3)" when it has three — in the
+        # Files dialog (_open_files_dialog). Created third, so Tab runs
+        # Cycle Mode → Description → Files → the list.
+        self._files_button = files_btn = tk.Button(
+            mode_row, text="Files", font=("Arial", 9),
+            command=lambda: self._open_files_dialog(loaded["name"]))
+        files_btn.pack(side=tk.LEFT, padx=(5, 0))
 
         # The SKILLS list (2026-10-31): the Instructions list's twin — a
         # SectionedList (myagent/sectioned_list.py) over self.skills, every
@@ -1155,6 +1340,7 @@ class SkillsMixin(PaneNotesMixin):
             text_editor.delete("1.0", tk.END)
             text_editor.insert("1.0", self.skills[name]["content"])
             loaded["name"] = name
+            self._files_follow(name)        # the Files button's count, an open Files dialog
 
         def focus_text():
             # Enter on a skill: it is loaded, so the focus goes to its text
@@ -1228,7 +1414,7 @@ class SkillsMixin(PaneNotesMixin):
         # since closing discards unsaved edits.
         bind_mnemonics(win, {
             "s": save_btn, "d": delete_btn, "n": new_btn, "c": toggle_btn,
-            "k": name_entry, "e": desc_btn,
+            "k": name_entry, "e": desc_btn, "f": files_btn,
             "l": skills_list.tree, "t": text_editor,
             "o": skills_list.section_btn,
         })

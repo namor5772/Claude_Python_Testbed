@@ -541,6 +541,18 @@ META_TOOLS = [
                     "type": "boolean",
                     "description": "The Agent Request dialog's Announce checkbox (right of Auto-send): when true the dialog says 'Please Reply to Agent' aloud as it opens and repeats 'Please Respond' / 'Please Respond Now' every 60 seconds until it is answered (the system bell on a machine that cannot speak); when false the dialog opens and waits in silence. Default true on create.",
                 },
+                "hands_free": {
+                    "type": "boolean",
+                    "description": "The Instruction Editor's Hands-free checkbox (right of Announce): when true, an Agent Request dialog of this instruction listens through the microphone while it waits, and what is said, once the speaker pauses, is sent as the reply — no key pressed; typing and the Mike button still work. Uses Voice Setup's speech-to-text model. Whatever the microphone hears becomes the reply, so enable it only for a conversational instruction, never one whose questions approve payments or deletions. Not used by a run whose requests are relayed (answered from the phone or by a parent's answers). Default false on create.",
+                },
+                "memory": {
+                    "type": "boolean",
+                    "description": "Memory: runs of this instruction are told what is remembered of earlier conversations (appended to the system prompt once, at the start), and their own conversation is put into that memory when the run ends, by one extra model call. Default false on create.",
+                },
+                "memory_name": {
+                    "type": "string",
+                    "description": "Which memory the instruction uses when memory is true: '' (the default) is the shared one, a name is a memory of its own (1-40 letters, digits, spaces, - or _). Instructions that give the same name share that memory; a new name starts an empty one. See manage_memories.",
+                },
                 "notes": {
                     "type": "string",
                     "description": "Free-text notes about the instruction (what it is for, caveats, history) — stored with it and shown in the Instruction Editor's Notes box above the instruction text; NEVER part of the prompt the model receives. Optional on create / update; '' clears.",
@@ -728,6 +740,66 @@ META_TOOLS = [
                         "creates one). '' or 'Unfiled' unfiles it. Omitted: unfiled on "
                         "create, unchanged on update. read reports it; list tags each filed "
                         "row with it."
+                    ),
+                },
+            },
+            "required": ["action"],
+        },
+    },
+    {
+        # What an instruction's runs remember (myagent/memory.py, 2026-11-29).
+        # No delete and no roll back: those are the owner's, in the Memories
+        # window — a run with Hands-free on hears whoever speaks, and a deleted
+        # memory cannot be had back.
+        "name": "manage_memories",
+        "description": (
+            "Look at and add to the memories: what the agent remembers from one run to the "
+            "next. A memory is a text and a diary, kept on disk; an instruction names the "
+            "memory its runs use (memory and memory_name in manage_instructions), and "
+            "instructions that name the same one share it. A run with memory is told its "
+            "memory once, at its start, and the conversation is put into it by the program "
+            "when the run ends: you need this tool only to act before then. Actions: list "
+            "(the memories and who uses each), read (a memory's text and diary as they are "
+            "on disk now), remember (add one thing to a memory at once: use it when the "
+            "person asks you to remember something, so that it is kept even if the run is "
+            "cut off), edit (replace a memory's whole text: use it when the person asks you "
+            "to forget or correct something; read it first, and change only what was asked), "
+            "copy (a second memory with the same content under a new name). The text a "
+            "memory had before a change is kept. This tool cannot delete a memory or return "
+            "one to an earlier state: the owner does that. Never edit a memory unless the "
+            "person asked for that change, and never put a password, a PIN, a card or "
+            "account number or any other secret into one."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["list", "read", "remember", "edit", "copy"],
+                    "description": "What to do",
+                },
+                "name": {
+                    "type": "string",
+                    "description": (
+                        "Which memory: \"shared\" for the shared one, or a memory's name. Left "
+                        "out, it is the memory of this run (for copy: the one to copy from)"
+                    ),
+                },
+                "text": {
+                    "type": "string",
+                    "description": (
+                        "For remember: the thing to remember, as one or two plain sentences "
+                        "in the first person (\"Sam's cat is called Miso.\")"
+                    ),
+                },
+                "content": {
+                    "type": "string",
+                    "description": "For edit: the whole memory as it should read from now on",
+                },
+                "new_name": {
+                    "type": "string",
+                    "description": (
+                        "For copy: the name of the copy (letters, digits, spaces, - and _)"
                     ),
                 },
             },
@@ -4659,7 +4731,7 @@ _BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # git, is the sync channel; see myagent/datapaths.py), falling back to the
 # repo root on solo machines. State files below stay per-machine at the root.
 from myagent.datapaths import (resolve_store, resolve_costlog, resolve_skills_dir,  # noqa: E402  (needs os already imported)
-                               resolve_chats_dir, CHATS_DIRNAME)
+                               resolve_chats_dir, resolve_memory_dir, CHATS_DIRNAME)
 INSTRUCTIONS_FILE = resolve_store("agent_instructions.json")
 # The chat files every run saves (<name>.json + .txt) and the code-interpreter
 # outputs: <OneDrive>/MyAppShare/saved_chats since 2026-10-08 — one folder
@@ -4670,6 +4742,23 @@ INSTRUCTIONS_FILE = resolve_store("agent_instructions.json")
 # and where SelfBot's chats stay — SelfBot is per machine by design.
 CHATS_DIR = resolve_chats_dir()
 LOCAL_CHATS_DIR = os.path.join(_BASE_DIR, CHATS_DIRNAME)
+# What an instruction's runs remember of the runs before them (myagent/memory.py
+# and memory_mixin.py, 2026-11-29): <OneDrive>/MyAppShare/memory — the shared
+# memory's files in the folder itself, a named memory's in a folder inside it —
+# beside the instructions that name the memories, with the repo-root memory
+# folder (gitignored) as the no-OneDrive fallback.
+MEMORY_DIR = resolve_memory_dir()
+# The model that does the remembering when a run with a memory ends — one call,
+# no tools — by the run's provider. It is not the run's own model where a row
+# names another: judging what matters is worth a capable model, and it runs
+# once, after the work (Anthropic: Sonnet 5.5, the choice made for the robot
+# this feature was built for first). A provider without a row remembers on the
+# run's own model, the one the run has just proved it can call. The memory
+# folder's settings.json overrides a row ({"models": {"<Provider>": "<id>"}}).
+MEMORY_KEEPER_MODELS = {"Anthropic": "claude-sonnet-5-5"}
+# The most the remembering call may write: a 3,000-word memory and a diary
+# entry are some 5,000 tokens, the rest is room for a little thinking.
+MEMORY_KEEPER_MAX_TOKENS = 16000
 AGENT_STATE_FILE = os.path.join(_BASE_DIR, "agent_state.json")  # instance 1 default
 AGENT_LOCK_PREFIX = os.path.join(_BASE_DIR, "agent_lock_")
 # The in-progress cost record of a running instance (streaming_mixin

@@ -839,6 +839,11 @@ class StreamingMixin(PaneNotesMixin):
                 # (stream_worker).
                 self.stop_requested = True
                 self._close_after_run = True
+                # ...with a goodbye, if the word was SPOKEN to a Hands-free
+                # dialog (see the Convo branch of stream_worker).
+                farewell = getattr(self, "_farewell_if_heard", None)
+                if farewell is not None:
+                    farewell()
                 return "[User typed 'exit' — stopping the agent and closing MyAgent]"
             if images:
                 # Ship attached images inside the tool_result — the same
@@ -1034,6 +1039,10 @@ class StreamingMixin(PaneNotesMixin):
             action = block.input.get("action", "")
             self._tool_info(f"manage_skills: {action}\n")
             return self.do_manage_skills(block.input)
+        elif block.name == "manage_memories":
+            params = block.input if isinstance(block.input, dict) else {}
+            self._tool_info(f"manage_memories: {params.get('action', '')}\n")
+            return self.do_manage_memories(params)
         elif block.name == "run_instruction":
             name = block.input.get("name", "")
             headless = block.input.get("headless", True)
@@ -1725,6 +1734,9 @@ class StreamingMixin(PaneNotesMixin):
         # main window's [X] would. Per run, so a GUI session's next START
         # starts clean.
         self._close_after_run = False
+        # When a goodbye said aloud will have ended (a spoken end word to a
+        # Hands-free dialog); _close_if_due waits for it. Per run.
+        self._farewell_until = 0.0
         # The dropped-thinking-blocks notice is said once per run per shape
         # (_stream_anthropic_call); a new run starts with nothing said.
         self._thinking_drops_noted = None
@@ -1741,7 +1753,70 @@ class StreamingMixin(PaneNotesMixin):
                                        total_cache_read_tokens),
                                split=per_model, chat=chat_name)
 
+        def _add_memory_calls(calls):
+            # What remembering cost joins the run's own figures (memory_mixin,
+            # 2026-11-29: one call when a run with a memory ends, and one for
+            # each earlier run made up for as it starts) — tokens, cost and
+            # the per-model split, under the model that did the remembering —
+            # so the run's cost-log line is what the run cost. `calls` is
+            # (usage dict, model) pairs. CALLS stays the agent's own count:
+            # the pane's "Call #N" numbers the loop's round-trips.
+            nonlocal total_cost, had_usage, total_input_tokens, total_output_tokens
+            nonlocal total_cache_write_tokens, total_cache_read_tokens
+            for usage, served in calls or ():
+                if not usage:
+                    continue
+                had_usage = True
+                call_input = usage.get("input_tokens", 0)
+                call_output = usage.get("output_tokens", 0)
+                call_cache_write = usage.get("cache_creation_input_tokens", 0)
+                call_cache_read = usage.get("cache_read_input_tokens", 0)
+                total_input_tokens += call_input
+                total_output_tokens += call_output
+                total_cache_write_tokens += call_cache_write
+                total_cache_read_tokens += call_cache_read
+                served = served or self.model
+                part = per_model.setdefault(served, [0.0, 0, 0, 0, 0])
+                part[1] += call_input
+                part[2] += call_output
+                part[3] += call_cache_write
+                part[4] += call_cache_read
+                pricing = self._get_pricing(
+                    self.provider, served,
+                    prompt_tokens=call_input + call_cache_write + call_cache_read)
+                call_cost = usage.get("cost_usd")     # xAI / Moonshot: the billed figure
+                if call_cost is None and pricing:
+                    call_cost = (call_input * pricing["input"]
+                                 + call_output * pricing["output"]
+                                 + call_cache_write * pricing.get("cache_write", 0)
+                                 + call_cache_read * pricing.get("cache_read", 0))
+                if call_cost is not None:
+                    total_cost += call_cost
+                    part[0] += call_cost
+                self.queue.put({
+                    "type": "cost_update",
+                    "call_cost": call_cost,
+                    "total_cost": total_cost if call_cost is not None else None,
+                    "free": self.provider == "Ollama",
+                    "input_tokens": call_input,
+                    "output_tokens": call_output,
+                    "cache_write_tokens": call_cache_write,
+                    "cache_read_tokens": call_cache_read,
+                    "total_input_tokens": total_input_tokens,
+                    "total_output_tokens": total_output_tokens,
+                })
+
         def _end_run():
+            # A run with a memory falls asleep first (memory_mixin): its
+            # conversation is put into the memory by one more model call,
+            # whose cost belongs on the line written next. Never allowed to
+            # stop the steps after it.
+            fall_asleep = getattr(self, "_memory_sleep", None)
+            if fall_asleep is not None:
+                try:
+                    _add_memory_calls(fall_asleep(messages))
+                except Exception as error:
+                    self._warn(f"⚠ The conversation was not put into memory: {error}\n")
             # The log line first — it records the run under the model it
             # ENDED on, with an upgraded-from part — then an upgraded run
             # (model_upgrade_mixin: a stronger model from an Agent Request
@@ -1773,7 +1848,11 @@ class StreamingMixin(PaneNotesMixin):
             # chat, tears down browser / MCP and releases the instance lock.
             if (self._headless or self._result_file
                     or getattr(self, "_close_after_run", False)):
-                self.root.after(500, self._on_close)
+                # A goodbye still being said aloud (a spoken end word to a
+                # Hands-free dialog — safety_mixin._farewell_if_heard) is let
+                # finish: the process's exit would cut it off mid-word.
+                wait = max(0.0, getattr(self, "_farewell_until", 0.0) - time.monotonic())
+                self.root.after(500 + int(wait * 1000), self._on_close)
 
         try:
             # Sync temperature from spinbox
@@ -1833,6 +1912,15 @@ class StreamingMixin(PaneNotesMixin):
             freeze_prompt = getattr(self, "_freeze_system_prompt", None)
             if freeze_prompt is not None:
                 freeze_prompt()
+
+            # A run of an instruction with a memory wakes up (memory_mixin,
+            # 2026-11-29): runs that were cut off are remembered first, then
+            # what is remembered is appended to the prompt frozen above —
+            # once, so it is as fixed for the run as the rest — and the run
+            # is noted for its own remembering in _end_run.
+            wake = getattr(self, "_memory_wake", None)
+            if wake is not None:
+                _add_memory_calls(wake(chat_name, instr_name))
 
             label_emitted = False
             if not self.thinking_enabled:
@@ -2156,6 +2244,12 @@ class StreamingMixin(PaneNotesMixin):
                         prompt_images = self._take_prompt_images()
                         end_word = convo_end_word(next_msg)
                         if not next_msg or end_word in CONVO_END_WORDS:
+                            # An end word SPOKEN to a Hands-free dialog gets
+                            # a goodbye, shown and said aloud (safety_mixin):
+                            # whoever said it may not be looking at the screen.
+                            farewell = getattr(self, "_farewell_if_heard", None)
+                            if farewell is not None and end_word:
+                                farewell()
                             if end_word == CONVO_EXIT_WORD:
                                 # Ends like "quit", then closes MyAgent (the
                                 # flag is read by _close_if_due at loop end).

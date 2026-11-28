@@ -65,7 +65,11 @@ class WiringTests(unittest.TestCase):
         skills = (REPO / "myagent" / "skills_mixin.py").read_text(encoding="utf-8")
         self.assertIn('title="SKILLS"', skills)
         self.assertNotIn("list_title_band(", skills)        # no band of its own any more
-        self.assertNotIn("tk.Listbox(", skills)             # the list is the shared tree
+        # The list of SKILLS is the shared tree. (Scoped to the manager since
+        # 2026-11-29: its Files dialog lists a skill's bundled files in a
+        # plain Listbox of its own.)
+        manager = skills[skills.index("def open_skills_editor("):]
+        self.assertNotIn("tk.Listbox(", manager)
         editor = (REPO / "myagent" / "instructions_mixin.py").read_text(encoding="utf-8")
         self.assertIn('title="INSTRUCTIONS"', editor)
         self.assertNotIn("list_title_band(", editor)

@@ -8,8 +8,9 @@ the options the keyboard drives (the Mike button), never as a requirement.
 Sections 1-20 are written for Windows, the verified platform. Section 21 is
 the Mac, measured on 2026-10-31: Tk there has no Alt modifier, so since that
 day MyAgent binds the shortcuts to Command on the Mac — read every Alt+letter
-below as Cmd+letter, with Shift added for the four letters macOS owns (A, C,
-M, V: Cmd+Shift+C is CLEAR), Alt+Up / Alt+Down as Cmd+Up / Cmd+Down, and Alt+F4
+below as Cmd+letter, with Shift added for the letters macOS owns (A, C, M, V
+— Cmd+Shift+C is CLEAR — and, since 2026-11-29 and not yet tried on a Mac, H
+for Hands-free), Alt+Up / Alt+Down as Cmd+Up / Cmd+Down, and Alt+F4
 as Cmd+W; Cmd+Q is the main window's close too. Keys are written as pressed
 together with a plus sign (Alt+S) and one after the other with a comma
 (Alt+Space, M).
@@ -19,10 +20,14 @@ README.md, the shared helpers in myagent/keyboard.py, and the key bindings in
 each window's builder. This file is kept in step with them by hand: when a key
 changes, change the README table and this file together.
 
-Last revised: 2026-10-31 (the Notes and Description dialogs without their Close
-buttons, the sectioned Skills list; section 21 rewritten from measurements on
-the M4 Mac Mini — Tk 9.0.3 / aqua, macOS 26 — and the Mac's Command layer
-and Cmd+Q close, added the same day).
+Last revised: 2026-11-29 (the Instruction Editor's Hands-free box, Memory box
+and Memories button; the Memories window, section 8a; the Skills Manager's
+Files button and the Files window, section 10a; the Agent Request dialog
+listening when Hands-free is on — none of it run on the Mac yet). Before that:
+2026-10-31 (the Notes and Description dialogs without their Close buttons, the
+sectioned Skills list; section 21 rewritten from measurements on the M4 Mac
+Mini — Tk 9.0.3 / aqua, macOS 26 — and the Mac's Command layer and Cmd+Q
+close, added the same day).
 
 
 CONTENTS
@@ -35,8 +40,10 @@ CONTENTS
    6. Instructions list (inside the editor)
    7. Section... prompt (editor and Skills Manager)
    8. Notes dialog
+  8a. Memories window
    9. Skills Manager
   10. Description dialog
+ 10a. Files window
   11. Safety dialog
   12. Confirm Command dialog
   13. Agent Request dialog
@@ -84,7 +91,7 @@ anywhere in its window. The letters belong to one window each and are listed
 per window below; they are deliberately not underlined on the screen.
 A disabled button ignores Enter, Space and its Alt+letter exactly as it
 ignores a click. A dialog's Alt+letters never reach the window behind it.
-(On the Mac the key is Cmd+letter, Cmd+Shift+letter for A, C, M and V —
+(On the Mac the key is Cmd+letter, Cmd+Shift+letter for A, C, H, M and V —
 section 21.1.)
 
 
@@ -212,16 +219,18 @@ CLEAR, Apply); the model row (Provider, Model, and the parameter controls the
 chosen model shows: Temp, Thinking, its strength or mode, Reasoning,
 Verbosity, Fast); the tool checkboxes (Desktop, Browser, Excel, Physical,
 Meta, MCP, Gmail, IMAP, Outlook, Convo; a greyed one lacks its package); the
-Notes button with the Agent Request boxes (Auto-send, Announce: what the
-dialog does with a dictated reply, and whether it speaks — section 13); the
-button row (Attach Images, Remove Selected, Skills, Safety); and the
+Notes button with the Agent Request boxes (Auto-send, Announce, Hands-free:
+what the dialog does with a dictated reply, whether it speaks, and whether it
+listens by itself — section 13) and the Memory box (which memory the
+instruction's runs use — section 8a); the button row (Attach Images, Remove
+Selected, Skills, Safety, Memories); and the
 bottom row, a two-pane split: the attached-images list over the INSTRUCTIONS
 list at the left, the instruction text at the right.
 
 Tab order: text -> name -> SAVE -> DELETE -> CLEAR -> Apply -> Provider ->
 Model -> the parameter controls the model shows -> the tool checkboxes ->
-Notes -> Auto-send -> Announce -> Attach Images -> Remove Selected -> Skills
--> Safety -> image list ->
+Notes -> Auto-send -> Announce -> Hands-free -> Memory -> Attach Images ->
+Remove Selected -> Skills -> Safety -> Memories -> image list ->
 Instructions list -> up-arrow button -> down-arrow button -> Section... ->
 back to the text. Escape in the text lands on the name box (the text is the
 last stop, so it wraps); Shift+Tab from the name box returns to the text.
@@ -239,8 +248,8 @@ last stop, so it wraps); Shift+Tab from the name box returns to the text.
                                 for a fresh instruction and resets the
                                 environment settings (model parameters,
                                 Safety bypasses, blocked tools, Auto-send,
-                                Announce, upgrade model) at once, WITHOUT
-                                asking. The
+                                Announce, Hands-free, Memory, upgrade model)
+                                at once, WITHOUT asking. The
                                 saved copy on disk is untouched; selecting
                                 its page in the list brings it back
   Alt+A, Ctrl+Enter ........... Apply: commit the draft to the session and
@@ -262,6 +271,21 @@ last stop, so it wraps); Shift+Tab from the name box returns to the text.
   Alt+B ....................... Announce: toggle. On, the Agent Request dialog
                                 speaks its cue and reminders (section 13). On
                                 by default; saved like Auto-send
+  Alt+H ....................... Hands-free: toggle. On, the Agent Request
+                                dialog listens through the microphone while it
+                                waits, and what you say, once you pause, is
+                                sent as the reply with no key pressed (section
+                                13). Off by default; saved like Auto-send. For
+                                a conversation — not for an instruction whose
+                                questions approve something
+  Alt+Y ....................... the Memory box (a dropdown: Down opens it).
+                                Off; shared; any memory there is; or "New
+                                name..." , which asks for a name (Enter = OK,
+                                Escape = Cancel). Runs of the instruction are
+                                then told what that memory holds and add to it
+                                when they end. Live at once; saved like
+                                Auto-send
+  Alt+G ....................... Memories: the Memories window (section 8a)
   Alt+I ....................... Attach Images: the system file dialog
                                 (section 17)
   Alt+R ....................... Remove Selected: removes the images selected
@@ -357,6 +381,52 @@ text. Closing the editor closes it too. Escape does nothing here: it never
 closes the dialog, and the text has no neighbour to leave for.
 
 
+8a. MEMORIES WINDOW
+-------------------
+
+Opened from the editor with Alt+G (or Enter on Memories). What instructions
+remember from one run to the next: every memory there is, not only this
+instruction's. It opens on the memory of the instruction in the editor (the
+shared one when it has none), with the focus on the list.
+
+Layout: the list of memories at the left ("shared" first); at the right the
+instructions that use the selected one, its size, when it was last awake, the
+number of diary entries and of earlier states kept, and its text with the
+diary under it (read-only, scrollable); along the bottom Edit, Copy, Roll
+back, Delete.
+
+Tab order: list -> the text -> Edit -> Copy -> Roll back -> Delete -> list.
+
+  Up / Down (in the list) ..... show that memory
+  Alt+M ....................... the list of memories
+  Alt+R ....................... the text (arrows, PgUp / PgDn scroll; Ctrl+C
+                                copies)
+  Alt+E ....................... Edit: the memory's text in a window of its own.
+                                Alt+T the text, Alt+S or Ctrl+S = SAVE, Alt+C
+                                or Alt+F4 = Cancel; Escape never closes it (a
+                                draft). SAVE keeps the text it had among the
+                                earlier states. The diary is a record and is
+                                not edited
+  Alt+Y ....................... Copy: asks for a name (Enter = OK, Escape =
+                                Cancel) and makes a second memory with the
+                                same text and diary
+  Alt+B ....................... Roll back: the earlier states, newest first.
+                                Alt+S the list (Up / Down show each state),
+                                Alt+T its text, Alt+M = "Make this the memory
+                                again" (asks; the memory as it is now is kept),
+                                Alt+C, Escape or Alt+F4 = Cancel
+  Alt+D ....................... Delete everything the memory holds. Asks first
+                                (opens on No) and names the instructions that
+                                would start again with nothing; permanent, on
+                                every synced machine
+  Escape, Alt+F4 .............. close (nothing here is a draft)
+
+While a run is using a memory, Edit, Roll back and Delete of THAT memory show
+"The run in progress uses this memory" and do nothing: the run writes it when
+it ends. A change a run or the manage_memories tool makes shows up here by
+itself.
+
+
 9. SKILLS MANAGER
 -----------------
 
@@ -364,12 +434,13 @@ Opened from the editor with Alt+K (or Enter on Skills). The window opens
 with the focus on the SKILLS list.
 
 Layout: the name row (the Skill name box, SAVE, DELETE, NEW); the mode row
-(Cycle Mode, Description); the SKILLS list at the left with its up-arrow,
+(Cycle Mode, Description, Files — "Files (3)" when the skill shown carries
+three bundled files); the SKILLS list at the left with its up-arrow,
 down-arrow and Section... buttons; the skill text at the right. List rows
 carry [ON] for an enabled skill and [OD] for an on-demand one.
 
 Tab order: list -> up-arrow -> down-arrow -> Section... -> skill text ->
-name -> SAVE -> DELETE -> NEW -> Cycle Mode -> Description -> list.
+name -> SAVE -> DELETE -> NEW -> Cycle Mode -> Description -> Files -> list.
 
   Up / Down (in the list) ..... browse; the selected skill loads into the
                                 name box, the description draft and the text
@@ -385,6 +456,10 @@ name -> SAVE -> DELETE -> NEW -> Cycle Mode -> Description -> list.
                                 the window. NOT "Close"
   Alt+E ....................... Description: the Description dialog
                                 (section 10)
+  Alt+F ....................... Files: the Files window (section 10a) on the
+                                bundled files of the skill shown. With no
+                                skill selected, or a skill that is its text
+                                alone, a message says so instead
   Alt+K ....................... the Skill name box
   Alt+T ....................... the skill text
   Alt+L ....................... the list
@@ -403,7 +478,8 @@ name -> SAVE -> DELETE -> NEW -> Cycle Mode -> Description -> list.
                                 without asking
   Alt+F4 ...................... close the Skills Manager as its X does. There
                                 is no Close button and Escape never closes
-                                it. Its Description dialog closes with it
+                                it. Its Description dialog and its Files
+                                window close with it
 
 Space on a skill writes the mode to the shared skills tree at once (it is
 every instruction's default for that skill); an instruction's own per-skill
@@ -431,6 +507,27 @@ closed (line breaks become spaces); selecting another skill replaces it; NEW
 and DELETE clear it; an open dialog follows, title included. Escape does
 nothing here: it never closes the dialog, and the text has no neighbour to
 leave for.
+
+
+10a. FILES WINDOW
+-----------------
+
+Opened from the Skills Manager with Alt+F (or Enter on Files). The files a
+skill's folder carries beside SKILL.md — references, scripts, tests — with
+their sizes at the left and the text of the selected one at the right. It
+opens with the focus on the list, the first file shown; its title names the
+skill. Nothing here changes a file: a run writes them with manage_skills.
+
+Tab order: list -> the text -> list.
+
+  Up / Down (in the list) ..... show that file
+  Alt+F ....................... the list of files
+  Alt+T ....................... the text (arrows, PgUp / PgDn scroll; Ctrl+C
+                                copies)
+  Escape, Alt+F4 .............. close (nothing here is a draft)
+
+Selecting another skill in the Skills Manager shows that skill's files here.
+A binary file is named with its size instead of shown.
 
 
 11. SAFETY DIALOG
@@ -480,8 +577,8 @@ Appears when the agent asks you something (the user_prompt tool) and, in an
 instruction with the Convo box ticked, after every reply of the model. It
 shows the agent's message (read-only, scrollable), the reply box, the Mike
 button with a status line, the Upgrade box, and Attach Images / Remove
-Selected with the image list. The Auto-send and Announce settings it reads
-are the Instruction Editor's two boxes (section 7) since 2026-11-03.
+Selected with the image list. The Auto-send, Announce and Hands-free
+settings it reads are the Instruction Editor's boxes (section 5).
 
 It opens with the focus in the reply box, or on Mike when the instruction's
 Auto-send is on. With its Announce on (it is, unless the instruction turned it off)
@@ -535,10 +632,32 @@ Replies with a meaning of their own, typed or dictated (any case, a closing
                                 then CLOSES MyAgent, once the cost-log line is
                                 written
 
-Hands-free reply, with the instruction's Auto-send on: the dialog opens on Mike, so it is
-Enter (start recording), speak, Enter (stop); the transcript is sent as it
-lands. Shift+Tab reaches the reply box to type instead. A dictated "quit",
-"stop" or "exit" lands as the bare word and counts as above.
+A two-key reply, with the instruction's Auto-send on: the dialog opens on
+Mike, so it is Enter (start recording), speak, Enter (stop); the transcript is
+sent as it lands. Shift+Tab reaches the reply box to type instead. A dictated
+"quit", "stop" or "exit" lands as the bare word and counts as above.
+
+A no-key reply, with the instruction's Hands-free on (since 2026-11-29): the
+dialog listens from the moment it opens. Speak, then pause for a second and a
+half: what you said lands in the reply box and is sent. The status line
+beside Mike says where it is — "listening", "hearing you", "working out what
+you said" — or why it is not listening. Nothing else changes:
+
+  typing ...................... still works. While the reply box holds text
+                                the dialog does not listen, so a reply being
+                                typed is never overtaken; Enter sends it
+  Alt+M (Mike) ................ ends the listening for this dialog and starts
+                                an ordinary recording: dictate by hand
+  a spoken "quit" / "stop" .... ends a Convo-mode conversation, and the
+                                program says goodbye (aloud with Announce on).
+                                Typed, the same words end it in silence
+  a spoken "exit" ............. the same, and MyAgent closes once the goodbye
+                                has been said
+
+The dialog does not listen while it is speaking its own cue or a reminder,
+and a reminder waits while you are speaking. A reply that was spoken is shown
+in the output pane as "(heard) ...". A run started from the phone, or by
+another run with answers ready for it, never listens.
 
 A reply sent from the phone through Heartbeat's Telegram relay closes the
 dialog as if it had been typed here.
@@ -663,10 +782,15 @@ Alt+C and Cmd+Shift+A for Alt+A; Cmd+Q is the main window's close as well
                                 it; Alt+C is CLEAR
   Notes dialog ................ Alt+F4 only (no Close button); the draft is
                                 kept
+  Memories window ............. Escape or Alt+F4. Its Edit window: Alt+S
+                                saves, Alt+C or Alt+F4 cancels (Escape does
+                                not: a draft). Its Roll back window: Alt+C,
+                                Escape or Alt+F4 cancels
   Skills Manager .............. Alt+F4 only. No Close button; Escape never
                                 closes it; Alt+C is Cycle Mode
   Description dialog .......... Alt+F4 only (no Close button); the draft is
                                 kept
+  Files window ................ Escape or Alt+F4
   Section... prompt ........... Enter = OK; Escape (anywhere), Alt+C or
                                 Alt+F4 = Cancel
   Safety dialog ............... Escape or Alt+F4
@@ -789,7 +913,12 @@ from what was found. One thing resisted measurement: the native Yes / No
 boxes (21.8). Where this section and sections 1-20 differ, this section is
 the Mac.
 
-21.1 The shortcuts are Cmd+letter — Cmd+Shift+letter for A, C, M and V
+21.1 The shortcuts are Cmd+letter — Cmd+Shift+letter for A, C, H, M and V
+
+  (H joined on 2026-11-29 with the editor's Hands-free box: Cmd+H hides the
+  application, so the box is Cmd+Shift+H. That one is NOT measured: nothing
+  added that day has been run on a Mac. The Memories button was given G and
+  the Memory box Y, which need no Shift.)
 
   Tk on macOS has no Alt modifier. Option arrives as a modifier of its own
   (Tk calls it Option, or Mod2) and TYPES: Tk sees the character the layout
@@ -821,7 +950,7 @@ the Mac.
 
   Shift does no harm on a letter that is not reserved (Cmd+Shift+S is SAVE
   too). Sections 4-19 therefore read for the Mac with Cmd for Alt and Shift
-  added on A, C, M and V. The main window: Cmd+S START, Cmd+T STOP, Cmd+I
+  added on A, C, H, M and V. The main window: Cmd+S START, Cmd+T STOP, Cmd+I
   Instruction, Cmd+Shift+C the Save Chat as box, Cmd+Shift+V Voice,
   Cmd+Shift+M Model, Cmd+O Other. The editor: Cmd+Shift+C CLEAR (it still
   asks nothing), Cmd+Shift+A Apply, Cmd+Shift+M the Model dropdown, Cmd+E the
@@ -985,7 +1114,7 @@ the Mac.
 
 21.9 The walkthroughs on the Mac
 
-  Read section 19 with Cmd for Alt, Shift added on A, C, M and V, Cmd+Up /
+  Read section 19 with Cmd for Alt, Shift added on A, C, H, M and V, Cmd+Up /
   Cmd+Down for Alt+Up / Alt+Down and Cmd+W for Alt+F4. Two of them written
   out, to show the pattern:
 

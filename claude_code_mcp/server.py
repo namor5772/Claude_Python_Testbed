@@ -91,6 +91,7 @@ from myagent.safety_mixin import SafetyMixin  # noqa: E402
 from myagent.voice_mixin import VoiceMixin  # noqa: E402
 from myagent.model_upgrade_mixin import ModelUpgradeMixin  # noqa: E402
 from myagent.other_setup_mixin import OtherSetupMixin  # noqa: E402
+from myagent.memory_mixin import MemoryMixin  # noqa: E402
 from myagent.chat_mixin import ChatMixin  # noqa: E402
 from myagent.event_loop_mixin import EventLoopMixin  # noqa: E402
 from myagent.constants import (  # noqa: E402
@@ -129,7 +130,8 @@ class Host(UIMixin, StateMixin, InstructionsMixin, SkillsMixin,
            XAIMixin, KimiMixin, OllamaMixin, MCPMixin, GmailMixin,
            ProtonMailMixin, OutlookMixin, DocumentMixin, FileMixin,
            DesktopMixin, BrowserMixin, ExcelMixin, PhysicalMixin, SafetyMixin,
-           VoiceMixin, ModelUpgradeMixin, OtherSetupMixin, ChatMixin, EventLoopMixin):
+           VoiceMixin, ModelUpgradeMixin, OtherSetupMixin, MemoryMixin, ChatMixin,
+           EventLoopMixin):
     """MyAgent's App without its window: the same MRO, the attributes the
     tools read, and the Tk-bound methods replaced."""
 
@@ -171,6 +173,19 @@ class Host(UIMixin, StateMixin, InstructionsMixin, SkillsMixin,
         self.conversational_enabled = _Flag(False)
         self.dictation_auto_send = _Flag(False)
         self.announce_request = _Flag(False)
+        # No dialog opens here, so nothing listens; and the server is no run
+        # of an instruction, so it has no memory of its own — manage_memories
+        # still reads and writes the memories by name.
+        self.hands_free = _Flag(False)
+        self.memory_enabled = _Flag(False)
+        self.memory_name = ""
+        self._memory_run = None
+        self._run_memory_block = None
+        self._heard_replies = []
+        self._memories_window = None
+        self._memories_reload = None
+        self._memory_combo = None
+        self._files_dialog = None
         self.debug_enabled = _Flag(False)
         self.show_activity = _Flag(False)
         self._disabled_confirm_patterns = set()

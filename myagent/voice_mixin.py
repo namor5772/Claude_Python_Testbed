@@ -55,6 +55,7 @@ are `_voice_`-prefixed (the flat-namespace MRO rule).
 """
 
 import array
+import collections
 import io
 import json
 import os
@@ -81,7 +82,9 @@ from myagent.constants import (
     VOICE_UNSUITABLE_MODELS, VOICE_MODEL_NOTES, VOICE_UNAUDITED_NOTE,
     VOICE_PRICING_PER_MIN, VOICE_RECORDING_BG, convo_end_word,
 )
+from myagent import handsfree
 from myagent.keyboard import bind_mnemonics
+from myagent.speech import speaking_seconds
 
 VOICE_CONFIG_DIR = os.path.expanduser("~/.config/myagent-voice")
 VOICE_CONFIG_FILE = os.path.join(VOICE_CONFIG_DIR, "config.json")
@@ -101,6 +104,15 @@ VOICE_API_TIMEOUT = 90.0           # seconds; a reply is waiting on it
 VOICE_WAV_MEDIA = ("speech.wav", "audio/wav")
 VOICE_DEFAULT_DEVICE_LABEL = "(System default)"
 VOICE_IDLE_HINT = "Press Mike, speak, press it again: the text lands in the box above."
+# What the status line says while a Hands-free dialog listens (_VoiceEar):
+# the robot's three notices, and the two moments it is deaf on purpose.
+VOICE_EAR_NOTICES = {
+    handsfree.LISTENING: "Hands-free — listening: speak, then pause; or type your reply.",
+    handsfree.HEARING: "Hands-free — hearing you…",
+    handsfree.WORKING: "Hands-free — working out what you said…",
+}
+VOICE_EAR_PAUSED = "Hands-free — not listening while you type, or while the dialog speaks."
+VOICE_EAR_MIKE = "Hands-free is off for this reply: Mike is yours."
 VOICE_ERROR_FG = "#b00020"
 VOICE_OK_FG = "#2e7d32"
 VOICE_MUTED_FG = "#555555"
@@ -390,6 +402,240 @@ class _VoiceDictation:
                 recorder.abort()
             except Exception:
                 pass
+
+
+class _VoiceListener(_VoiceRecorder):
+    """The recorder for an open-ended wait (hands-free): its blocks are handed
+    on as they come (`take`) and never kept, so the upload budget that ends a
+    dictation does not apply. PortAudio's thread appends to a deque and the
+    Tk thread pops from it — both atomic, so no block is lost between them."""
+
+    def __init__(self, sd):
+        super().__init__(sd)
+        self._blocks = collections.deque()
+
+    def _on_block(self, indata, frames, time_info, status):
+        self._blocks.append(bytes(indata))
+
+    def take(self):
+        """The sound that has arrived since the last call."""
+        parts = []
+        while True:
+            try:
+                parts.append(self._blocks.popleft())
+            except IndexError:
+                return b"".join(parts)
+
+
+class _VoiceEar:
+    """Hands-free (2026-11-29, from the robot): the Agent Request dialog
+    listening for as long as it waits.
+
+    `start` opens the microphone; from then on `_pump`, a Tk timer, takes
+    what has arrived, cuts it into tenths of a second and gives them to a
+    handsfree.Segmenter. When that returns an utterance the sound goes to the
+    speech-to-text model on a worker thread (the dictation's own
+    `_voice_transcribe`, Voice Setup's settings) and the words to `on_text`;
+    a piece with no words in it was the room, and raises what the room is
+    taken to be. `state` is what the status line shows.
+
+    Three things make it deaf for a moment — the sound is dropped, with any
+    utterance half heard: the program itself speaking (`hush`: its cue and
+    reminders would otherwise come back as the reply), the person typing
+    (`typing()`: a reply being typed is not to be overtaken by the radio),
+    and a transcript on its way. Everything runs on the Tk thread except
+    `_work`, like _VoiceDictation; the two share the dictation's live count,
+    so PortAudio is never rescanned under an open stream."""
+
+    PUMP_MS = 100
+    SETTLE_SECONDS = 0.3    # of quiet kept after the program's own words
+
+    def __init__(self, app, window, status, get_config, on_text, typing=None):
+        self._app = app
+        self._window = window
+        self._status = status
+        self._get_config = get_config
+        self._on_text = on_text
+        self._typing = typing or (lambda: False)
+        self.state = "off"
+        self.problem = ""       # why it is not listening
+        self._listener = None
+        self._segmenter = None
+        self._chunk = 0
+        self._buffer = b""
+        self._hush_until = 0.0
+        self._results = queue.Queue()
+        self._job = 0
+        self._after_id = None
+        self._closed = False
+        self._shown = None
+        self._status_fg = status.cget("fg")
+
+    # ── opening and closing ───────────────────────────────────────────
+
+    def start(self):
+        """Open the microphone and start listening. False, with `problem`
+        said in the status line, when that cannot be."""
+        if self._closed or self._listener is not None:
+            return self._listener is not None
+        try:
+            sd = self._app._voice_sd(rescan=True)
+            cfg = self._get_config()
+            device = VoiceMixin._voice_resolve_device(
+                cfg["device"], list(sd.query_devices()), sd.default.hostapi)
+            listener = self._app._voice_new_listener(sd)
+            listener.start(device)
+        except Exception as exc:
+            self.problem = VoiceMixin._voice_error_text(exc)
+            self._say(f"Hands-free is not listening: {self.problem} Type instead, or "
+                      "press Mike.", error=True)
+            return False
+        _VoiceDictation.live += 1
+        self._listener = listener
+        self._segmenter = handsfree.Segmenter()
+        self._chunk = handsfree.chunk_bytes(listener.samplerate)
+        self._buffer = b""
+        self.state = handsfree.LISTENING
+        self._show()
+        self._after_id = self._window.after(self.PUMP_MS, self._pump)
+        return True
+
+    def stop(self, message=None):
+        """Close the microphone and say `message` (nothing, with None): Mike
+        was pressed, and the reply is dictated by hand from here on."""
+        if self._release() and message is not None and not self._closed:
+            self._say(message)
+
+    def shutdown(self):
+        """The window is closing (or already gone): release the microphone
+        and drop a transcript on its way. Touches no widget."""
+        self._closed = True
+        self._release()
+
+    def _release(self):
+        listener, self._listener = self._listener, None
+        self._job += 1              # a transcript still on its way is nobody's now
+        self.state = "off"
+        if self._after_id is not None:
+            try:
+                self._window.after_cancel(self._after_id)
+            except tk.TclError:
+                pass
+            self._after_id = None
+        if listener is None:
+            return False
+        _VoiceDictation.live = max(0, _VoiceDictation.live - 1)
+        try:
+            listener.abort()
+        except Exception:
+            pass
+        return True
+
+    # ── what the dialog asks of it ────────────────────────────────────
+
+    def busy(self):
+        """Somebody is speaking, or their words are being worked out: not
+        the moment for the program to say anything."""
+        return self.state in (handsfree.HEARING, handsfree.WORKING)
+
+    def hush(self, words):
+        """The program is about to say `words` aloud: hear nothing until it
+        has (speech.speaking_seconds — `speak` gives no word of its end)."""
+        until = time.monotonic() + speaking_seconds(words) + self.SETTLE_SECONDS
+        self._hush_until = max(self._hush_until, until)
+
+    # ── the pump ──────────────────────────────────────────────────────
+
+    def _pump(self):
+        self._after_id = None
+        if self._closed or self._listener is None:
+            return
+        try:
+            self._step()
+        except Exception as exc:        # a device unplugged mid-wait, a full queue
+            self.problem = VoiceMixin._voice_error_text(exc)
+            self._release()
+            self._say(f"Hands-free has stopped listening: {self.problem} Type instead, or "
+                      "press Mike.", error=True)
+            return
+        if self._listener is not None and not self._closed:
+            self._after_id = self._window.after(self.PUMP_MS, self._pump)
+
+    def _step(self):
+        sound = self._listener.take()
+        if self.state == handsfree.WORKING:
+            self._collect()             # what arrives meanwhile is not looked at
+            return
+        if time.monotonic() < self._hush_until or self._typing():
+            self._buffer = b""
+            self._segmenter.drop()
+            self.state = handsfree.LISTENING
+            self._show(paused=True)
+            return
+        self._buffer += sound
+        utterance = None
+        while len(self._buffer) >= self._chunk and utterance is None:
+            piece, self._buffer = self._buffer[:self._chunk], self._buffer[self._chunk:]
+            utterance = self._segmenter.feed(piece)
+        if utterance is None:
+            self.state = handsfree.HEARING if self._segmenter.hearing else handsfree.LISTENING
+            self._show()
+            return
+        self._buffer = b""
+        self.state = handsfree.WORKING
+        self._show()
+        self._job += 1
+        wav = VoiceMixin._voice_wav_bytes(utterance, self._listener.samplerate)
+        threading.Thread(target=self._work, args=(self._job, self._get_config(), wav),
+                         daemon=True).start()
+
+    def _work(self, job, cfg, wav):
+        # Worker thread: the API call and the queue, nothing else.
+        try:
+            text, _info = self._app._voice_transcribe(cfg, wav)
+            self._results.put((job, text, None))
+        except Exception as exc:
+            self._results.put((job, "", VoiceMixin._voice_error_text(exc)))
+
+    def _collect(self):
+        try:
+            job, text, error = self._results.get_nowait()
+        except queue.Empty:
+            return
+        if job != self._job:
+            return                      # of an utterance given up meanwhile
+        self.state = handsfree.LISTENING
+        self._segmenter.drop()
+        if error:
+            # Said until something else is to be said: the next utterance.
+            self._say(f"Hands-free could not work out what was said: {error}", error=True)
+            self._shown = (self.state, False)
+            return
+        if not text:
+            self._segmenter.not_speech()    # it was the room
+            self._show()
+            return
+        self._show()
+        self._on_text(text)
+
+    # ── the status line ───────────────────────────────────────────────
+
+    def _show(self, paused=False):
+        key = (self.state, paused)
+        if key == self._shown:
+            return
+        self._shown = key
+        if paused:
+            self._say(VOICE_EAR_PAUSED)
+        else:
+            self._say(VOICE_EAR_NOTICES.get(self.state, ""))
+
+    def _say(self, message, error=False):
+        try:
+            self._status.config(text=message,
+                                fg=VOICE_ERROR_FG if error else self._status_fg)
+        except tk.TclError:
+            pass
 
 
 class VoiceMixin:
@@ -731,6 +977,10 @@ class VoiceMixin:
     def _voice_new_recorder(self, sd):
         return _VoiceRecorder(sd)
 
+    def _voice_new_listener(self, sd):
+        """The hands-free ear's microphone (a test's own, where it has one)."""
+        return _VoiceListener(sd)
+
     def _voice_transcribe(self, cfg, wav_bytes, media=VOICE_WAV_MEDIA):
         """Audio bytes → (transcript, info). Called on a worker thread.
         `media` is the (file name, MIME type) the bytes are uploaded as —
@@ -995,6 +1245,47 @@ class VoiceMixin:
                  lambda e: dictation.shutdown() if str(e.widget) == str(dlg) else None,
                  add="+")
         return row, mike_btn, auto_btn, dictation
+
+    def _voice_build_ear(self, dlg, target_text, mike_btn, dictation, send, heard=None):
+        """Hands-free (2026-11-29): an ear for the dialog whose voice row
+        `_voice_build_row` built — not yet listening; the caller starts it
+        once the dialog is shown and calls `shutdown()` on its close paths.
+
+        What is heard lands in `target_text` and is sent by `send`, the
+        dialog's own Enter path — after `heard(words)`, where the caller
+        notes that this reply was spoken. A spoken end word ("Quit.") lands
+        as the bare word, as a dictated one does. While the box holds typed
+        text the ear hears nothing: the reply is the person's to finish.
+        Mike pressed ends the listening for this dialog — one stream at a
+        time, and a press means "I will dictate this one" — and the status
+        line, which the two share, is the dictation's again."""
+        def typing():
+            try:
+                return bool(target_text.get("1.0", "end-1c").strip())
+            except tk.TclError:
+                return True
+
+        def landed(transcript):
+            if typing():
+                return          # typed meanwhile: the typed reply stands
+            transcript = self._voice_end_word(transcript) or transcript
+            self._voice_insert_into(target_text, transcript)
+            if heard is not None:
+                heard(target_text.get("1.0", "end-1c").strip())
+            send()
+
+        ear = _VoiceEar(self, dlg, dictation._status, self._voice_load_config, landed,
+                        typing=typing)
+
+        def mike():
+            ear.stop(VOICE_EAR_MIKE)
+            dictation.toggle()
+
+        mike_btn.config(command=mike)
+        dlg.bind("<Destroy>",
+                 lambda e: ear.shutdown() if str(e.widget) == str(dlg) else None,
+                 add="+")
+        return ear
 
     def _voice_auto_send_changed(self):
         """The row's Auto-send checkbox was toggled: keep the new value in the

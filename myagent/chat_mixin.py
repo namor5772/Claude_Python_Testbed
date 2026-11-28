@@ -224,6 +224,11 @@ class ChatMixin:
             "thinking_effort": self.thinking_effort,
             "thinking_budget": self.thinking_budget,
             "thinking_mode": self.thinking_mode,
+            # The replies that were SPOKEN, not typed (hands-free, 2026-11-29),
+            # in the order given: a run that is cut off is remembered from
+            # this file (memory.read_chat_transcript), and a spoken line is
+            # one the remembering model is told to trust less.
+            "heard_replies": list(getattr(self, "_heard_replies", None) or ()),
         })
         txt_path = os.path.join(CHATS_DIR, self._sanitize_filename(name, '.txt'))
         try:

@@ -14,12 +14,17 @@ From the repository root, once per machine:
 
     claude mcp add --scope user myagent -- "$PWD/.venv/bin/python" "$PWD/claude_code_mcp/server.py"
 
-Tools appear in Claude Code as `mcp__myagent__<name>` (102 since 2026-11-18,
-when `excel_table`, `excel_freeze_panes` and `excel_zoom` joined — 99 until then; the same on
+Tools appear in Claude Code as `mcp__myagent__<name>` (103 since 2026-11-29,
+when `manage_memories` joined; 102 from 2026-11-18, when `excel_table`,
+`excel_freeze_panes` and `excel_zoom` did — 99 until then; the same on
 the Mac Mini and the Windows laptop: desktop, browser, Excel, camera + microphone,
 Gmail / Proton / Outlook, read_document, the file tools, run_command,
 web_search / fetch_webpage,
-csv_search, manage_instructions / manage_skills / run_instruction, get_skill).
+csv_search, manage_instructions / manage_skills / manage_memories /
+run_instruction, get_skill). `manage_memories` reads and writes what MyAgent's
+instructions remember (`<OneDrive>/MyAppShare/memory`) by NAME — the server is
+no run of an instruction, so it has no memory of its own and a call must say
+which (`"shared"`, or a memory's name); it cannot delete one or roll one back.
 Left out on purpose: `find_element` (Gemini's pointing API), `user_prompt`
 and `upgrade_model` (controls of a MyAgent run), and MyAgent's own MCP
 servers (register those in Claude Code directly).

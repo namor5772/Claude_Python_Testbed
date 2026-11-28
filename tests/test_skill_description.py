@@ -131,7 +131,9 @@ class LayoutTests(_ManagerCase):
     def test_the_description_button_sits_right_of_cycle_mode_and_the_box_is_gone(self):
         cycle, desc = self.buttons["Cycle Mode"], self.buttons["Description"]
         self.assertIs(desc.master, cycle.master)
-        self.assertEqual(cycle.master.pack_slaves(), [cycle, desc])     # created in that order: Tab order
+        # Created in that order — Tab order — with the Files button third
+        # since 2026-11-29 (tests/test_skill_files.py).
+        self.assertEqual(cycle.master.pack_slaves(), [cycle, desc, self.host._files_button])
         self.assertIs(cycle.master.master, self.host._skills_list_pane)  # above the list, in its pane
         self.assertEqual(int(cycle.master.grid_info()["row"]), 0)
         self.assertEqual(int(self.lst.tree.master.grid_info()["row"]), 1)

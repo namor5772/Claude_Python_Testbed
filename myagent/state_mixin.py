@@ -7,6 +7,7 @@ import subprocess
 import ctypes
 import tkinter as tk
 from tkinter import messagebox
+from myagent import instruction_settings
 from myagent.constants import (IS_WINDOWS, AGENT_LOCK_PREFIX, DEFAULT_GEOMETRY, _BASE_DIR,
                                PERIODIC_SAVE_MS)
 from myagent.helpers import rotate_log_if_needed
@@ -34,6 +35,8 @@ GEOMETRY_KINDS = {
     "skills": "skills_dialog_geometry",
     "notes": "notes_dialog_geometry",       # the Instruction Editor's Notes dialog (2026-10-30)
     "skill_desc": "skill_desc_dialog_geometry",   # the Skills Manager's Description dialog (2026-10-31)
+    "skill_files": "skill_files_dialog_geometry",  # the Skills Manager's Files dialog (2026-11-29)
+    "memories": "memories_window_geometry",        # the Memories window (2026-11-29)
 }
 # A saved position is usable only if enough of the window's title bar lands on
 # a real monitor to grab it: at least GEOMETRY_VISIBLE_W px wide, and at least
@@ -488,7 +491,7 @@ class StateMixin:
 
     # ── Window Geometry Persistence (main window + every dialog) ───────
     #
-    # One mechanism for all seven persisted windows: `_remember_geometry`
+    # One mechanism for every persisted window (GEOMETRY_KINDS): `_remember_geometry`
     # captures a window's REAL geometry into a per-process cache,
     # `_place_window` positions a dialog from that cache (or its default),
     # `_set_geometry` is the one way any of them is sized (the Windows
@@ -690,7 +693,9 @@ class StateMixin:
                  ("prompt", getattr(self, "_prompt_dialog", None)),
                  ("confirm", getattr(self, "_confirm_dialog", None)),
                  ("notes", getattr(self, "_notes_dialog", None)),
-                 ("skill_desc", getattr(self, "_desc_dialog", None)))
+                 ("skill_desc", getattr(self, "_desc_dialog", None)),
+                 ("skill_files", getattr(self, "_files_dialog", None)),
+                 ("memories", getattr(self, "_memories_window", None)))
         out = []
         for kind, win in pairs:
             try:
@@ -971,6 +976,10 @@ class StateMixin:
                 "conversational": self.conversational_enabled.get(),
                 "dictation_auto_send": self.dictation_auto_send.get(),
                 "announce_request": self.announce_request.get(),
+                # Hands-free and Memory (2026-11-29): hands_free, memory,
+                # memory_name — the applied instruction's, so a relaunch
+                # listens and remembers as the last Apply / Save left it.
+                **instruction_settings.of_host(self),
                 "provider": self.provider,
                 "model": model_fields["model"],
                 "temperature": self.temperature,
@@ -1155,6 +1164,7 @@ class StateMixin:
         self.conversational_enabled.set(entry.get("conversational", False))
         self.dictation_auto_send.set(entry.get("dictation_auto_send", False))
         self.announce_request.set(entry.get("announce_request", True))
+        instruction_settings.apply(self, entry)     # hands_free, memory, memory_name
         self.upgrade_target = entry.get("upgrade_target")
         model_restored = "model" in entry
         if model_restored:

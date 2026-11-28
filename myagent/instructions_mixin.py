@@ -12,6 +12,7 @@ from myagent.constants import (
     DEFAULT_MODEL, OPENAI_DEFAULT_MODEL,
     GEMINI_DEFAULT_MODEL, XAI_DEFAULT_MODEL, KIMI_DEFAULT_MODEL, OLLAMA_DEFAULT_MODEL,
 )
+from myagent import instruction_settings
 from myagent.datapaths import absorb_conflict_forks, load_store, save_store, store_unreadable
 from myagent.instruction_layout import file_page, normalize_section, renumber, rows, section_of
 from myagent.keyboard import bind_mnemonics
@@ -153,6 +154,8 @@ class InstructionsMixin:
                 "conversational": entry.get("conversational", False),
                 "dictation_auto_send": entry.get("dictation_auto_send", False),
                 "announce_request": entry.get("announce_request", True),
+                # hands_free, memory, memory_name (instruction_settings.py)
+                **instruction_settings.of_entry(entry),
                 "provider": entry.get("provider", "Anthropic"),
                 "model": entry.get("model", ""),
                 "temperature": entry.get("temperature", 1.0),
@@ -178,6 +181,11 @@ class InstructionsMixin:
             section = params.get("section")
             if section is not None and not isinstance(section, str):
                 return self._SECTION_TYPE_ERROR
+            # Hands-free and Memory: checked before anything is written (a
+            # memory's name becomes a folder's), defaults for what is not given.
+            run_settings, problem = instruction_settings.from_params(params)
+            if problem:
+                return problem
             entry = {
                 "text": text,
                 "notes": params.get("notes") or "",
@@ -194,6 +202,7 @@ class InstructionsMixin:
                 "conversational": params.get("conversational", False),
                 "dictation_auto_send": params.get("dictation_auto_send", False),
                 "announce_request": params.get("announce_request", True),
+                **{**instruction_settings.DEFAULTS, **run_settings},
                 "provider": self.provider,
                 # (the instruction's model, never a Model upgrade's)
                 **self._store_model_fields(),
@@ -230,14 +239,18 @@ class InstructionsMixin:
                          "skill_modes", "provider", "model",
                          "temperature", "thinking_enabled", "thinking_effort",
                          "thinking_budget", "thinking_mode", "text_verbosity",
-                         "fast_mode", "blocked_tools", "section")
+                         "fast_mode", "blocked_tools", "section") + instruction_settings.KEYS
             if all(params.get(k) is None for k in updatable):
                 # Built from `updatable` itself, so it can never again name
                 # fewer fields than update accepts.
                 return ("Error: At least one of "
                         + ", ".join(f"'{k}'" for k in updatable)
                         + " must be provided for update.")
+            run_settings, problem = instruction_settings.from_params(params)
+            if problem:
+                return problem      # nothing written: checked before the entry is touched
             entry = instructions[name]
+            entry.update(run_settings)
             for key in ("text", "notes", "desktop", "browser", "excel", "physical", "meta", "mcp", "google",
                         "proton", "outlook", "conversational", "dictation_auto_send", "announce_request",
                         "provider",
@@ -555,6 +568,18 @@ class InstructionsMixin:
             font=("Arial", 9),
         )
         announce_cb.pack(side=tk.LEFT, padx=(5, 0))
+        # Hands-free and Memory (2026-11-29, from the robot), on the same
+        # row and bound to live state the same way. Hands-free: the Agent
+        # Request dialog listens while it waits, and what is said is sent as
+        # the reply (the dialog's listening ear). Memory: which memory the
+        # instruction's runs are told and add to — Off, the shared one, a
+        # named one, or a new name (memory_mixin builds and syncs the box).
+        hands_free_cb = tk.Checkbutton(
+            dialog_frame, text="Hands-free", variable=self.hands_free,
+            font=("Arial", 9),
+        )
+        hands_free_cb.pack(side=tk.LEFT, padx=(5, 0))
+        memory_combo = self._memory_build_choice(dialog_frame)
 
         # Row 4: Attach Images, Remove Selected, Skills, Safety — one row of
         # buttons (Notes left it for row 3 on 2026-11-03). One row of
@@ -589,6 +614,17 @@ class InstructionsMixin:
         )
         self.ps_safety_button.pack(side=tk.LEFT, padx=(5, 5))
         self._update_ps_safety_button()
+
+        # Memories (2026-11-29): the window over what the instructions
+        # remember — every memory, not this instruction's alone — where a
+        # memory's text is corrected, copied, rolled back and deleted
+        # (memory_mixin.open_memories_window). Created last on the row, so
+        # Tab reaches it after Safety.
+        memories_btn = tk.Button(
+            buttons_frame, text="Memories", command=self.open_memories_window, padx=10,
+            font=SMALL_BUTTON_FONT,
+        )
+        memories_btn.pack(side=tk.LEFT, padx=(5, 5))
 
         # Row 5: the bottom row (since 2026-09-10) and the only weighted one,
         # so resizing the window grows it alone. Since 2026-09-11 it is a
@@ -672,6 +708,9 @@ class InstructionsMixin:
             "i": attach_btn, "r": remove_btn,
             "o": self._notes_button,
             "u": auto_send_cb, "b": announce_cb,     # the dialog's boxes (2026-11-03)
+            "h": hands_free_cb,                      # Hands-free (2026-11-29)
+            "y": memory_combo, "g": memories_btn,    # the Memory box, the Memories window
+            # (g, not w: on the Mac the letters are Cmd+letter, and Cmd+W is Close)
             "e": self._instr_text,
         })
 
@@ -750,6 +789,7 @@ class InstructionsMixin:
             "blocked_tools": sorted(getattr(self, "_blocked_tools", set())),
             "dictation_auto_send": bool(self.dictation_auto_send.get()),
             "announce_request": bool(self.announce_request.get()),
+            **instruction_settings.of_host(self),   # hands_free, memory, memory_name
             "upgrade_target": getattr(self, "upgrade_target", None),
         }
 
@@ -795,8 +835,23 @@ class InstructionsMixin:
         self.dictation_auto_send.set(bool(auto))
         self.announce_request.set(bool(announce))
         self.upgrade_target = target
+        # Hands-free and Memory are written by SAVE and Apply alone (never
+        # through to the store from elsewhere), so the snapshot is their one
+        # source: what was live when the editor opened or last saved.
+        instruction_settings.apply(self, snap)
         self._update_ps_safety_button()
         self._update_title()
+
+    def _set_run_settings(self, entry):
+        """Make an entry's Hands-free and Memory settings the live ones ({}
+        gives the defaults) and bring the editor's Memory box — which is no
+        Tk variable's widget, but a list of the memories there are — up to
+        date with them. The box's sync is memory_mixin's; a host without it
+        (a bare test host) has no box to sync."""
+        instruction_settings.apply(self, entry)
+        sync = getattr(self, "_memory_choice_sync", None)
+        if sync is not None:
+            sync()
 
     def _nullify_editor_widgets(self):
         """Clear editor widget references so _has_model_widgets() returns False."""
@@ -811,6 +866,7 @@ class InstructionsMixin:
         self._verbosity_label = None
         self._verbosity_combo = None
         self._fast_check = None
+        self._memory_combo = None
         self.ps_safety_button = None
         self._notes_button = None
         self._instr_list = None
@@ -837,6 +893,11 @@ class InstructionsMixin:
         # the editor's close discards with the rest (nothing is lost that the
         # old inline box would have kept: the box went with the editor too).
         self._close_notes_dialog()
+        # ... and the Memories window, a child of the editor too: closed
+        # first, so its geometry is remembered before the destroy takes it.
+        close_memories = getattr(self, "_close_memories_window", None)
+        if close_memories is not None:
+            close_memories()
         self.instruction_editor_window.destroy()
         self._ps_safety_dialog = None
         self._nullify_editor_widgets()
@@ -1183,6 +1244,9 @@ class InstructionsMixin:
             # 2026-11-03 binds its boxes to the live variables).
             "dictation_auto_send": self.dictation_auto_send.get(),
             "announce_request": self.announce_request.get(),
+            # Hands-free and Memory (2026-11-29): live state too, under the
+            # robot's keys — hands_free, memory, memory_name.
+            **instruction_settings.of_host(self),
             "provider": self.provider,
             # The instruction's model — the stashed original while a run is
             # upgraded, so a SAVE in an editor left open over the run never
@@ -1297,6 +1361,7 @@ class InstructionsMixin:
         self._blocked_tools = set()
         self.dictation_auto_send.set(False)
         self.announce_request.set(True)
+        self._set_run_settings({})      # Hands-free off, no memory
         self.upgrade_target = None      # a new instruction starts on the provider default
         self._update_ps_safety_button()
         # Reset model controls to defaults
@@ -1384,6 +1449,7 @@ class InstructionsMixin:
             # they are restored at once rather than on Apply.
             self.dictation_auto_send.set(entry.get("dictation_auto_send", False))
             self.announce_request.set(entry.get("announce_request", True))
+            self._set_run_settings(entry)       # Hands-free and Memory, the box with them
             self.upgrade_target = entry.get("upgrade_target")
             self._editor_env_replaced = True    # [X] puts the environment back
             self._update_ps_safety_button()

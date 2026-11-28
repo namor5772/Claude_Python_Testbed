@@ -1571,13 +1571,15 @@ class WiringTests(unittest.TestCase):
         # shown (the real dialog is pinned in tests/test_agent_request_display.py,
         # the cue in tests/test_speech.py).
         prompt = src[src.index("def do_user_prompt("):]
-        focus = "(mike_btn if hands_free else resp_text).focus_set()"
-        self.assertIn("hands_free = self.dictation_auto_send.get()", prompt)
+        # (`mike_first`: `hands_free` until 2026-11-29, when Hands-free became
+        # the name of a setting of its own — tests/test_handsfree.py.)
+        focus = "(mike_btn if mike_first else resp_text).focus_set()"
+        self.assertIn("mike_first = self.dictation_auto_send.get()", prompt)
         self.assertIn(focus, prompt)
         self.assertLess(prompt.index("dlg.deiconify()"), prompt.index(focus))
         self.assertLess(prompt.index(focus), prompt.index("self._announce_request(dlg)"))
         self.assertIn("if self.announce_request.get():", prompt)
-        self.assertNotIn("if hands_free:", prompt)
+        self.assertNotIn("if mike_first:", prompt)
         self.assertNotIn("dlg.bell()", prompt[:prompt.index("def _announce_request(")])
         # A tick on the row's box (SelfBot's) moves the focus to Mike: the
         # box's command is the state save, then the focus (AutoSendTests).

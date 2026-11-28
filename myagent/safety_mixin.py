@@ -4,6 +4,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 import tkinter as tk
 from tkinter import messagebox
 
@@ -13,11 +14,13 @@ from myagent.constants import (
     MONO_FONT, CONVO_END_WORDS, CONVO_EXIT_WORD, convo_end_word,
     _HAS_GOOGLE, _HAS_PROTONMAIL, _HAS_OUTLOOK,
 )
+from myagent.handsfree import HEARD_MARK
 from myagent.helpers import extract_text_from_html, input_wait_timer
 from myagent.keyboard import bind_mnemonics, link_embedded_checkbuttons
 from myagent.pane_notes import PaneNotesMixin
 from myagent import relay
 from myagent.speech import AGENT_REQUEST_ANNOUNCEMENT, reminder_text, speak
+from myagent.speech import CONVERSATION_FAREWELL, speaking_seconds
 
 # How often an open Agent Request dialog looks for a reply relayed from the
 # phone (a run the Telegram listener launched — see myagent/relay.py).
@@ -498,6 +501,9 @@ class SafetyMixin(PaneNotesMixin):
         event = threading.Event()
         # [reply_text, [(b64, media_type, filename)], the upgrade target or None]
         result_holder = ["", [], None]
+        # The words a Hands-free dialog heard and sent ("" for a reply that
+        # was typed, dictated with Mike or relayed) — see the echo below.
+        heard_holder = [""]
 
         # Show the request in the chat display too (the echo's twin, below):
         # the dialog is gone once answered, and the output pane — which is
@@ -580,6 +586,23 @@ class SafetyMixin(PaneNotesMixin):
                 dlg, resp_text, self.dictation_auto_send, lambda: on_inject(),
                 auto_send_box=False)
             voice_row.grid(row=4, column=0, sticky="ew", padx=15, pady=(5, 0))
+            # Hands-free (2026-11-29, the instruction's setting): an ear on
+            # the same row's microphone and status line, which listens for as
+            # long as the dialog waits — what is said, once the speaker
+            # pauses, lands in the reply box and is sent through on_inject,
+            # noted as spoken on its way (heard_holder). Built here, started
+            # below once the dialog is on screen.
+            ear = None
+            if self._hands_free_here():
+                try:
+                    ear = self._voice_build_ear(
+                        dlg, resp_text, mike_btn, dictation, lambda: on_inject(),
+                        heard=lambda words: heard_holder.__setitem__(0, words))
+                except Exception as exc:
+                    # Listening is an extra: a dialog that cannot listen must
+                    # still open, with its reply box and Mike as they are.
+                    self._warn(f"⚠ Hands-free could not be set up ({exc}): type the "
+                               "reply, or use Mike.\n")
 
             # Upgrade row (model_upgrade_mixin): ticked, the run moves to the
             # instruction's upgrade model — Model Setup on the main window —
@@ -660,6 +683,8 @@ class SafetyMixin(PaneNotesMixin):
             def _capture_and_close():
                 """Cache the dialog geometry before destroying."""
                 dictation.shutdown()   # release the microphone, drop a pending transcript
+                if ear is not None:
+                    ear.shutdown()     # the hands-free ear's microphone too
                 stop_reminders[0]()
                 if relay_poll[0] is not None:
                     dlg.after_cancel(relay_poll[0])
@@ -747,11 +772,16 @@ class SafetyMixin(PaneNotesMixin):
             # since 2026-11-02 (the Auto-send tick until then, the user's
             # request for a switch of its own): the applied instruction says
             # whether this dialog speaks at all, hands-free or not.
-            hands_free = self.dictation_auto_send.get()
-            (mike_btn if hands_free else resp_text).focus_set()
+            mike_first = self.dictation_auto_send.get()
+            (mike_btn if mike_first else resp_text).focus_set()
+            # A Hands-free dialog starts listening here — deaf, first, for as
+            # long as its own opening words take: the microphone would hear
+            # them, and they would come back as the reply.
+            if ear is not None and ear.start() and self.announce_request.get():
+                ear.hush(AGENT_REQUEST_ANNOUNCEMENT)
             if self.announce_request.get():
                 self._announce_request(dlg)
-                stop_reminders[0] = self._remind_request(dlg, dictation)
+                stop_reminders[0] = self._remind_request(dlg, dictation, ear)
             if relay_seq is not None:
                 relay_poll[0] = dlg.after(RELAY_POLL_MS, poll_relay)
 
@@ -785,8 +815,19 @@ class SafetyMixin(PaneNotesMixin):
                 f"⚠ The Agent Request dialog could not be shown "
                 f"({failure[0]}) — stopping the run.\n")
             return ""
+        # A reply a Hands-free dialog heard and sent: noted for the caller
+        # (Convo mode says goodbye aloud to a SPOKEN end word) and for the
+        # run's memory, whose transcript marks it — and marked in the pane's
+        # echo, so the saved chat shows which lines came through a microphone.
+        was_heard = bool(response) and heard_holder[0] == response
+        self._last_reply_heard = was_heard
+        if was_heard:
+            heard = getattr(self, "_heard_replies", None)
+            if heard is None:
+                heard = self._heard_replies = []
+            heard.append(response)
         if response and response != "[User dismissed the dialog without responding]":
-            echo = response
+            echo = (HEARD_MARK if was_heard else "") + response
             if result_holder[1]:
                 names = ", ".join(fn for _d, _mt, fn in result_holder[1])
                 echo += f"\n[Attached image(s): {names}]"
@@ -821,7 +862,42 @@ class SafetyMixin(PaneNotesMixin):
         if not speak(text):
             dlg.bell()
 
-    def _remind_request(self, dlg, dictation):
+    def _hands_free_here(self):
+        """Whether an Agent Request of this run listens: the applied
+        instruction's Hands-free setting — except in a run whose requests are
+        relayed (--relay-dir: a Telegram-launched run, a run_instruction child
+        given answers). Its reply is on its way from the phone or the parent,
+        nobody is expected at this machine, and whatever the room said first
+        would be sent in its place."""
+        setting = getattr(self, "hands_free", None)
+        if setting is None or getattr(self, "_relay_dir", None):
+            return False
+        try:
+            return bool(setting.get())
+        except tk.TclError:
+            return False
+
+    def _farewell_if_heard(self):
+        """The person ended the conversation by SPEAKING an end word to a
+        Hands-free dialog: say goodbye — in the pane as the agent's last
+        line, and aloud where the instruction's Announce setting lets the
+        dialog speak — so that somebody who is not looking at the screen
+        knows the word was understood. The program's words, no model call
+        (the robot's, whose feature this is). A typed end word, or one
+        dictated with Mike, ends the conversation in silence as before.
+        `_farewell_until` is when the words will have been said: a run that
+        closes MyAgent as it ends ("exit", a headless run) lets them finish
+        first (stream_worker's _close_if_due)."""
+        if not getattr(self, "_last_reply_heard", False):
+            return
+        self._last_reply_heard = False
+        self.queue.put({"type": "label"})
+        self.queue.put({"type": "text_delta", "content": CONVERSATION_FAREWELL})
+        announce = getattr(self, "announce_request", None)
+        if announce is not None and announce.get() and speak(CONVERSATION_FAREWELL):
+            self._farewell_until = time.monotonic() + speaking_seconds(CONVERSATION_FAREWELL)
+
+    def _remind_request(self, dlg, dictation, ear=None):
         """Repeat the cue every REQUEST_REMINDER_MS until the dialog closes.
 
         The user's request (2026-10-31): the opening cue alerts
@@ -838,7 +914,11 @@ class SafetyMixin(PaneNotesMixin):
         says nothing and waits for the next — the microphone would hear the
         reminder and transcribe it into the reply — and a tick after the
         dialog is gone (a failed build torn down without the close path)
-        does nothing at all.
+        does nothing at all. `ear` is a Hands-free dialog's (2026-11-29),
+        whose microphone is open the whole time: a tick that finds somebody
+        talking, or their words being worked out, waits like one mid-
+        dictation, and before any other the ear is told what is about to be
+        said, so that it does not hear it as the reply.
         """
         handle = [None]
         repeats = [0]
@@ -848,8 +928,11 @@ class SafetyMixin(PaneNotesMixin):
             if not dlg.winfo_exists():
                 return
             if dictation.state == "idle":
-                self._announce_request(dlg, reminder_text(repeats[0]))
-                repeats[0] += 1
+                if ear is None or not ear.busy():
+                    if ear is not None:
+                        ear.hush(reminder_text(repeats[0]))
+                    self._announce_request(dlg, reminder_text(repeats[0]))
+                    repeats[0] += 1
             handle[0] = dlg.after(REQUEST_REMINDER_MS, tick)
 
         def cancel():

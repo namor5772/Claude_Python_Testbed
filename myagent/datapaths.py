@@ -430,6 +430,21 @@ def resolve_chats_dir():
     return os.path.join(shared if shared else _BASE_DIR, CHATS_DIRNAME)
 
 
+MEMORY_DIRNAME = "memory"
+
+
+def resolve_memory_dir():
+    """Directory of what an instruction's runs remember of the runs before
+    them (myagent/memory.py, 2026-11-29): <shared dir>/memory when a shared
+    dir is available, so a conversation held on one machine is remembered on
+    every other — the instructions that name a memory are shared the same
+    way — else <repo root>/memory. The twin of resolve_chats_dir, through the
+    same one fallback; not created here (the first remembered conversation
+    creates it)."""
+    shared = _ensured_shared_dir()
+    return os.path.join(shared if shared else _BASE_DIR, MEMORY_DIRNAME)
+
+
 def _is_myagent_chat(path):
     """True for a chat file MyAgent wrote: a JSON object carrying
     agent_instruction_name at its top level (chat_mixin._auto_save_on_close).

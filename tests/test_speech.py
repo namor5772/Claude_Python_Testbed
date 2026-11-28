@@ -340,14 +340,19 @@ class WiringTests(unittest.TestCase):
         src = (ROOT / "myagent" / "safety_mixin.py").read_text(encoding="utf-8")
         self.assertIn("from myagent.speech import AGENT_REQUEST_ANNOUNCEMENT, reminder_text, speak", src)
         prompt = src[src.index("def do_user_prompt("):src.index("def _announce_request(")]
-        focus = "(mike_btn if hands_free else resp_text).focus_set()"
+        # (`mike_first` was `hands_free` until 2026-11-29, when Hands-free
+        # became the name of a setting of its own: the dialog's listening ear.)
+        focus = "(mike_btn if mike_first else resp_text).focus_set()"
         self.assertIn(focus, prompt)
-        # The opening words, then the reminders armed, under the one gate.
+        # The opening words, then the reminders armed, under the one gate —
+        # the reminders with the dialog's ear (None without Hands-free), so
+        # that a reminder is never heard as the reply.
         gate = re.search(r"if self\.announce_request\.get\(\):\n\s+self\._announce_request\(dlg\)\n"
-                         r"\s+stop_reminders\[0\] = self\._remind_request\(dlg, dictation\)", prompt)
+                         r"\s+stop_reminders\[0\] = self\._remind_request\(dlg, dictation, ear\)",
+                         prompt)
         self.assertIsNotNone(gate)
         self.assertLess(prompt.index(focus), gate.start())
-        self.assertNotIn("if hands_free:", prompt)      # the Auto-send tick no longer gates it
+        self.assertNotIn("if mike_first:", prompt)      # the Auto-send tick no longer gates it
         self.assertNotIn("announce_toggled", prompt)    # no box in the dialog since 2026-11-03
         # The close path — every way out of the dialog — stops them.
         close = prompt[prompt.index("def _capture_and_close("):prompt.index("def poll_relay(")]
