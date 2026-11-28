@@ -245,6 +245,52 @@ whatever the room said first would be sent in its place.
 - **No power-off.** In the robot a spoken "bye" powers the Pi off. Nothing here powers anything off.
 - **No "bye".** `CONVO_END_WORDS` is still `quit` / `exit` / `stop`.
 - **No main-window box.** See above.
+- **No `speak` tool.** See the next section.
+
+### Talking back — the other half (asked the same day)
+
+The first question after trying it: *the dialog hears me, but the agent still answers in writing —
+how does an instruction reply by voice, as the robot's do?*
+
+Hands-free is the hearing half only. In the robot the speaking half is a tool of its own, `speak`
+(the text goes to a text-to-speech service, the sound is played, and the tool returns when it has
+been played to the end), and its instructions tell the model to use it. MyAgent has no such tool:
+it **speaks through the `physical-interface` skill** — that skill's RULE 2 and its speech recipes
+(on Windows the Aria voice through `edge-tts` with the local SAPI voice as the fallback; on macOS
+`say`). A skill speaks when it is asked to, and the model cannot tell that a reply was *spoken* (it
+is given the words alone), so nothing prompts it by itself.
+
+**What to do:** set `physical-interface` to Enabled for the instruction and add this to its text:
+
+> This is a spoken conversation: I talk to you through the microphone, so talk back. Say EVERY
+> reply aloud with the physical-interface skill's speech recipe before you end your turn, then give
+> the same words as your text reply. Keep replies short and conversational, a sentence or two unless
+> I ask for more.
+
+Each reply is then one `run_command` that returns only when the words have been said; the model's
+text reply follows, and only then does the Agent Request dialog open and listen. The ear therefore
+never hears the agent.
+
+**What was checked** (all of it with the sound off):
+
+| Check | Result |
+|---|---|
+| The real `App`, in-process, on a scratch share: a copy of a chat instruction of the owner's with that paragraph added, the skill copied in and Enabled, Claude Haiku 5.5 at Medium, Convo on, three replies (to the instruction's opening line and to two scripted questions, then the end word), the shell command recorded instead of run | the speech command on **every** turn, before the text reply, with the reply's own words; the skill's Aria recipe unaltered each time (20 lines, `--volume=+25%`, `Volume = 1.0`, the wait for the end, timeout 60 s); the first turn also ran the skill's platform probe; no other command. 8 model calls for the three turns, US$0.0153 |
+| The real Safety check (`_check_command_safety`) on the skill's two speech recipes and its probe, with that instruction's bypass list and with none | all three **safe** — no Confirm dialog comes between a reply and its voice |
+| The same check on a reply whose words name a risky command | *"…you would type rm -rf…"* is a **Confirm** (the words are inside a shell command); *"…use Remove-Item…"* passes only where that pattern is unticked |
+| `edge-tts` 7.3.1 on the laptop, one short sentence, written to a file and not played | a 17 KB MP3 in 2.7 s |
+| The recipe's playback path (WPF `MediaPlayer`) on that file, muted | length known after 0.8 s, 2.86 s played to its end, the command held the shell 3.18 s |
+
+**What it costs, compared with a tool of its own:** one more model call per reply, and the model
+writes the 20-line recipe out each time — a few seconds before the voice starts (the recipe's
+synthesis alone took 2.7 s for one sentence); an MP3 per reply in the share's `general` folder; and
+the Safety patterns read the spoken words. With Announce on, the dialog's "Please Reply to Agent"
+follows each spoken reply and the ear waits for it; unticking Announce makes the conversation flow,
+and takes the program's spoken goodbye with it.
+
+**Not built:** a `speak` tool for MyAgent like the robot's (the text as data, no shell, no recipe
+written out per reply). It was not asked for; the choice it needs first is the voice — the free
+Aria voice the skill uses, or the robot's paid one.
 
 ## The skill Files window
 
@@ -373,6 +419,11 @@ The user's instructions, memories, chats, cost log and running MyAgent were not 
 6. **Two machines ending runs on one memory at the same moment** are not protected from each other
    (the lock is per machine). OneDrive would keep both files as a conflict fork; nothing here heals
    a forked `memory.md`.
+7. **A reply spoken aloud in a Hands-free conversation.** "Talking back" above was checked with the
+   sound off: the model issues the speech command every turn, the command passes the Safety check,
+   the voice file is made and the player plays it — but the whole of it, heard, with the dialog
+   listening afterwards, has not been run. Only Claude Haiku 5.5 was tried; the desktop and the Mac
+   were not.
 
 ## Where the contracts are
 
