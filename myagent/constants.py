@@ -305,14 +305,15 @@ TOOLS = [
             "Say what this conversation (this run) has cost so far, in US dollars. Call it "
             "whenever the person asks what the conversation, the chat or this run has cost, "
             "or is costing, or when the instruction asks you to report the cost: never work "
-            "a cost out yourself and never guess one. The result gives the cost of the "
-            "model's calls with their number and tokens, split by model when more than one "
-            "served the run. The figure runs up to and including the call in which you ask "
-            "for it: your reply that reports it comes after and is not in it. Not in it "
-            "either: instructions this run launched with run_instruction (each is a run of "
-            "its own with its own cost), voice transcription, and what remembering the "
-            "conversation will cost when the run ends. It knows this run only, not earlier "
-            "ones."
+            "a cost out yourself and never guess one. The result has two parts and their "
+            "sum: what the model's calls have cost (with their number and tokens, split by "
+            "model when more than one served the run), and an estimate of what transcribing "
+            "the person's speech has cost, which the transcription service bills separately. "
+            "The figure runs up to and including the call in which you ask for it: your "
+            "reply that reports it comes after and is not in it. Not in it either: "
+            "instructions this run launched with run_instruction (each is a run of its own "
+            "with its own cost), and what remembering the conversation will cost when the "
+            "run ends. It knows this run only, not earlier ones."
         ),
         "input_schema": {
             "type": "object",

@@ -86,6 +86,9 @@ from myagent import handsfree
 from myagent.keyboard import bind_mnemonics
 from myagent.speech import speaking_seconds
 
+# Guards the `_voice_spent` tally (VoiceMixin._voice_note_spent).
+_VOICE_SPENT_LOCK = threading.Lock()
+
 VOICE_CONFIG_DIR = os.path.expanduser("~/.config/myagent-voice")
 VOICE_CONFIG_FILE = os.path.join(VOICE_CONFIG_DIR, "config.json")
 
@@ -995,8 +998,75 @@ class VoiceMixin:
             text, note = self._voice_transcribe_xai(model, cfg, wav_bytes, media)
         else:
             text, note = self._voice_transcribe_openai(model, cfg, wav_bytes, media)
+        self._voice_note_spent(model, wav_bytes)
         return text.strip(), {"model": model, "note": note,
                               "elapsed": time.monotonic() - started}
+
+    def _voice_note_spent(self, model, audio):
+        """Count one transcription that was answered: `_voice_spent` is model →
+        [seconds of sound, pieces] since the program started, for the
+        conversation_cost tool's speech estimate (streaming_mixin takes the
+        difference since the run began). Only a tally: nothing is billed or
+        logged from it. The Mike button, the Hands-free ear and
+        microphone_listen all come through `_voice_transcribe`, on different
+        threads. A clip that is not a WAV (a phone's voice note) is counted as
+        a piece of unknown length."""
+        try:
+            with wave.open(io.BytesIO(audio)) as clip:
+                seconds = clip.getnframes() / float(clip.getframerate())
+        except Exception:
+            seconds = 0.0
+        with _VOICE_SPENT_LOCK:
+            entry = self.__dict__.setdefault("_voice_spent", {}).setdefault(model, [0.0, 0])
+            entry[0] += seconds
+            entry[1] += 1
+
+    def _voice_spent_copy(self):
+        """The tally as it stands: model → (seconds, pieces)."""
+        with _VOICE_SPENT_LOCK:
+            return {model: tuple(entry)
+                    for model, entry in (getattr(self, "_voice_spent", None) or {}).items()}
+
+    def _speech_mark(self):
+        """A run begins (stream_worker): what was transcribed before it is not
+        its own — the window runs one run after another, and the Mike button
+        is used between them."""
+        self._voice_spent_at_start = self._voice_spent_copy()
+
+    def _speech_cost_part(self):
+        """The speech part of the conversation_cost tool's result: (lines,
+        dollars) for what was transcribed since `_speech_mark`, at
+        VOICE_PRICING_PER_MIN — an estimate, as in the dialog's status line.
+        A transcriber with no row there (Google's) is named and adds nothing
+        to the dollars. Named without the module's usual prefix because
+        streaming_mixin calls both and must stay free of this concern's name
+        (tests/test_voice.py, IndependenceTests)."""
+        before = getattr(self, "_voice_spent_at_start", None) or {}
+        dollars = 0.0
+        priced, unpriced = [], []
+        for model, (seconds, pieces) in self._voice_spent_copy().items():
+            seconds_before, pieces_before = before.get(model, (0.0, 0))
+            seconds, pieces = seconds - seconds_before, pieces - pieces_before
+            if pieces <= 0:
+                continue
+            cost = self._voice_estimate_cost(model, seconds)
+            said = (f"{seconds:.0f} seconds of sound in {pieces} "
+                    f"piece{'s' if pieces != 1 else ''} transcribed by {model}")
+            if cost is None:
+                unpriced.append(said)
+            else:
+                dollars += cost
+                priced.append(f"${cost:.4f} for {said}")
+        lines = []
+        if priced:
+            lines.append("Speech (an estimate; the transcription service bills it "
+                         "separately and it is in no cost log): " + "; ".join(priced) + ".")
+        if unpriced:
+            lines.append("Speech with no known price, so not in the dollars: "
+                         + "; ".join(unpriced) + ".")
+        if not lines:
+            lines.append("Speech: nothing was transcribed in this run.")
+        return lines, dollars
 
     def _voice_transcribe_openai(self, model, cfg, wav_bytes, media=VOICE_WAV_MEDIA):
         client = getattr(self, "openai_client", None)

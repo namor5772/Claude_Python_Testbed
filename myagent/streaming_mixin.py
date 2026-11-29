@@ -1067,30 +1067,49 @@ class StreamingMixin(PaneNotesMixin):
         put on the account when it has ended and before its tools are run, so
         the call that asked is in the figure and the reply that follows is
         not. The run's own calls only: a child launched by run_instruction is
-        a run of its own, with its own cost-log line."""
+        a run of its own, with its own cost-log line.
+
+        The speech part is an estimate of what was transcribed since the run
+        began (the Mike button, Hands-free, microphone_listen), which the
+        transcription service bills and no cost log holds. It is the
+        listening mixin's to work out — `_speech_cost_part`, with
+        `_speech_mark` at the run's start — and this module only asks for it:
+        nothing here knows how a person is heard. MyAgent pays nothing to
+        speak: a spoken reply is made on the machine."""
         spent = getattr(self, "_run_cost_now", None)
+        model_cost = 0.0
         if not spent or not spent.get("had_usage"):
-            return ("No call of this run has reported what it used yet, so nothing can "
-                    "be said about its cost.")
-        calls = spent["calls"]
-        tokens_in, tokens_out, cache_write, cache_read = spent["tokens"]
-        counted = (f"{calls} call{'s' if calls != 1 else ''} ({tokens_in:,} uncached input, "
-                   f"{tokens_out:,} output, {cache_write:,} cache-write and {cache_read:,} "
-                   f"cache-read tokens), the call that asked this included")
-        if spent.get("provider") == "Ollama":
-            return (f"This run so far: free (a local Ollama model, nothing is billed), "
-                    f"{counted}.")
-        parts = [f"This run so far: ${spent['total_cost']:.4f} for {counted}. "
-                 "The reply that follows is not in it yet."]
-        per_model = spent.get("per_model") or {}
-        if len(per_model) > 1:
-            split = ", ".join(f"{name} ${part[0]:.4f}" for name, part in per_model.items())
-            parts.append(f"By model: {split}.")
-        unpriced = [name for name, part in per_model.items()
-                    if not part[0] and any(part[1:])]
-        if unpriced:
-            parts.append("No price is known for " + ", ".join(unpriced) + ", so its calls "
-                         "are in the token counts and not in the dollars.")
+            parts = ["The model: no call of this run has reported what it used yet, so "
+                     "nothing can be said about its cost."]
+        else:
+            calls = spent["calls"]
+            tokens_in, tokens_out, cache_write, cache_read = spent["tokens"]
+            counted = (f"{calls} call{'s' if calls != 1 else ''} ({tokens_in:,} uncached "
+                       f"input, {tokens_out:,} output, {cache_write:,} cache-write and "
+                       f"{cache_read:,} cache-read tokens), the call that asked this included")
+            if spent.get("provider") == "Ollama":
+                parts = [f"The model: free (a local Ollama model, nothing is billed), "
+                         f"{counted}."]
+            else:
+                model_cost = spent["total_cost"]
+                parts = [f"The model: ${model_cost:.4f} for {counted}. "
+                         "The reply that follows is not in it yet."]
+                per_model = spent.get("per_model") or {}
+                if len(per_model) > 1:
+                    split = ", ".join(f"{name} ${part[0]:.4f}"
+                                      for name, part in per_model.items())
+                    parts.append(f"By model: {split}.")
+                unpriced = [name for name, part in per_model.items()
+                            if not part[0] and any(part[1:])]
+                if unpriced:
+                    parts.append("No price is known for " + ", ".join(unpriced) + ", so "
+                                 "its calls are in the token counts and not in the dollars.")
+
+        speech_part = getattr(self, "_speech_cost_part", None)
+        speech_lines, speech_cost = (speech_part() if speech_part is not None else
+                                     (["Speech: nothing was transcribed in this run."], 0.0))
+        parts.extend(speech_lines)
+        parts.append(f"Together so far: about ${model_cost + speech_cost:.4f}.")
         return "\n".join(parts)
 
     def _weak_desktop_combo_warning(self):
@@ -1804,6 +1823,12 @@ class StreamingMixin(PaneNotesMixin):
             }
 
         _note_cost()
+        # The listening mixin notes what had been transcribed when the run
+        # began (its tally runs for the program's whole life):
+        # conversation_cost's speech estimate is what came after.
+        speech_mark = getattr(self, "_speech_mark", None)
+        if speech_mark is not None:
+            speech_mark()
 
         def _add_memory_calls(calls):
             # What remembering cost joins the run's own figures (memory_mixin,
