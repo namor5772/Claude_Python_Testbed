@@ -101,18 +101,22 @@ MyAgent pays for hearing only. A spoken reply is made on the machine (SAPI, or e
 | The suite | `python -m unittest discover -s tests -t .` | 2,977 tests pass (135 modules); 27 are the two new modules' |
 | ruff | `ruff check MyAgent.py myagent/` | the 43-finding E402 baseline, nothing new |
 
+**Tried by the user, in the SelfBot window opened at the end of the session:** New Chat (the
+figure starts again) and dictation with the Mike button (the speech line carries it) — "both
+work".
+
 Tests: `tests/test_conversation_cost.py` (16 — the REAL `stream_worker` on the cost-log hosts, the
 REAL `_voice_transcribe` with its service stubbed) and `tests/test_selfbot_conversation_cost.py`
 (11 — SelfBot's REAL `stream_worker` on the parity module's fake client, and the tool on a bare App).
 
 ## Not run
 
-- **Nobody has spoken and then asked.** The speech line with sound in it is unit-tested only; every
-  live check had nothing transcribed.
-- **SelfBot's New Chat and Load buttons were not pressed** in a live check. The mark was called
-  directly; a test confirms both methods take it. A SelfBot window was opened for the user to try
-  at the end of the session, and the user reported "it works" — which of New Chat, Load and
-  dictation they tried was not said, so those stay listed here.
+- **Speech in a MyAgent run.** The user dictated in SelfBot and asked (below), which exercises
+  the shared tally and estimate; nobody has spoken to a MyAgent RUN and then asked — the Mike
+  button in an Agent Request, Hands-free, `microphone_listen` — where the per-run mark is the
+  part still seen only by tests.
+- **SelfBot's Load button.** Unpressed in any live check; a test confirms `_load_chat` takes the
+  mark.
 - **The other five providers.** MyAgent's live runs were Anthropic's; the account is the loop's own
   and provider-neutral, and the Ollama and unpriced paths are unit-tested.
 - **macOS.** Nothing here is platform-specific, and nothing was run there.
