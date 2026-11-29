@@ -758,6 +758,11 @@
     that log belongs to one chat provider / model, and the viewers total it
     per model. Speech-to-text spend appears on the OpenAI (or Google) bill
     only.
+  - Since 2026-11-29 the conversation_cost tool reports the same estimate
+    for a whole run (MyAgent) or chat (SelfBot): every answered
+    transcription is tallied by model, seconds and pieces, and priced
+    from this table. Still an estimate, still not in APICostLog; an
+    unpriced transcriber (Google) is named and left out of the dollars.
   - Google (gemini-3.5-transcribe and the chat tiers used as transcribers) is
     UNPRICED here: Gemini bills audio input at its own rate, a separate
     column that GEMINI_PRICING does not carry, so the dialog shows no cost
