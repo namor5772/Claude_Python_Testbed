@@ -24,7 +24,8 @@ from myagent.pane_notes import PaneNotesMixin
 
 TOOL_NAMES = {
     "TOOLS": ["web_search", "fetch_webpage", "run_command", "csv_search",
-              "read_document", "user_prompt"],
+              "read_document", "user_prompt",
+              "conversation_cost"],   # 2026-11-29: what the run has cost so far
     "META_TOOLS": ["manage_instructions", "manage_skills",
                    "manage_memories",  # 2026-11-29: what instructions remember
                    "run_instruction",

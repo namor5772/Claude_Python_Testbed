@@ -54,6 +54,7 @@ _needs_selfbot = unittest.skipIf(SelfBot is None, f"SelfBot not importable: {_IM
 NOT_FOR_SELFBOT = {
     "web_search", "fetch_webpage",          # Anthropic's server-side web tools serve instead
     "user_prompt",                          # the chat IS the conversation
+    "conversation_cost",                    # a MyAgent run's own account (2026-11-29)
     "manage_instructions", "run_instruction",   # MyAgent's instruction system
     "manage_memories",                      # what MyAgent's INSTRUCTIONS remember (2026-11-29)
     "upgrade_model",                        # the Agent Request dialog's Upgrade box, by tool

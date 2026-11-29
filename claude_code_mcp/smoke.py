@@ -40,7 +40,7 @@ async def main():
                          "gmail_search", "proton_search", "outlook_search", "read_document",
                          "run_instruction", "manage_skills", "browser_open", "web_search"):
                 assert must in names, must
-            for gone in ("find_element", "user_prompt", "upgrade_model"):
+            for gone in ("find_element", "user_prompt", "upgrade_model", "conversation_cost"):
                 assert gone not in names, gone
 
             async def call(name, **args):

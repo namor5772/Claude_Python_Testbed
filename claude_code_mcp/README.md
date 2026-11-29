@@ -25,8 +25,9 @@ run_instruction, get_skill). `manage_memories` reads and writes what MyAgent's
 instructions remember (`<OneDrive>/MyAppShare/memory`) by NAME — the server is
 no run of an instruction, so it has no memory of its own and a call must say
 which (`"shared"`, or a memory's name); it cannot delete one or roll one back.
-Left out on purpose: `find_element` (Gemini's pointing API), `user_prompt`
-and `upgrade_model` (controls of a MyAgent run), and MyAgent's own MCP
+Left out on purpose: `find_element` (Gemini's pointing API), `user_prompt`,
+`upgrade_model` and `conversation_cost` (controls and the account of a
+MyAgent run — there is no run here), and MyAgent's own MCP
 servers (register those in Claude Code directly).
 
 ## Confirmations

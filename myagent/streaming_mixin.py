@@ -1052,9 +1052,46 @@ class StreamingMixin(PaneNotesMixin):
         elif block.name == "upgrade_model":
             self._tool_info("upgrade_model: the Upgrade box, asked for by the model\n")
             return self.do_upgrade_model(block.input)
+        elif block.name == "conversation_cost":
+            self._tool_info("conversation_cost: what this run has cost so far\n")
+            return self.do_conversation_cost(block.input)
         # Catch-all: an unknown tool name, or a family branch above (desktop/
         # browser) that matched the group test but no specific handler.
         return f"Unknown tool: {block.name}"
+
+    def do_conversation_cost(self, params=None):
+        """The `conversation_cost` tool (2026-11-29, after the robot's): what
+        this run has cost up to now, for an instruction that reports its own
+        cost. Reads `_run_cost_now`, the copy of the run's account that
+        stream_worker keeps (its totals are locals of the worker). A call is
+        put on the account when it has ended and before its tools are run, so
+        the call that asked is in the figure and the reply that follows is
+        not. The run's own calls only: a child launched by run_instruction is
+        a run of its own, with its own cost-log line."""
+        spent = getattr(self, "_run_cost_now", None)
+        if not spent or not spent.get("had_usage"):
+            return ("No call of this run has reported what it used yet, so nothing can "
+                    "be said about its cost.")
+        calls = spent["calls"]
+        tokens_in, tokens_out, cache_write, cache_read = spent["tokens"]
+        counted = (f"{calls} call{'s' if calls != 1 else ''} ({tokens_in:,} uncached input, "
+                   f"{tokens_out:,} output, {cache_write:,} cache-write and {cache_read:,} "
+                   f"cache-read tokens), the call that asked this included")
+        if spent.get("provider") == "Ollama":
+            return (f"This run so far: free (a local Ollama model, nothing is billed), "
+                    f"{counted}.")
+        parts = [f"This run so far: ${spent['total_cost']:.4f} for {counted}. "
+                 "The reply that follows is not in it yet."]
+        per_model = spent.get("per_model") or {}
+        if len(per_model) > 1:
+            split = ", ".join(f"{name} ${part[0]:.4f}" for name, part in per_model.items())
+            parts.append(f"By model: {split}.")
+        unpriced = [name for name, part in per_model.items()
+                    if not part[0] and any(part[1:])]
+        if unpriced:
+            parts.append("No price is known for " + ", ".join(unpriced) + ", so its calls "
+                         "are in the token counts and not in the dollars.")
+        return "\n".join(parts)
 
     def _weak_desktop_combo_warning(self):
         """Returns a warning string when the active provider/model has known
@@ -1753,6 +1790,21 @@ class StreamingMixin(PaneNotesMixin):
                                        total_cache_read_tokens),
                                split=per_model, chat=chat_name)
 
+        def _note_cost():
+            # The account as it stands, where the conversation_cost tool can
+            # read it (do_conversation_cost): the totals are this function's
+            # locals. Rewritten after every call's accounting, which is before
+            # that call's tools are run; a new run starts from zero.
+            self._run_cost_now = {
+                "total_cost": total_cost, "had_usage": had_usage, "calls": call_num,
+                "tokens": (total_input_tokens, total_output_tokens,
+                           total_cache_write_tokens, total_cache_read_tokens),
+                "per_model": {name: list(part) for name, part in per_model.items()},
+                "provider": self.provider,
+            }
+
+        _note_cost()
+
         def _add_memory_calls(calls):
             # What remembering cost joins the run's own figures (memory_mixin,
             # 2026-11-29: one call when a run with a memory ends, and one for
@@ -1805,6 +1857,7 @@ class StreamingMixin(PaneNotesMixin):
                     "total_input_tokens": total_input_tokens,
                     "total_output_tokens": total_output_tokens,
                 })
+            _note_cost()
 
         def _end_run():
             # A run with a memory falls asleep first (memory_mixin): its
@@ -2098,6 +2151,7 @@ class StreamingMixin(PaneNotesMixin):
                                 total_cache_write_tokens,
                                 total_cache_read_tokens),
                         split=per_model, chat=chat_name)
+                _note_cost()
 
                 # Post-process LaTeX in the just-completed text segment
                 if full_text:

@@ -295,6 +295,30 @@ TOOLS = [
             "required": ["message"],
         },
     },
+    {
+        # What the run has cost so far (streaming_mixin.do_conversation_cost,
+        # 2026-11-29, after the robot's tool of the same name). Offered to
+        # every run, like user_prompt: it reads the run's own account and
+        # changes nothing.
+        "name": "conversation_cost",
+        "description": (
+            "Say what this conversation (this run) has cost so far, in US dollars. Call it "
+            "whenever the person asks what the conversation, the chat or this run has cost, "
+            "or is costing, or when the instruction asks you to report the cost: never work "
+            "a cost out yourself and never guess one. The result gives the cost of the "
+            "model's calls with their number and tokens, split by model when more than one "
+            "served the run. The figure runs up to and including the call in which you ask "
+            "for it: your reply that reports it comes after and is not in it. Not in it "
+            "either: instructions this run launched with run_instruction (each is a run of "
+            "its own with its own cost), voice transcription, and what remembering the "
+            "conversation will cost when the run ends. It knows this run only, not earlier "
+            "ones."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {},
+        },
+    },
 ]
 
 # Native file tools (file_mixin.py) — Claude-Code-style contracts for reliable

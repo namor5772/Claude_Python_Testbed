@@ -28,7 +28,8 @@ overridden here, on the subclass, never in the package:
 Catalogue: `_get_tools()` evaluated with every tool family enabled (the
 Google provider keeps every tool in the list, including the local web pair
 the Anthropic path strips), minus `find_element` (Gemini's pointing API,
-useless to Claude), `user_prompt` and `upgrade_model`. MyAgent's own MCP
+useless to Claude), `user_prompt`, `upgrade_model` and `conversation_cost`
+(a MyAgent run's own account; there is no run here). MyAgent's own MCP
 servers (mcp_servers.json) are not chained through — register those in
 Claude Code directly.
 
@@ -99,7 +100,7 @@ from myagent.constants import (  # noqa: E402
 )
 
 SERVER_NAME = "myagent"
-EXCLUDED_TOOLS = ("find_element", "user_prompt", "upgrade_model")
+EXCLUDED_TOOLS = ("find_element", "user_prompt", "upgrade_model", "conversation_cost")
 CONFIRM_POLICY = (os.environ.get("MYAGENT_MCP_CONFIRM") or "deny").strip().lower()
 
 
