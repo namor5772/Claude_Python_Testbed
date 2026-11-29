@@ -111,7 +111,8 @@ REAL `_voice_transcribe` with its service stubbed) and `tests/test_selfbot_conve
   live check had nothing transcribed.
 - **SelfBot's New Chat and Load buttons were not pressed** in a live check. The mark was called
   directly; a test confirms both methods take it. A SelfBot window was opened for the user to try
-  at the end of the session.
+  at the end of the session, and the user reported "it works" — which of New Chat, Load and
+  dictation they tried was not said, so those stay listed here.
 - **The other five providers.** MyAgent's live runs were Anthropic's; the account is the loop's own
   and provider-neutral, and the Ollama and unpriced paths are unit-tested.
 - **macOS.** Nothing here is platform-specific, and nothing was run there.
