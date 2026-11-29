@@ -1,11 +1,12 @@
-"""SelfBot's conversation_cost tool (2026-11-29): what the session has cost so
+"""SelfBot's conversation_cost tool (2026-11-29): what the chat has cost so
 far, model and speech. MyAgent's tool of the same name reports a run
 (tests/test_conversation_cost.py); SelfBot's account is the process's — the
-figures its close writes to the cost log — so it covers every chat since the
-program started.
+figures its close writes to the cost log — so the chat's part is the account
+less what it stood at when the chat began (`_chat_cost_mark`: New Chat, Load).
 
 The loop tests drive the REAL stream_worker against the parity module's fake
 client: call 1 asks for the tool, call 2 is the reply that reports it."""
+import inspect
 import unittest
 from types import SimpleNamespace
 
@@ -67,24 +68,46 @@ class RealLoopTests(_TempLog):
             shown,
             f"The model: ${cost:.4f} for 1 call (100 uncached input, 20 output, 0 cache-write "
             "and 0 cache-read tokens), the call that asked this included. The reply that "
-            "follows is not in it yet. It is the whole session: every chat since SelfBot "
-            "was started.\n"
-            "Speech: nothing was transcribed in this session.\n"
+            "follows is not in it yet. It is this chat alone, from when it was begun or "
+            "loaded: earlier chats, and a loaded chat's turns from before it was loaded, "
+            "are not in it.\n"
+            "Speech: nothing was transcribed in this chat.\n"
             f"Together so far: about ${cost:.4f}.")
         # The reply came after: the session's account has one call more.
         self.assertEqual(app._session_calls, 2)
         self.assertGreater(app._session_cost, cost)
 
-    def test_a_new_chat_does_not_begin_a_new_account(self):
+    def test_it_is_cumulative_while_the_chat_goes_on(self):
         app = _app(steps=_asking_steps() + _asking_steps())
         self.ask(app)
-        shown = self.ask(app)            # a second chat in the same program
+        shown = self.ask(app)            # the same chat, asked again later
         self.assertIn("for 3 calls (210 uncached input, 45 output", shown)
 
-    def test_speech_since_the_program_started_is_estimated_and_added(self):
+    def test_a_chat_that_begins_starts_from_zero_and_the_session_is_left_alone(self):
+        app = _app(steps=_asking_steps() + _asking_steps())
+        self.ask(app)
+        session_before = app._session_cost
+        app._chat_cost_mark()            # what New Chat and Load do
+        self.assertIn("no call of this chat has reported", app.do_conversation_cost())
+        shown = self.ask(app)
+        cost = self.priced(100, 20)
+        self.assertIn(f"The model: ${cost:.4f} for 1 call (100 uncached input, 20 output", shown)
+        self.assertTrue(shown.endswith(f"Together so far: about ${cost:.4f}."))
+        # The account the close logs still holds both chats.
+        self.assertEqual(app._session_calls, 4)
+        self.assertGreater(app._session_cost, session_before + cost)
+
+    def test_speech_before_the_chat_began_is_not_its_own(self):
+        app = _hearing(_app(steps=_asking_steps()))
+        app._voice_transcribe(HEARD, _wav(600))
+        app._chat_cost_mark()
+        self.assertIn("Speech: nothing was transcribed in this chat.", self.ask(app))
+
+    def test_speech_in_the_chat_is_estimated_and_added(self):
         # gpt-transcribe: $0.0045 a minute. Two minutes dictated before the
         # question is asked.
         app = _hearing(_app(steps=_asking_steps()))
+        app._chat_cost_mark()
         app._voice_transcribe(HEARD, _wav(60))
         app._voice_transcribe(HEARD, _wav(60))
         shown = self.ask(app)
@@ -111,10 +134,26 @@ class ToolTests(unittest.TestCase):
     def test_before_any_call_it_says_nothing_is_known(self):
         self.assertEqual(
             self.bare().do_conversation_cost(),
-            "The model: no call of this session has reported what it used yet, so nothing "
+            "The model: no call of this chat has reported what it used yet, so nothing "
             "can be said about its cost.\n"
-            "Speech: nothing was transcribed in this session.\n"
+            "Speech: nothing was transcribed in this chat.\n"
             "Together so far: about $0.0000.")
+
+    def test_only_the_models_that_served_this_chat_are_split(self):
+        app = self.bare(_session_had_usage=True, _session_cost=0.003, _session_calls=1,
+                        _session_tokens_in=1000, _session_tokens_out=100,
+                        _session_per_model={"claude-sonnet-5": [0.003, 1000, 100, 0, 0]})
+        app._chat_cost_mark()
+        app._session_cost, app._session_calls = 0.018, 2
+        app._session_tokens_in, app._session_tokens_out = 2000, 200
+        app._session_per_model["claude-fable-5-1"] = [0.015, 1000, 100, 0, 0]
+        shown = app.do_conversation_cost()
+        self.assertIn("The model: $0.0150 for 1 call (1,000 uncached input, 100 output", shown)
+        self.assertNotIn("By model:", shown)
+
+    def test_new_chat_and_load_both_begin_a_chat(self):
+        for method in (SelfBot.App._new_chat, SelfBot.App._load_chat):
+            self.assertIn("self._chat_cost_mark()", inspect.getsource(method), method.__name__)
 
     def test_a_session_served_by_two_models_is_split(self):
         app = self.bare(_session_had_usage=True, _session_cost=0.018, _session_calls=2,
@@ -138,7 +177,8 @@ class ToolTests(unittest.TestCase):
         tool = SelfBot.TOOLS[-1]
         self.assertEqual(tool["input_schema"], {"type": "object", "properties": {}})
         self.assertIn("never guess one", tool["description"])
-        self.assertIn("every chat since", tool["description"])
+        self.assertIn("this chat alone", tool["description"])
+        self.assertIn("before it was loaded", tool["description"])
         # MyAgent's wording is a run's: its children and its remembering.
         self.assertNotIn("run_instruction", tool["description"])
         mine = next(t for t in constants.TOOLS if t["name"] == "conversation_cost")

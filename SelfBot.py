@@ -283,22 +283,23 @@ TOOLS = [
         },
     },
     {
-        # What the session has cost so far (App.do_conversation_cost,
-        # 2026-11-29; MyAgent's tool of the same name, which reports a run).
-        # SelfBot's account is the process's: every chat since it started.
+        # What the chat has cost so far (App.do_conversation_cost, 2026-11-29;
+        # MyAgent's tool of the same name reports a run). SelfBot's account
+        # is the process's, so the chat's part is the difference from a mark
+        # taken when the chat began (App._chat_cost_mark).
         "name": "conversation_cost",
         "description": (
             "Say what this conversation has cost so far, in US dollars. Call it whenever "
-            "the person asks what the conversation, the chat or this session has cost, or "
+            "the person asks what the conversation or the chat has cost, or "
             "is costing: never work a cost out yourself and never guess one. The result has "
             "two parts and their sum: what the model's calls have cost (with their number "
-            "and tokens, split by model when more than one served the session), and an "
+            "and tokens, split by model when more than one served the chat), and an "
             "estimate of what transcribing the person's speech has cost, which the "
-            "transcription service bills separately. The account is this SelfBot session's: "
-            "it runs from when the program was started, through every chat since, so after "
-            "a New Chat it still includes the chats before. The figure runs up to and "
-            "including the call in which you ask for it: your reply that reports it comes "
-            "after and is not in it."
+            "transcription service bills separately. It is this chat alone, from when it "
+            "was begun with New Chat or loaded: earlier chats of the session are not in it, "
+            "and neither are a loaded chat's turns from before it was loaded. The figure "
+            "runs up to and including the call in which you ask for it: your reply that "
+            "reports it comes after and is not in it."
         ),
         "input_schema": {
             "type": "object",
@@ -3819,6 +3820,7 @@ class App(MCPMixin, GmailMixin, ProtonMailMixin, OutlookMixin, DocumentMixin, Fi
             if isinstance(content, list):
                 msg["content"] = [self._clean_content_block(b) for b in content]
         self.messages = loaded
+        self._chat_cost_mark()             # what the loaded chat costs from here on
         self.system_prompt = chat_data.get("system_prompt", DEFAULT_SYSTEM_PROMPT)
         self.system_prompt_name = chat_data.get("system_prompt_name", "")
         saved_model = chat_data.get("model", DEFAULT_MODEL)
@@ -3891,6 +3893,7 @@ class App(MCPMixin, GmailMixin, ProtonMailMixin, OutlookMixin, DocumentMixin, Fi
 
     def _new_chat(self):
         self.messages = []
+        self._chat_cost_mark()             # conversation_cost reports this chat alone
         self._thinking_drops_noted = None  # a fresh conversation: the notice may be said again
         self._file_read_paths = set()      # and the file tools' read-before-edit memory starts over
         self._held_for_partner = False     # a message in the box is a plain draft again
@@ -5525,34 +5528,67 @@ class App(MCPMixin, GmailMixin, ProtonMailMixin, OutlookMixin, DocumentMixin, Fi
             })
         return tools
 
+    def _chat_cost_mark(self):
+        """A chat begins (New Chat, or a saved chat loaded): what the session
+        had cost by now is not this chat's. The session's account itself is
+        left alone — the close writes the cost log from it — so the
+        conversation_cost tool reports the difference from this mark; with no
+        mark the chat is the program's first and the difference is the whole
+        account. The speech tally is marked with it (VoiceMixin)."""
+        self._chat_cost_base = {
+            "cost": self._session_cost, "calls": self._session_calls,
+            "tokens": (self._session_tokens_in, self._session_tokens_out,
+                       self._session_tokens_cache_write, self._session_tokens_cache_read),
+            "per_model": {name: list(part) for name, part in self._session_per_model.items()},
+        }
+        speech_mark = getattr(self, "_speech_mark", None)
+        if speech_mark is not None:
+            speech_mark()
+
     def do_conversation_cost(self, params=None):
         """The conversation_cost tool (2026-11-29; MyAgent's reports a run):
-        what this session has cost up to now. SelfBot's account is the
-        process's (`_session_cost` and its companions, the figures the close
-        writes to the cost log), so it covers every chat since the program
-        started: a New Chat does not begin a new one. A call is put on the
-        account when it has ended and before its tools are run, so the call
-        that asked is in the figure and the reply that follows is not.
+        what THIS CHAT has cost up to now. SelfBot's account is the process's
+        (`_session_cost` and its companions, the figures the close writes to
+        the cost log), so the chat's part is the account less what it stood at
+        when the chat began (`_chat_cost_mark`: New Chat, or a chat loaded).
+        A loaded chat's turns from before it was loaded were another
+        session's and are in no account here, and the result says so. A call
+        is put on the account when it has ended and before its tools are run,
+        so the call that asked is in the figure and the reply that follows is
+        not.
 
         The speech part is VoiceMixin's (`_speech_cost_part`): an estimate of
         what the Mike button and microphone_listen have had transcribed since
-        the program started, billed by the transcription service and in no
-        cost log. Absent with the myagent package, like the mixin."""
+        the same mark, billed by the transcription service and in no cost
+        log. Absent with the myagent package, like the mixin."""
+        base = getattr(self, "_chat_cost_base", None) or {}
+        base_tokens = base.get("tokens", (0, 0, 0, 0))
+        base_models = base.get("per_model", {})
+        calls = self._session_calls - base.get("calls", 0)
+        tokens_in, tokens_out, cache_write, cache_read = (
+            now - before for now, before in zip(
+                (self._session_tokens_in, self._session_tokens_out,
+                 self._session_tokens_cache_write, self._session_tokens_cache_read),
+                base_tokens))
+        per_model = {}
+        for name, part in dict(self._session_per_model).items():
+            before = base_models.get(name, [0.0, 0, 0, 0, 0])
+            mine = [now - then for now, then in zip(part, before)]
+            if any(mine):
+                per_model[name] = mine
         model_cost = 0.0
-        if not self._session_had_usage:
-            parts = ["The model: no call of this session has reported what it used yet, "
-                     "so nothing can be said about its cost."]
+        if not per_model:
+            parts = ["The model: no call of this chat has reported what it used yet, so "
+                     "nothing can be said about its cost."]
         else:
-            model_cost = self._session_cost
-            calls = self._session_calls
+            model_cost = max(0.0, self._session_cost - base.get("cost", 0.0))
             parts = [
                 f"The model: ${model_cost:.4f} for {calls} call{'s' if calls != 1 else ''} "
-                f"({self._session_tokens_in:,} uncached input, {self._session_tokens_out:,} "
-                f"output, {self._session_tokens_cache_write:,} cache-write and "
-                f"{self._session_tokens_cache_read:,} cache-read tokens), the call that asked "
-                "this included. The reply that follows is not in it yet. It is the whole "
-                "session: every chat since SelfBot was started."]
-            per_model = dict(self._session_per_model)
+                f"({tokens_in:,} uncached input, {tokens_out:,} output, {cache_write:,} "
+                f"cache-write and {cache_read:,} cache-read tokens), the call that asked "
+                "this included. The reply that follows is not in it yet. It is this chat "
+                "alone, from when it was begun or loaded: earlier chats, and a loaded chat's "
+                "turns from before it was loaded, are not in it."]
             if len(per_model) > 1:
                 split = ", ".join(f"{name} ${part[0]:.4f}" for name, part in per_model.items())
                 parts.append(f"By model: {split}.")
@@ -5563,8 +5599,8 @@ class App(MCPMixin, GmailMixin, ProtonMailMixin, OutlookMixin, DocumentMixin, Fi
                              "calls are in the token counts and not in the dollars.")
         speech_part = getattr(self, "_speech_cost_part", None)
         speech_lines, speech_cost = (speech_part() if speech_part is not None else
-                                     (["Speech: nothing was transcribed in this session."], 0.0))
-        parts.extend(line.replace("in this run.", "in this session.") for line in speech_lines)
+                                     (["Speech: nothing was transcribed in this chat."], 0.0))
+        parts.extend(line.replace("in this run.", "in this chat.") for line in speech_lines)
         parts.append(f"Together so far: about ${model_cost + speech_cost:.4f}.")
         return "\n".join(parts)
 
@@ -5600,7 +5636,7 @@ class App(MCPMixin, GmailMixin, ProtonMailMixin, OutlookMixin, DocumentMixin, Fi
                 return "exit_conversation is not enabled — the Exit box is unticked."
             return self.do_exit_conversation((inp or {}).get("reason", ""))
         if block.name == "conversation_cost":
-            self._tool_info("conversation_cost: what this session has cost so far\n")
+            self._tool_info("conversation_cost: what this chat has cost so far\n")
             return self.do_conversation_cost(inp)
         if block.name == "run_command":
             cmd = inp.get("command", "")
