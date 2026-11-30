@@ -184,6 +184,7 @@ class InstructionsMixin:
             # Hands-free and Memory: checked before anything is written (a
             # memory's name becomes a folder's), defaults for what is not given.
             run_settings, problem = instruction_settings.from_params(params)
+            problem = problem or self._named_prompt_problem(run_settings)
             if problem:
                 return problem
             entry = {
@@ -247,6 +248,7 @@ class InstructionsMixin:
                         + ", ".join(f"'{k}'" for k in updatable)
                         + " must be provided for update.")
             run_settings, problem = instruction_settings.from_params(params)
+            problem = problem or self._named_prompt_problem(run_settings)
             if problem:
                 return problem      # nothing written: checked before the entry is touched
             entry = instructions[name]
@@ -580,6 +582,11 @@ class InstructionsMixin:
         )
         hands_free_cb.pack(side=tk.LEFT, padx=(5, 0))
         memory_combo = self._memory_build_choice(dialog_frame)
+        # The system prompt (2026-11-30): which one the instruction's runs
+        # are sent — Default (the built-in one) or a named one of the
+        # owner's (prompt_mixin builds and syncs the box; the Prompts button
+        # below opens the window they are written in).
+        prompt_combo = self._prompt_build_choice(dialog_frame)
 
         # Row 4: Attach Images, Remove Selected, Skills, Safety — one row of
         # buttons (Notes left it for row 3 on 2026-11-03). One row of
@@ -625,6 +632,15 @@ class InstructionsMixin:
             font=SMALL_BUTTON_FONT,
         )
         memories_btn.pack(side=tk.LEFT, padx=(5, 5))
+        # Prompts (2026-11-30): the window the named system prompts are
+        # written in (prompt_mixin.open_prompts_window) — all of them, not
+        # this instruction's alone. After Memories on the row and in the Tab
+        # order.
+        prompts_btn = tk.Button(
+            buttons_frame, text="Prompts", command=self.open_prompts_window, padx=10,
+            font=SMALL_BUTTON_FONT,
+        )
+        prompts_btn.pack(side=tk.LEFT, padx=(5, 5))
 
         # Row 5: the bottom row (since 2026-09-10) and the only weighted one,
         # so resizing the window grows it alone. Since 2026-09-11 it is a
@@ -711,6 +727,11 @@ class InstructionsMixin:
             "h": hands_free_cb,                      # Hands-free (2026-11-29)
             "y": memory_combo, "g": memories_btn,    # the Memory box, the Memories window
             # (g, not w: on the Mac the letters are Cmd+letter, and Cmd+W is Close)
+            # The Prompt box (2026-11-30). The Prompts button beside Memories
+            # has no letter — j was the last one free of a Mac Cmd shortcut
+            # (q, v, w, x, z are Quit, Paste, Close, Cut, Undo) — and is the
+            # Tab stop after Memories.
+            "j": prompt_combo,
             "e": self._instr_text,
         })
 
@@ -843,15 +864,29 @@ class InstructionsMixin:
         self._update_title()
 
     def _set_run_settings(self, entry):
-        """Make an entry's Hands-free and Memory settings the live ones ({}
-        gives the defaults) and bring the editor's Memory box — which is no
-        Tk variable's widget, but a list of the memories there are — up to
-        date with them. The box's sync is memory_mixin's; a host without it
-        (a bare test host) has no box to sync."""
+        """Make an entry's Hands-free, Memory and system-prompt settings the
+        live ones ({} gives the defaults) and bring the editor's Memory and
+        Prompt boxes — which are no Tk variable's widgets, but lists of the
+        memories and the prompts there are — up to date with them. The
+        boxes' syncs are memory_mixin's and prompt_mixin's; a host without
+        them (a bare test host) has no box to sync."""
         instruction_settings.apply(self, entry)
-        sync = getattr(self, "_memory_choice_sync", None)
-        if sync is not None:
-            sync()
+        for name in ("_memory_choice_sync", "_prompt_choice_sync"):
+            sync = getattr(self, name, None)
+            if sync is not None:
+                sync()
+
+    def _named_prompt_problem(self, run_settings):
+        """manage_instructions: an error text when the call names a system
+        prompt there is none of, else ''. The tool cannot write a prompt's
+        text, so a name it gives must be one the owner has made (a host
+        without prompt_mixin has no folder to look in and lets it pass)."""
+        name = run_settings.get("system_prompt")
+        exists = getattr(self, "_agent_prompt_exists", None)
+        if not name or exists is None or exists(name):
+            return ""
+        return (f"Error: there is no system prompt named '{name}'. The owner makes them in "
+                "the Instruction Editor's Prompts window; '' is the built-in one.")
 
     def _nullify_editor_widgets(self):
         """Clear editor widget references so _has_model_widgets() returns False."""
@@ -867,6 +902,7 @@ class InstructionsMixin:
         self._verbosity_combo = None
         self._fast_check = None
         self._memory_combo = None
+        self._prompt_combo = None
         self.ps_safety_button = None
         self._notes_button = None
         self._instr_list = None
@@ -898,6 +934,9 @@ class InstructionsMixin:
         close_memories = getattr(self, "_close_memories_window", None)
         if close_memories is not None:
             close_memories()
+        close_prompts = getattr(self, "_close_prompts_window", None)
+        if close_prompts is not None:
+            close_prompts()
         self.instruction_editor_window.destroy()
         self._ps_safety_dialog = None
         self._nullify_editor_widgets()

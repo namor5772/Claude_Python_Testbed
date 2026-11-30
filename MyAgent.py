@@ -66,6 +66,7 @@ from myagent.voice_mixin import VoiceMixin
 from myagent.model_upgrade_mixin import ModelUpgradeMixin
 from myagent.other_setup_mixin import OtherSetupMixin
 from myagent.memory_mixin import MemoryMixin
+from myagent.prompt_mixin import PromptMixin
 from myagent.chat_mixin import ChatMixin
 from myagent.event_loop_mixin import EventLoopMixin
 from myagent.keyboard import install_quit_handler
@@ -86,7 +87,8 @@ class App(UIMixin, StateMixin, InstructionsMixin, SkillsMixin,
           XAIMixin, KimiMixin, OllamaMixin, MCPMixin, GmailMixin,
           ProtonMailMixin, OutlookMixin, DocumentMixin, FileMixin,
           DesktopMixin, BrowserMixin, ExcelMixin, PhysicalMixin, SafetyMixin,
-          VoiceMixin, ModelUpgradeMixin, OtherSetupMixin, MemoryMixin, ChatMixin,
+          VoiceMixin, ModelUpgradeMixin, OtherSetupMixin, MemoryMixin, PromptMixin,
+          ChatMixin,
           EventLoopMixin):
 
     def __init__(self, root, launch_instruction=None, headless=False, result_file=None,
@@ -327,6 +329,13 @@ class App(UIMixin, StateMixin, InstructionsMixin, SkillsMixin,
         # "memory_name"); the editor's Memory box sets both.
         self.memory_enabled = tk.BooleanVar(value=False)
         self.memory_name = ""
+        # The system prompt (2026-11-30; prompt_mixin): which one the
+        # instruction's runs are sent — '' is the built-in
+        # DEFAULT_SYSTEM_PROMPT, a name is one of the named prompts in the
+        # shared agent_prompts folder. Per instruction (the entry's
+        # "system_prompt"); the editor's Prompt box sets it. The TEXT a run
+        # sends is self.system_prompt, set from this as the run starts.
+        self.agent_prompt_name = ""
         # The running run's memory: (its Store, the note written when it
         # woke) — None for a run without one and between runs — the block it
         # was told (the Anthropic caller sends it behind the cache marker),

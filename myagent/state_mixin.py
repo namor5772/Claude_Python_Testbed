@@ -37,6 +37,7 @@ GEOMETRY_KINDS = {
     "skill_desc": "skill_desc_dialog_geometry",   # the Skills Manager's Description dialog (2026-10-31)
     "skill_files": "skill_files_dialog_geometry",  # the Skills Manager's Files dialog (2026-11-29)
     "memories": "memories_window_geometry",        # the Memories window (2026-11-29)
+    "prompts": "prompts_window_geometry",          # the System Prompts window (2026-11-30)
 }
 # A saved position is usable only if enough of the window's title bar lands on
 # a real monitor to grab it: at least GEOMETRY_VISIBLE_W px wide, and at least
@@ -695,7 +696,8 @@ class StateMixin:
                  ("notes", getattr(self, "_notes_dialog", None)),
                  ("skill_desc", getattr(self, "_desc_dialog", None)),
                  ("skill_files", getattr(self, "_files_dialog", None)),
-                 ("memories", getattr(self, "_memories_window", None)))
+                 ("memories", getattr(self, "_memories_window", None)),
+                 ("prompts", getattr(self, "_prompts_window", None)))
         out = []
         for kind, win in pairs:
             try:

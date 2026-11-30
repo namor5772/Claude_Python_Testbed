@@ -20,7 +20,9 @@ README.md, the shared helpers in myagent/keyboard.py, and the key bindings in
 each window's builder. This file is kept in step with them by hand: when a key
 changes, change the README table and this file together.
 
-Last revised: 2026-11-29 (the Instruction Editor's Hands-free box, Memory box
+Last revised: 2026-11-30 (the Instruction Editor's Prompt box and Prompts
+button; the System Prompts window, section 8b - not run on the Mac yet).
+Before that: 2026-11-29 (the Instruction Editor's Hands-free box, Memory box
 and Memories button; the Memories window, section 8a; the Skills Manager's
 Files button and the Files window, section 10a; the Agent Request dialog
 listening when Hands-free is on — none of it run on the Mac yet). Before that:
@@ -41,6 +43,7 @@ CONTENTS
    7. Section... prompt (editor and Skills Manager)
    8. Notes dialog
   8a. Memories window
+  8b. System Prompts window
    9. Skills Manager
   10. Description dialog
  10a. Files window
@@ -221,16 +224,18 @@ Verbosity, Fast); the tool checkboxes (Desktop, Browser, Excel, Physical,
 Meta, MCP, Gmail, IMAP, Outlook, Convo; a greyed one lacks its package); the
 Notes button with the Agent Request boxes (Auto-send, Announce, Hands-free:
 what the dialog does with a dictated reply, whether it speaks, and whether it
-listens by itself — section 13) and the Memory box (which memory the
-instruction's runs use — section 8a); the button row (Attach Images, Remove
-Selected, Skills, Safety, Memories); and the
+listens by itself — section 13), the Memory box (which memory the
+instruction's runs use — section 8a) and the Prompt box (which system prompt
+they are sent — section 8b); the button row (Attach Images, Remove
+Selected, Skills, Safety, Memories, Prompts); and the
 bottom row, a two-pane split: the attached-images list over the INSTRUCTIONS
 list at the left, the instruction text at the right.
 
 Tab order: text -> name -> SAVE -> DELETE -> CLEAR -> Apply -> Provider ->
 Model -> the parameter controls the model shows -> the tool checkboxes ->
-Notes -> Auto-send -> Announce -> Hands-free -> Memory -> Attach Images ->
-Remove Selected -> Skills -> Safety -> Memories -> image list ->
+Notes -> Auto-send -> Announce -> Hands-free -> Memory -> Prompt ->
+Attach Images -> Remove Selected -> Skills -> Safety -> Memories ->
+Prompts -> image list ->
 Instructions list -> up-arrow button -> down-arrow button -> Section... ->
 back to the text. Escape in the text lands on the name box (the text is the
 last stop, so it wraps); Shift+Tab from the name box returns to the text.
@@ -286,6 +291,14 @@ last stop, so it wraps); Shift+Tab from the name box returns to the text.
                                 when they end. Live at once; saved like
                                 Auto-send
   Alt+G ....................... Memories: the Memories window (section 8a)
+  Alt+J ....................... the Prompt box (Down opens it): Default, the
+                                built-in system prompt, or one of the named
+                                ones. Runs of the instruction are then sent
+                                that prompt in place of the built-in one.
+                                Live at once; saved like Auto-send. The
+                                Prompts button (the Tab stop after Memories;
+                                no letter) opens the System Prompts window
+                                (section 8b)
   Alt+I ....................... Attach Images: the system file dialog
                                 (section 17)
   Alt+R ....................... Remove Selected: removes the images selected
@@ -425,6 +438,47 @@ While a run is using a memory, Edit, Roll back and Delete of THAT memory show
 "The run in progress uses this memory" and do nothing: the run writes it when
 it ends. A change a run or the manage_memories tool makes shows up here by
 itself.
+
+
+8b. SYSTEM PROMPTS WINDOW
+-------------------------
+
+Opened from the editor with the Prompts button (Tab to it, after Memories,
+then Enter or Space). The system prompt a run is sent before its instruction:
+every named prompt there is, and Default, the built-in one. It opens on the
+prompt of the instruction in the editor, with the focus on the list.
+
+A named prompt takes the built-in text's place for the runs of an instruction
+that names it; the instruction's skills and memory are still added after it.
+It takes effect at the next run.
+
+Layout: the list of prompts at the left ("Default" first); at the right the
+instructions that use the selected one, its size, and its text (read-only,
+scrollable); along the bottom New, Edit, Copy, Delete.
+
+Tab order: list -> the text -> New -> Edit -> Copy -> Delete -> list.
+
+  Up / Down (in the list) ..... show that prompt
+  Alt+P ....................... the list of prompts
+  Alt+R ....................... the text (arrows, PgUp / PgDn scroll; Ctrl+C
+                                copies)
+  Alt+N ....................... New: asks for a name (Enter = OK, Escape =
+                                Cancel), then opens the text in a window of
+                                its own, starting from the built-in prompt.
+                                Alt+T the text, Alt+S or Ctrl+S = SAVE, Alt+C
+                                or Alt+F4 = Cancel; Escape never closes it (a
+                                draft)
+  Alt+E ....................... Edit: the selected prompt's text in the same
+                                window. Default cannot be edited: copy it.
+                                A double-click in the list does the same
+  Alt+Y ....................... Copy: asks for a name and opens on the text
+                                shown (from Default: the built-in rules to
+                                start from)
+  Alt+D ....................... Delete: asks first (opens on No) and names
+                                the instructions that would be sent the
+                                built-in prompt instead. Default cannot be
+                                deleted
+  Escape, Alt+F4 .............. close the window
 
 
 9. SKILLS MANAGER

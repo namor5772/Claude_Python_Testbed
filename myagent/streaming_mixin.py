@@ -1987,6 +1987,12 @@ class StreamingMixin(PaneNotesMixin):
             # Every call of the run sends the system prompt the first one does
             # (skills_mixin._build_system_prompt says why): frozen here, let go
             # by _end_run.
+            # ...after the instruction's own system prompt, where it names
+            # one, has taken the built-in text's place (prompt_mixin,
+            # 2026-11-30): read once, here, so it is as fixed as the rest.
+            load_prompt = getattr(self, "_agent_prompt_load", None)
+            if load_prompt is not None:
+                load_prompt()
             freeze_prompt = getattr(self, "_freeze_system_prompt", None)
             if freeze_prompt is not None:
                 freeze_prompt()

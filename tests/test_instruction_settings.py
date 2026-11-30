@@ -1,12 +1,14 @@
-"""Hands-free and Memory are settings of the INSTRUCTION (2026-11-29).
+"""Hands-free and Memory are settings of the INSTRUCTION (2026-11-29), and
+so is its system prompt (2026-11-30).
 
-Three keys in a store entry — `hands_free`, `memory`, `memory_name` (the
-robot's, so an instruction reads the same in both programs) — live on the app
-as `hands_free`, `memory_enabled` (Tk BooleanVars) and `memory_name` (a str).
+Four keys in a store entry — `hands_free`, `memory`, `memory_name` (the
+robot's, so an instruction reads the same in both programs) and
+`system_prompt` — live on the app as `hands_free`, `memory_enabled` (Tk
+BooleanVars), `memory_name` and `agent_prompt_name` (strs).
 They travel through every hand the Announce setting travels through; a hand
 that dropped one would lose the setting on that path only, which is how such
 bugs hide. Each earlier setting was written into each site by itself; these
-three are one table (myagent/instruction_settings.py) used by all of them:
+four are one table (myagent/instruction_settings.py) used by all of them:
 
     SAVE, a page selection, CLEAR, the editor's environment snapshot and the
     [X] that puts it back (instructions_mixin) — the state file's snapshot of
@@ -46,39 +48,43 @@ class _Bare:
     """A host with nothing on it but what a test puts there."""
 
 
-def live(hands_free=False, memory=False, name=""):
-    return dict(hands_free=_Var(hands_free), memory_enabled=_Var(memory), memory_name=name)
+def live(hands_free=False, memory=False, name="", prompt=""):
+    return dict(hands_free=_Var(hands_free), memory_enabled=_Var(memory), memory_name=name,
+                agent_prompt_name=prompt)
 
 
 class TableTests(unittest.TestCase):
     def test_the_keys_and_their_defaults(self):
-        self.assertEqual(settings.DEFAULTS, {"hands_free": False, "memory": False, "memory_name": ""})
-        self.assertEqual(settings.KEYS, ("hands_free", "memory", "memory_name"))
+        self.assertEqual(settings.DEFAULTS, {"hands_free": False, "memory": False,
+                                             "memory_name": "", "system_prompt": ""})
+        self.assertEqual(settings.KEYS, ("hands_free", "memory", "memory_name", "system_prompt"))
 
     def test_an_entry_without_them_reads_as_the_defaults(self):
         for entry in ({}, {"text": "saved before the feature"}, None, "not a dict"):
             self.assertEqual(settings.of_entry(entry), settings.DEFAULTS)
-        self.assertEqual(settings.of_entry({"hands_free": 1, "memory": "yes", "memory_name": None}),
-                         {"hands_free": True, "memory": True, "memory_name": ""})
+        self.assertEqual(settings.of_entry({"hands_free": 1, "memory": "yes", "memory_name": None,
+                                            "system_prompt": None}),
+                         {"hands_free": True, "memory": True, "memory_name": "",
+                          "system_prompt": ""})
 
     def test_the_live_settings_as_an_entry_stores_them(self):
-        host = stub(_Bare, **live(True, True, "Otto"))
+        host = stub(_Bare, **live(True, True, "Otto", "Briefing"))
         self.assertEqual(settings.of_host(host),
-                         {"hands_free": True, "memory": True, "memory_name": "Otto"})
+                         {"hands_free": True, "memory": True, "memory_name": "Otto", "system_prompt": "Briefing"})
 
     def test_apply_makes_an_entry_live_and_nothing_gives_the_defaults(self):
         host = stub(_Bare, **live())
-        settings.apply(host, {"hands_free": True, "memory": True, "memory_name": "Otto"})
-        self.assertEqual((host.hands_free.get(), host.memory_enabled.get(), host.memory_name),
-                         (True, True, "Otto"))
+        settings.apply(host, {"hands_free": True, "memory": True, "memory_name": "Otto", "system_prompt": "Briefing"})
+        self.assertEqual((host.hands_free.get(), host.memory_enabled.get(), host.memory_name,
+                          host.agent_prompt_name), (True, True, "Otto", "Briefing"))
         settings.apply(host, {})
-        self.assertEqual((host.hands_free.get(), host.memory_enabled.get(), host.memory_name),
-                         (False, False, ""))
+        self.assertEqual((host.hands_free.get(), host.memory_enabled.get(), host.memory_name,
+                          host.agent_prompt_name), (False, False, "", ""))
 
     def test_a_host_without_them_is_left_alone_and_reads_as_the_defaults(self):
         # A bare test host, the MCP server's stand-in before 2026-11-29.
         host = stub(_Bare)
-        settings.apply(host, {"hands_free": True, "memory": True, "memory_name": "Otto"})
+        settings.apply(host, {"hands_free": True, "memory": True, "memory_name": "Otto", "system_prompt": "Briefing"})
         self.assertEqual(vars(host), {})
         self.assertEqual(settings.of_host(host), settings.DEFAULTS)
 
@@ -91,13 +97,22 @@ class TableTests(unittest.TestCase):
         # "shared" is the word for the shared memory, as it is in manage_memories.
         for word in ("shared", "Shared", ""):
             self.assertEqual(settings.from_params({"memory_name": word}), ({"memory_name": ""}, ""))
+        # ...and "default" the word for the built-in system prompt.
+        self.assertEqual(settings.from_params({"system_prompt": "  Morning   briefing "}),
+                         ({"system_prompt": "Morning briefing"}, ""))
+        for word in ("default", "Default", ""):
+            self.assertEqual(settings.from_params({"system_prompt": word}),
+                             ({"system_prompt": ""}, ""))
 
     def test_what_it_refuses(self):
         for params, said in (({"hands_free": "yes"}, "'hands_free' must be true or false"),
                              ({"memory": 1}, "'memory' must be true or false"),
                              ({"memory_name": 7}, "'memory_name' must be a string"),
                              ({"memory_name": "../escape"}, "A memory's name is 1 to 40"),
-                             ({"memory_name": "versions"}, "cannot be a memory's name")):
+                             ({"memory_name": "versions"}, "cannot be a memory's name"),
+                             ({"system_prompt": 7}, "'system_prompt' must be a string"),
+                             ({"system_prompt": "../escape"}, "A system prompt's name is"),
+                             ({"system_prompt": "nul"}, "cannot be a system prompt's name")):
             given, problem = settings.from_params(params)
             self.assertEqual(given, {}, params)
             self.assertTrue(problem.startswith("Error: "), params)
@@ -137,30 +152,32 @@ class ManageInstructionsTests(unittest.TestCase):
     def test_read_reports_them_with_defaults_for_an_older_entry(self):
         host = _ToolHost({"Old": {"text": "t"},
                           "Otto": {"text": "t", "hands_free": True, "memory": True,
-                                   "memory_name": "Otto"}})
+                                   "memory_name": "Otto", "system_prompt": "Briefing"}})
         old = json.loads(host.do_manage_instructions({"action": "read", "name": "Old"}))
         self.assertEqual({k: old[k] for k in settings.KEYS}, settings.DEFAULTS)
         otto = json.loads(host.do_manage_instructions({"action": "read", "name": "Otto"}))
         self.assertEqual({k: otto[k] for k in settings.KEYS},
-                         {"hands_free": True, "memory": True, "memory_name": "Otto"})
+                         {"hands_free": True, "memory": True, "memory_name": "Otto", "system_prompt": "Briefing"})
 
     def test_create_stores_what_was_given_and_defaults_for_the_rest(self):
         host = _ToolHost({})
         host.do_manage_instructions({"action": "create", "name": "Plain", "text": "t"})
         self.assertEqual({k: host.store["Plain"][k] for k in settings.KEYS}, settings.DEFAULTS)
         host.do_manage_instructions({"action": "create", "name": "Otto", "text": "t",
-                                     "memory": True, "memory_name": "Otto", "hands_free": True})
+                                     "memory": True, "memory_name": "Otto", "hands_free": True,
+                                     "system_prompt": "Briefing"})
         self.assertEqual({k: host.store["Otto"][k] for k in settings.KEYS},
-                         {"hands_free": True, "memory": True, "memory_name": "Otto"})
+                         {"hands_free": True, "memory": True, "memory_name": "Otto", "system_prompt": "Briefing"})
 
     def test_update_changes_only_what_it_names(self):
         host = _ToolHost({"Otto": {"text": "t", "hands_free": True, "memory": True,
-                                   "memory_name": "Otto"}})
+                                   "memory_name": "Otto", "system_prompt": "Briefing"}})
         result = host.do_manage_instructions({"action": "update", "name": "Otto",
                                               "memory_name": "shared"})
         self.assertIn("updated", result)
         self.assertEqual({k: host.store["Otto"][k] for k in settings.KEYS},
-                         {"hands_free": True, "memory": True, "memory_name": ""})
+                         {"hands_free": True, "memory": True, "memory_name": "",
+                          "system_prompt": "Briefing"})
         host.do_manage_instructions({"action": "update", "name": "Otto", "hands_free": False})
         self.assertFalse(host.store["Otto"]["hands_free"])
         self.assertTrue(host.store["Otto"]["memory"])
@@ -183,13 +200,15 @@ class ManageInstructionsTests(unittest.TestCase):
         for key in settings.KEYS:
             self.assertIn(f"'{key}'", nothing)
 
-    def test_the_schema_describes_all_three(self):
+    def test_the_schema_describes_all_four(self):
         tool = next(t for t in constants.META_TOOLS if t["name"] == "manage_instructions")
         props = tool["input_schema"]["properties"]
-        self.assertEqual([props[k]["type"] for k in settings.KEYS], ["boolean", "boolean", "string"])
+        self.assertEqual([props[k]["type"] for k in settings.KEYS], ["boolean", "boolean", "string", "string"])
         self.assertIn("Default false on create", props["hands_free"]["description"])
         self.assertIn("never one whose questions approve payments", props["hands_free"]["description"])
         self.assertIn("manage_memories", props["memory_name"]["description"])
+        self.assertIn("REPLACES the built-in text", props["system_prompt"]["description"])
+        self.assertIn("cannot write a system prompt's text", props["system_prompt"]["description"])
 
 
 # ── the editor ─────────────────────────────────────────────────────────────
@@ -205,7 +224,7 @@ def _editor_host(**extra):
         _restore_model_params=lambda entry, state_file=False: None,
         _update_skills_button=lambda: None, _update_ps_safety_button=lambda: None,
         _update_title=lambda: None, _load_saved_instructions=lambda: {},
-        **live(True, True, "Otto"))
+        **live(True, True, "Otto", "Briefing"))
     attrs.update(extra)
     return stub(InstructionsMixin, **attrs)
 
@@ -214,7 +233,7 @@ class EditorTests(unittest.TestCase):
     def test_the_environment_snapshot_holds_them(self):
         snap = _editor_host()._editor_env_snapshot()
         self.assertEqual({k: snap[k] for k in settings.KEYS},
-                         {"hands_free": True, "memory": True, "memory_name": "Otto"})
+                         {"hands_free": True, "memory": True, "memory_name": "Otto", "system_prompt": "Briefing"})
 
     def test_the_x_close_puts_back_what_a_browsed_page_replaced(self):
         host = _editor_host()
@@ -223,7 +242,7 @@ class EditorTests(unittest.TestCase):
         host._editor_env_replaced = True
         host._editor_discard_env()
         self.assertEqual(settings.of_host(host),
-                         {"hands_free": True, "memory": True, "memory_name": "Otto"})
+                         {"hands_free": True, "memory": True, "memory_name": "Otto", "system_prompt": "Briefing"})
 
     def test_nothing_is_put_back_under_a_running_run(self):
         host = _editor_host(streaming=True)
@@ -233,13 +252,18 @@ class EditorTests(unittest.TestCase):
         host._editor_discard_env()
         self.assertEqual(settings.of_host(host), settings.DEFAULTS)
 
-    def test_setting_them_brings_the_memory_box_up_to_date(self):
+    def test_setting_them_brings_the_two_boxes_up_to_date(self):
         host = _editor_host()
         host._memory_choice_sync = mock.Mock()
-        host._set_run_settings({"memory": True, "memory_name": "Banking"})
-        self.assertEqual((host.hands_free.get(), host.memory_name), (False, "Banking"))
+        host._prompt_choice_sync = mock.Mock()
+        host._set_run_settings({"memory": True, "memory_name": "Banking",
+                                "system_prompt": "Terse"})
+        self.assertEqual((host.hands_free.get(), host.memory_name, host.agent_prompt_name),
+                         (False, "Banking", "Terse"))
         host._memory_choice_sync.assert_called_once_with()
-        del host._memory_choice_sync                # a host without the box: nothing to sync
+        host._prompt_choice_sync.assert_called_once_with()
+        del host._memory_choice_sync                # a host without the boxes: nothing to sync
+        del host._prompt_choice_sync
         host._set_run_settings({})
         self.assertFalse(host.memory_enabled.get())
 
@@ -315,15 +339,15 @@ class StateTests(unittest.TestCase):
         return host
 
     def test_the_applied_snapshot_carries_them_across_a_relaunch(self):
-        self.host(hands_free=True, memory=True, name="Otto")._save_last_state()
+        self.host(hands_free=True, memory=True, name="Otto", prompt="Briefing")._save_last_state()
         with open(self.state_file, encoding="utf-8") as f:
             snap = json.load(f)["applied_instruction"]
         self.assertEqual({k: snap[k] for k in settings.KEYS},
-                         {"hands_free": True, "memory": True, "memory_name": "Otto"})
+                         {"hands_free": True, "memory": True, "memory_name": "Otto", "system_prompt": "Briefing"})
         relaunched = self.host()
         relaunched._load_last_state()
         self.assertEqual(settings.of_host(relaunched),
-                         {"hands_free": True, "memory": True, "memory_name": "Otto"})
+                         {"hands_free": True, "memory": True, "memory_name": "Otto", "system_prompt": "Briefing"})
 
     def test_a_state_file_from_before_the_feature_restores_the_defaults(self):
         with open(self.state_file, "w", encoding="utf-8") as f:
@@ -336,9 +360,9 @@ class StateTests(unittest.TestCase):
     def test_a_launch_by_name_takes_them_from_the_store_entry(self):
         host = self.host()
         host._apply_instruction_entry("Otto", {"text": "t", "hands_free": True, "memory": True,
-                                               "memory_name": "Otto"})
+                                               "memory_name": "Otto", "system_prompt": "Briefing"})
         self.assertEqual(settings.of_host(host),
-                         {"hands_free": True, "memory": True, "memory_name": "Otto"})
+                         {"hands_free": True, "memory": True, "memory_name": "Otto", "system_prompt": "Briefing"})
         host._apply_instruction_entry("Plain", {"text": "t"})
         self.assertEqual(settings.of_host(host), settings.DEFAULTS)
 

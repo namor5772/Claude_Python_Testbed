@@ -445,6 +445,20 @@ def resolve_memory_dir():
     return os.path.join(shared if shared else _BASE_DIR, MEMORY_DIRNAME)
 
 
+AGENT_PROMPTS_DIRNAME = "agent_prompts"
+
+
+def resolve_agent_prompts_dir():
+    """Directory of the named system prompts MyAgent's instructions can use
+    in place of the built-in one (myagent/agent_prompts.py, 2026-11-30):
+    <shared dir>/agent_prompts when a shared dir is available — beside the
+    instructions that name them, so every synced machine has them — else
+    <repo root>/agent_prompts. The twin of resolve_memory_dir; not created
+    here (the first prompt saved creates it)."""
+    shared = _ensured_shared_dir()
+    return os.path.join(shared if shared else _BASE_DIR, AGENT_PROMPTS_DIRNAME)
+
+
 def _is_myagent_chat(path):
     """True for a chat file MyAgent wrote: a JSON object carrying
     agent_instruction_name at its top level (chat_mixin._auto_save_on_close).

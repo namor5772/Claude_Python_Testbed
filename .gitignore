@@ -138,3 +138,8 @@ Sun2Set_*.txt
 # claude_code_mcp: the smoke runs' captured output (tool listings, server log)
 claude_code_mcp/*.out
 claude_code_mcp/*.err
+
+# The named system prompts MyAgent's instructions can use (myagent/agent_prompts.py,
+# 2026-11-30) live in <OneDrive>/MyAppShare/agent_prompts; this repo-root folder is
+# the fallback of a machine without OneDrive. Anchored: myagent/agent_prompts.py is code.
+/agent_prompts/

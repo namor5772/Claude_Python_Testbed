@@ -578,6 +578,10 @@ META_TOOLS = [
                     "type": "string",
                     "description": "Which memory the instruction uses when memory is true: '' (the default) is the shared one, a name is a memory of its own (1-40 letters, digits, spaces, - or _). Instructions that give the same name share that memory; a new name starts an empty one. See manage_memories.",
                 },
+                "system_prompt": {
+                    "type": "string",
+                    "description": "Which system prompt the instruction's runs are sent: '' or 'default' (the default) is MyAgent's built-in one, a name is one of the named system prompts the owner keeps (the Instruction Editor's Prompts window; list and read show the name an instruction has). A named prompt REPLACES the built-in text for that instruction's runs; its enabled skills and its memory are still appended. The name must be an existing prompt's: this tool cannot write a system prompt's text.",
+                },
                 "notes": {
                     "type": "string",
                     "description": "Free-text notes about the instruction (what it is for, caveats, history) — stored with it and shown in the Instruction Editor's Notes box above the instruction text; NEVER part of the prompt the model receives. Optional on create / update; '' clears.",
@@ -4756,7 +4760,8 @@ _BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # git, is the sync channel; see myagent/datapaths.py), falling back to the
 # repo root on solo machines. State files below stay per-machine at the root.
 from myagent.datapaths import (resolve_store, resolve_costlog, resolve_skills_dir,  # noqa: E402  (needs os already imported)
-                               resolve_chats_dir, resolve_memory_dir, CHATS_DIRNAME)
+                               resolve_chats_dir, resolve_memory_dir,
+                               resolve_agent_prompts_dir, CHATS_DIRNAME)
 INSTRUCTIONS_FILE = resolve_store("agent_instructions.json")
 # The chat files every run saves (<name>.json + .txt) and the code-interpreter
 # outputs: <OneDrive>/MyAppShare/saved_chats since 2026-10-08 — one folder
@@ -4773,6 +4778,12 @@ LOCAL_CHATS_DIR = os.path.join(_BASE_DIR, CHATS_DIRNAME)
 # beside the instructions that name the memories, with the repo-root memory
 # folder (gitignored) as the no-OneDrive fallback.
 MEMORY_DIR = resolve_memory_dir()
+# The named system prompts an instruction can use in place of the built-in
+# DEFAULT_SYSTEM_PROMPT (myagent/agent_prompts.py and prompt_mixin.py,
+# 2026-11-30): <OneDrive>/MyAppShare/agent_prompts, one <name>.md each, beside
+# the instructions that name them; the repo-root agent_prompts folder
+# (gitignored) is the no-OneDrive fallback.
+AGENT_PROMPTS_DIR = resolve_agent_prompts_dir()
 # The model that does the remembering when a run with a memory ends — one call,
 # no tools — by the run's provider. It is not the run's own model where a row
 # names another: judging what matters is worth a capable model, and it runs

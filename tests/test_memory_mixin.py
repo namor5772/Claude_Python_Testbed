@@ -830,7 +830,7 @@ class ToolTests(_Case):
     def test_the_mcp_server_offers_it_and_its_host_has_no_memory_of_its_own(self):
         src = (REPO / "claude_code_mcp" / "server.py").read_text(encoding="utf-8")
         self.assertIn("from myagent.memory_mixin import MemoryMixin", src)
-        self.assertIn("OtherSetupMixin, MemoryMixin, ChatMixin", src)
+        self.assertIn("OtherSetupMixin, MemoryMixin, PromptMixin,", src)
         self.assertIn("self.memory_enabled = _Flag(False)", src)
         self.assertIn("self.hands_free = _Flag(False)", src)
         excluded = src[src.index("EXCLUDED_TOOLS = "):src.index("CONFIRM_POLICY")]
@@ -839,7 +839,7 @@ class ToolTests(_Case):
     def test_the_app_is_made_of_the_mixin(self):
         src = (REPO / "MyAgent.py").read_text(encoding="utf-8")
         self.assertIn("from myagent.memory_mixin import MemoryMixin", src)
-        self.assertIn("OtherSetupMixin, MemoryMixin, ChatMixin", src)
+        self.assertIn("OtherSetupMixin, MemoryMixin, PromptMixin,", src)
         self.assertIn("self.memory_enabled = tk.BooleanVar(value=False)", src)
         self.assertIn('self.memory_name = ""', src)
 

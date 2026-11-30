@@ -93,6 +93,7 @@ from myagent.voice_mixin import VoiceMixin  # noqa: E402
 from myagent.model_upgrade_mixin import ModelUpgradeMixin  # noqa: E402
 from myagent.other_setup_mixin import OtherSetupMixin  # noqa: E402
 from myagent.memory_mixin import MemoryMixin  # noqa: E402
+from myagent.prompt_mixin import PromptMixin  # noqa: E402
 from myagent.chat_mixin import ChatMixin  # noqa: E402
 from myagent.event_loop_mixin import EventLoopMixin  # noqa: E402
 from myagent.constants import (  # noqa: E402
@@ -131,8 +132,8 @@ class Host(UIMixin, StateMixin, InstructionsMixin, SkillsMixin,
            XAIMixin, KimiMixin, OllamaMixin, MCPMixin, GmailMixin,
            ProtonMailMixin, OutlookMixin, DocumentMixin, FileMixin,
            DesktopMixin, BrowserMixin, ExcelMixin, PhysicalMixin, SafetyMixin,
-           VoiceMixin, ModelUpgradeMixin, OtherSetupMixin, MemoryMixin, ChatMixin,
-           EventLoopMixin):
+           VoiceMixin, ModelUpgradeMixin, OtherSetupMixin, MemoryMixin, PromptMixin,
+           ChatMixin, EventLoopMixin):
     """MyAgent's App without its window: the same MRO, the attributes the
     tools read, and the Tk-bound methods replaced."""
 
@@ -180,6 +181,10 @@ class Host(UIMixin, StateMixin, InstructionsMixin, SkillsMixin,
         self.hands_free = _Flag(False)
         self.memory_enabled = _Flag(False)
         self.memory_name = ""
+        # ...and is sent no system prompt of an instruction's: the name is
+        # here for manage_instructions, which checks that a prompt it is
+        # asked to give an instruction exists (prompt_mixin).
+        self.agent_prompt_name = ""
         self._memory_run = None
         self._run_memory_block = None
         self._heard_replies = []

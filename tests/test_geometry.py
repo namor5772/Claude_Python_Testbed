@@ -105,7 +105,8 @@ class ParseAndVisibility(unittest.TestCase):
             "notes": "notes_dialog_geometry",       # the editor's Notes dialog, 2026-10-30
             "skill_desc": "skill_desc_dialog_geometry",    # the Skills Manager's Description dialog, 2026-10-31
             "skill_files": "skill_files_dialog_geometry",  # its Files dialog, 2026-11-29
-            "memories": "memories_window_geometry"})       # the Memories window, 2026-11-29
+            "memories": "memories_window_geometry",        # the Memories window, 2026-11-29
+            "prompts": "prompts_window_geometry"})         # the System Prompts window, 2026-11-30
 
     def test_config_key_is_the_sorted_rects(self):
         with rects(DUAL):
