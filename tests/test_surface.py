@@ -28,6 +28,7 @@ TOOL_NAMES = {
               "conversation_cost"],   # 2026-11-29: what the run has cost so far
     "META_TOOLS": ["manage_instructions", "manage_skills",
                    "manage_memories",  # 2026-11-29: what instructions remember
+                   "manage_system_prompts",   # 2026-11-30: the named system prompts
                    "run_instruction",
                    "upgrade_model"],   # 2026-10-28: the Upgrade box, by tool
     "DESKTOP_TOOLS": ["screenshot", "mouse_click", "type_text", "press_key",

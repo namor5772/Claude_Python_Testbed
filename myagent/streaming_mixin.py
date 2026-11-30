@@ -1043,6 +1043,10 @@ class StreamingMixin(PaneNotesMixin):
             params = block.input if isinstance(block.input, dict) else {}
             self._tool_info(f"manage_memories: {params.get('action', '')}\n")
             return self.do_manage_memories(params)
+        elif block.name == "manage_system_prompts":
+            params = block.input if isinstance(block.input, dict) else {}
+            self._tool_info(f"manage_system_prompts: {params.get('action', '')}\n")
+            return self.do_manage_system_prompts(params)
         elif block.name == "run_instruction":
             name = block.input.get("name", "")
             headless = block.input.get("headless", True)

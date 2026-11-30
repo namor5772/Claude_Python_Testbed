@@ -56,6 +56,7 @@ NOT_FOR_SELFBOT = {
     "user_prompt",                          # the chat IS the conversation
     "manage_instructions", "run_instruction",   # MyAgent's instruction system
     "manage_memories",                      # what MyAgent's INSTRUCTIONS remember (2026-11-29)
+    "manage_system_prompts",                # MyAgent's named prompts; SelfBot has manage_prompts
     "upgrade_model",                        # the Agent Request dialog's Upgrade box, by tool
     "find_element",                         # Gemini's pointing API
 }

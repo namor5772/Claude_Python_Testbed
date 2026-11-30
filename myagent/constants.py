@@ -580,7 +580,7 @@ META_TOOLS = [
                 },
                 "system_prompt": {
                     "type": "string",
-                    "description": "Which system prompt the instruction's runs are sent: '' or 'default' (the default) is MyAgent's built-in one, a name is one of the named system prompts the owner keeps (the Instruction Editor's Prompts window; list and read show the name an instruction has). A named prompt REPLACES the built-in text for that instruction's runs; its enabled skills and its memory are still appended. The name must be an existing prompt's: this tool cannot write a system prompt's text.",
+                    "description": "Which system prompt the instruction's runs are sent: '' or 'default' (the default) is MyAgent's built-in one, a name is one of the named system prompts the owner keeps (the Instruction Editor's Prompts window; list and read show the name an instruction has). A named prompt REPLACES the built-in text for that instruction's runs; its enabled skills and its memory are still appended. The name must be an existing prompt's: manage_system_prompts lists, reads and writes them.",
                 },
                 "notes": {
                     "type": "string",
@@ -830,6 +830,59 @@ META_TOOLS = [
                     "description": (
                         "For copy: the name of the copy (letters, digits, spaces, - and _)"
                     ),
+                },
+            },
+            "required": ["action"],
+        },
+    },
+    {
+        # The named system prompts (myagent/agent_prompts.py, 2026-11-30): the
+        # whole of what the System Prompts window does. An overwritten or
+        # deleted prompt's text is kept (agent_prompts.keep).
+        "name": "manage_system_prompts",
+        "description": (
+            "Look at, write, copy and delete the named system prompts. A system prompt is "
+            "the text a run is sent before its instruction. Every instruction is sent "
+            "MyAgent's built-in one, called 'default', unless it names another "
+            "(system_prompt in manage_instructions); a named prompt REPLACES the built-in "
+            "text for that instruction's runs, and the instruction's enabled skills and "
+            "its memory are still added after it. Actions: list (every prompt, its size "
+            "and the instructions that use it), read (a prompt's text; 'default' reads the "
+            "built-in one, and no name reads this run's own), create (a new prompt from "
+            "name and content), update (replace a prompt's whole text: read it first and "
+            "change only what was asked), copy (a second prompt with the same text under "
+            "new_name; from 'default' it is the way to start from the built-in rules), "
+            "delete. The built-in prompt cannot be changed or deleted. The text a prompt "
+            "had before an update or a delete is kept on disk. A change reaches the NEXT "
+            "run of each instruction that names the prompt, never a run in progress - this "
+            "one included. A prompt that drops the built-in rule that a question to the "
+            "user must go through the user_prompt tool leaves its runs unable to ask "
+            "anything: keep that rule unless told to remove it. Never put a password, a "
+            "PIN, a card or account number or any other secret into a prompt."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["list", "read", "create", "update", "copy", "delete"],
+                    "description": "What to do",
+                },
+                "name": {
+                    "type": "string",
+                    "description": (
+                        "Which prompt: a prompt's name (1-40 letters, digits, spaces, - or _), "
+                        "or 'default' for the built-in one (read and copy only). Left out "
+                        "for read and copy, it is the prompt of this run"
+                    ),
+                },
+                "content": {
+                    "type": "string",
+                    "description": "For create and update: the prompt's whole text",
+                },
+                "new_name": {
+                    "type": "string",
+                    "description": "For copy: the name of the copy",
                 },
             },
             "required": ["action"],

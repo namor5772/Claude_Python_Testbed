@@ -878,15 +878,16 @@ class InstructionsMixin:
 
     def _named_prompt_problem(self, run_settings):
         """manage_instructions: an error text when the call names a system
-        prompt there is none of, else ''. The tool cannot write a prompt's
-        text, so a name it gives must be one the owner has made (a host
-        without prompt_mixin has no folder to look in and lets it pass)."""
+        prompt there is none of, else ''. An instruction is never left
+        naming a prompt that was not there when it was named — prompts are
+        made with manage_system_prompts or in the window (a host without
+        prompt_mixin has no folder to look in and lets it pass)."""
         name = run_settings.get("system_prompt")
         exists = getattr(self, "_agent_prompt_exists", None)
         if not name or exists is None or exists(name):
             return ""
-        return (f"Error: there is no system prompt named '{name}'. The owner makes them in "
-                "the Instruction Editor's Prompts window; '' is the built-in one.")
+        return (f"Error: there is no system prompt named '{name}'. Make it first "
+                "(manage_system_prompts, action create), or give '' for the built-in one.")
 
     def _nullify_editor_widgets(self):
         """Clear editor widget references so _has_model_widgets() returns False."""

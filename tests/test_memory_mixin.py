@@ -783,7 +783,7 @@ class ToolTests(_Case):
     def test_it_is_the_fifth_meta_tool_between_skills_and_run_instruction(self):
         names = [t["name"] for t in constants.META_TOOLS]
         self.assertEqual(names, ["manage_instructions", "manage_skills", "manage_memories",
-                                 "run_instruction", "upgrade_model"])
+                                 "manage_system_prompts", "run_instruction", "upgrade_model"])
         tool = constants.META_TOOLS[2]
         self.assertEqual(tool["input_schema"]["properties"]["action"]["enum"],
                          ["list", "read", "remember", "edit", "copy"])      # no delete, no roll back

@@ -5,9 +5,10 @@ now name one of the owner's named prompts instead — the entry's
 `system_prompt`, '' the built-in one — which takes the built-in text's place
 for that instruction's runs; the skills and the memory are still appended.
 
-    myagent/agent_prompts.py   the files and the names (pure)
+    myagent/agent_prompts.py   the files, the names and the
+                               manage_system_prompts tool's rules (pure)
     myagent/prompt_mixin.py    the run hook, the editor's Prompt box, the
-                               System Prompts window
+                               System Prompts window, the tool's dispatch
     instruction_settings.py    the setting's travel (tests/test_instruction_settings.py)
 
 Temp folders throughout; the REAL stream_worker for what a run is sent; real
@@ -64,7 +65,8 @@ class FileTests(_Folder):
         P.write(self.root, "Terse", "one")
         self.assertEqual(P.find(self.root, "TERSE"), "Terse")
         self.assertEqual(P.write(self.root, "terse", "two"), "Terse")   # the file it has, replaced
-        self.assertEqual(os.listdir(self.root), ["Terse.md"])
+        self.assertEqual(P.names(self.root), ["Terse"])
+        self.assertEqual(sorted(os.listdir(self.root)), ["Terse.md", "versions"])
         self.assertEqual(P.read(self.root, "tERSE"), "two\n")
         self.assertTrue(P.delete(self.root, "TERSE"))
         self.assertEqual(P.names(self.root), [])
@@ -109,7 +111,7 @@ class FileTests(_Folder):
     def test_the_module_is_stdlib_only(self):
         src = (REPO / "myagent" / "agent_prompts.py").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r"^(?:import|from) (\S+)", src, re.MULTILINE),
-                         ["os", "re", "tempfile"])
+                         ["os", "re", "shutil", "tempfile", "time"])
 
     def test_the_folder_is_in_the_shared_dir_with_the_repo_root_as_fallback(self):
         with mock.patch.object(datapaths, "_ensured_shared_dir", lambda: "S"):
@@ -119,6 +121,255 @@ class FileTests(_Folder):
             self.assertEqual(datapaths.resolve_agent_prompts_dir(),
                              os.path.join(datapaths._BASE_DIR, "agent_prompts"))
         self.assertIn("/agent_prompts/", (REPO / ".gitignore").read_text(encoding="utf-8"))
+
+
+class EarlierTextTests(_Folder):
+    def kept(self, name="Terse"):
+        return [Path(p).read_text(encoding="utf-8") for p in P.versions(self.root, name)]
+
+    def test_a_new_prompt_has_none(self):
+        P.write(self.root, "Terse", "one")
+        self.assertEqual(P.versions(self.root, "Terse"), [])
+        self.assertFalse(os.path.exists(os.path.join(self.root, "versions")))
+
+    def test_the_text_before_each_change_is_kept_oldest_first(self):
+        P.write(self.root, "Terse", "one")
+        P.write(self.root, "Terse", "two")
+        P.write(self.root, "terse", "three")           # within the same second, and other capitals
+        self.assertEqual(self.kept(), ["one\n", "two\n"])
+        self.assertEqual(P.read(self.root, "Terse"), "three\n")
+
+    def test_saving_the_same_text_keeps_nothing(self):
+        P.write(self.root, "Terse", "one")
+        P.write(self.root, "Terse", "  one \n")
+        self.assertEqual(self.kept(), [])
+
+    def test_a_deleted_prompts_text_is_kept_too(self):
+        P.write(self.root, "Terse", "one")
+        P.delete(self.root, "Terse")
+        self.assertEqual(P.names(self.root), [])
+        self.assertEqual(self.kept(), ["one\n"])
+
+    def test_only_the_last_twenty_are_kept_and_another_prompts_are_left_alone(self):
+        P.write(self.root, "Terse 2", "other one")
+        P.write(self.root, "Terse 2", "other two")
+        for number in range(P.VERSIONS_KEPT + 6):
+            P.write(self.root, "Terse", f"text {number}")
+        kept = self.kept()
+        self.assertEqual(len(kept), P.VERSIONS_KEPT)
+        self.assertEqual(kept[-1], f"text {P.VERSIONS_KEPT + 4}\n")
+        self.assertEqual(self.kept("Terse 2"), ["other one\n"])
+
+    def test_the_versions_folder_is_not_taken_for_a_prompt(self):
+        P.write(self.root, "Terse", "one")
+        P.write(self.root, "Terse", "two")
+        self.assertEqual(P.names(self.root), ["Terse"])
+        self.assertNotEqual(P.name_problem("versions.x"), "")
+
+
+# ── the tool ───────────────────────────────────────────────────────────────
+
+BUILT_IN = "Built-in rules. Ask through user_prompt."
+
+
+class ToolTests(_Folder):
+    STORE = {"Otto": {"system_prompt": "Terse"}, "Plain": {"text": "t"}}
+
+    def ask(self, own="", **params):
+        return P.manage(self.root, self.STORE, own, params, BUILT_IN)
+
+    def test_list_names_every_prompt_its_size_who_uses_it_and_this_runs(self):
+        P.write(self.root, "Terse", "Answer in one line.")
+        P.write(self.root, "Spare", "x")
+        self.assertEqual(self.ask(own="terse", action="list"), "\n".join([
+            "System prompts:",
+            "- Default (built in, 5 words): used by every instruction that names no other (1 now)",
+            "- Spare (1 word): used by no instruction",
+            "- Terse (4 words): used by Otto - this run's"]))
+        self.assertTrue(self.ask(action="list").splitlines()[1].endswith("(1 now) - this run's"))
+
+    def test_read_gives_a_prompt_the_built_in_one_or_this_runs(self):
+        P.write(self.root, "Terse", "Answer in one line.")
+        self.assertEqual(self.ask(action="read", name="TERSE"),
+                         "System prompt 'Terse' (4 words):\n\nAnswer in one line.")
+        for name in ("default", "Default", ""):
+            self.assertEqual(self.ask(action="read", name=name),
+                             f"System prompt 'Default' (5 words):\n\n{BUILT_IN}")
+        self.assertIn("'Terse'", self.ask(own="Terse", action="read"))      # no name: this run's
+        self.assertIn("'Default'", self.ask(action="read"))
+        self.assertEqual(self.ask(action="read", name="Nope"),
+                         "Error: there is no system prompt named 'Nope'.")
+
+    def test_create_makes_one_and_refuses_one_there_is(self):
+        said = self.ask(action="create", name="  Terse ", content="Answer in one line.")
+        self.assertTrue(said.startswith("System prompt 'Terse' created (4 words)."))
+        self.assertIn("manage_instructions", said)
+        self.assertEqual(P.read(self.root, "Terse"), "Answer in one line.\n")
+        again = self.ask(action="create", name="terse", content="Other.")
+        self.assertTrue(again.startswith("Error: there is a system prompt named 'Terse' already"))
+        self.assertEqual(P.read(self.root, "Terse"), "Answer in one line.\n")
+
+    def test_update_replaces_the_text_keeps_the_old_and_says_when_it_takes_effect(self):
+        P.write(self.root, "Terse", "Answer in one line.")
+        said = self.ask(action="update", name="terse", content="Answer in two lines.")
+        self.assertEqual(said, "System prompt 'Terse' updated (4 words); the text it had is kept "
+                               "among its earlier ones. It reaches the next run of each "
+                               "instruction that names it.")
+        self.assertEqual(P.read(self.root, "Terse"), "Answer in two lines.\n")
+        self.assertEqual(len(P.versions(self.root, "Terse")), 1)
+        own = self.ask(own="Terse", action="update", name="Terse", content="Three.")
+        self.assertTrue(own.endswith("names it: this run keeps the text it started with."))
+        self.assertTrue(self.ask(action="update", name="Nope", content="x").startswith(
+            "Error: there is no system prompt named 'Nope'. Use create"))
+
+    def test_copy_starts_a_second_one_from_a_prompt_the_built_in_one_or_this_runs(self):
+        P.write(self.root, "Terse", "Answer in one line.")
+        self.assertIn("created as a copy of 'Terse'",
+                      self.ask(action="copy", name="Terse", new_name="Longer"))
+        self.assertEqual(P.read(self.root, "Longer"), "Answer in one line.\n")
+        self.assertIn("created as a copy of 'Default'",
+                      self.ask(action="copy", name="default", new_name="Mine"))
+        self.assertEqual(P.read(self.root, "Mine"), BUILT_IN + "\n")
+        self.assertIn("a copy of 'Terse'", self.ask(own="Terse", action="copy", new_name="Third"))
+        for params, said in ((dict(name="Terse"), "'new_name' is required"),
+                             (dict(name="Terse", new_name="default"), "'new_name' is required"),
+                             (dict(name="Terse", new_name="LONGER"), "named 'Longer' already"),
+                             (dict(name="Nope", new_name="X"), "no system prompt named 'Nope'"),
+                             (dict(name="Terse", new_name="a/b"), "A system prompt's name is")):
+            self.assertIn(said, self.ask(action="copy", **params), params)
+        self.assertEqual(P.names(self.root), ["Longer", "Mine", "Terse", "Third"])
+
+    def test_delete_removes_one_keeps_its_text_and_names_who_loses_it(self):
+        P.write(self.root, "Terse", "Answer in one line.")
+        P.write(self.root, "Spare", "x")
+        self.assertEqual(self.ask(action="delete", name="Spare"),
+                         "System prompt 'Spare' deleted; the text it had is kept among its "
+                         "earlier ones.")
+        said = self.ask(action="delete", name="terse")
+        self.assertIn("Otto still name it and will be sent the built-in prompt", said)
+        self.assertEqual(P.names(self.root), [])
+        self.assertEqual(len(P.versions(self.root, "Terse")), 1)
+        self.assertEqual(self.ask(action="delete", name="Terse"),
+                         "Error: there is no system prompt named 'Terse'.")
+
+    def test_the_built_in_prompt_cannot_be_changed_or_deleted(self):
+        for action in ("update", "delete", "create"):
+            for name in ("default", "DEFAULT", ""):
+                said = self.ask(action=action, name=name, content="Mine now.")
+                self.assertTrue(said.startswith("Error: the built-in prompt cannot be changed "
+                                                "or deleted. Copy it"), (action, name))
+        self.assertFalse(os.path.exists(self.root))
+
+    def test_what_it_refuses_writes_nothing(self):
+        for params, said in ((dict(), "'action' must be one of list, read, create"),
+                             (dict(action="burn"), "'action' must be one of"),
+                             (dict(action="create", content="x"), "'name' is required for create"),
+                             (dict(action="delete"), "'name' is required for delete"),
+                             (dict(action="create", name="Terse"), "'content' is required"),
+                             (dict(action="create", name="Terse", content="  "), "'content' is required"),
+                             (dict(action="create", name="Terse", content=7), "'content' is required"),
+                             (dict(action="create", name=7, content="x"), "'name' must be a string"),
+                             (dict(action="create", name="../escape", content="x"),
+                              "A system prompt's name is"),
+                             (dict(action="read", name="nul"), "cannot be a system prompt's name")):
+            result = self.ask(**params)
+            self.assertTrue(result.startswith("Error: "), params)
+            self.assertIn(said, result, params)
+        self.assertEqual(P.manage(self.root, {}, "", None, BUILT_IN),
+                         "Error: the tool takes an object with an 'action'.")
+        self.assertFalse(os.path.exists(self.root))
+
+    def test_a_folder_that_cannot_be_written_is_an_error_not_a_crash(self):
+        with mock.patch.object(P, "write", side_effect=OSError("disk full")):
+            self.assertEqual(self.ask(action="create", name="Terse", content="x"),
+                             "Error: that could not be done: disk full")
+
+    def test_it_is_a_meta_tool_after_memories_with_these_actions(self):
+        names = [t["name"] for t in constants.META_TOOLS]
+        self.assertEqual(names[names.index("manage_memories") + 1], "manage_system_prompts")
+        tool = next(t for t in constants.META_TOOLS if t["name"] == "manage_system_prompts")
+        self.assertEqual(tuple(tool["input_schema"]["properties"]["action"]["enum"]), P.ACTIONS)
+        self.assertEqual(tool["input_schema"]["required"], ["action"])
+        for said in ("REPLACES the built-in", "cannot be changed or deleted", "user_prompt",
+                     "NEXT run", "is kept on disk"):
+            self.assertIn(said, tool["description"], said)
+        self.assertNotIn("manage_system_prompts", sm.PARALLEL_SAFE_TOOLS)   # it writes: one at a time
+
+    def test_the_dispatcher_routes_it(self):
+        from myagent.helpers import _ToolBlock
+        host = stub(sm.StreamingMixin, _blocked_tools=set(), queue=queue.Queue(),
+                    do_manage_system_prompts=mock.Mock(return_value="System prompts:"))
+        self.assertEqual(host._execute_tool(_ToolBlock("manage_system_prompts", "t1",
+                                                       {"action": "list"})), "System prompts:")
+        host.do_manage_system_prompts.assert_called_once_with({"action": "list"})
+        self.assertEqual(host.queue.get_nowait()["content"], "manage_system_prompts: list\n")
+        host._execute_tool(_ToolBlock("manage_system_prompts", "t2", None))     # a sloppy model's null
+        host.do_manage_system_prompts.assert_called_with({})
+
+    def test_the_mcp_server_offers_it(self):
+        src = (REPO / "claude_code_mcp" / "server.py").read_text(encoding="utf-8")
+        excluded = src[src.index("EXCLUDED_TOOLS = "):src.index("CONFIRM_POLICY")]
+        self.assertNotIn("manage_system_prompts", excluded)
+
+
+class ToolOnTheAppTests(_Folder):
+    def host(self, name="", streaming=False, **extra):
+        attrs = dict(_agent_prompts_dir=self.root, agent_prompt_name=name, queue=queue.Queue(),
+                     system_prompt="x", streaming=streaming,
+                     _load_saved_instructions=lambda: {"Otto": {"system_prompt": "Terse"}})
+        attrs.update(extra)
+        return stub(PromptMixin, **attrs)
+
+    def test_it_reads_and_writes_the_apps_own_folder_and_store(self):
+        host = self.host()
+        self.assertIn("created", host.do_manage_system_prompts(
+            {"action": "create", "name": "Terse", "content": "Answer in one line."}))
+        self.assertEqual(P.names(self.root), ["Terse"])
+        self.assertIn("- Terse (4 words): used by Otto",
+                      host.do_manage_system_prompts({"action": "list"}))
+        self.assertIn(DEFAULT, host.do_manage_system_prompts({"action": "read"}))
+
+    def test_this_runs_prompt_is_the_one_it_started_with(self):
+        P.write(self.root, "Terse", "Answer in one line.")
+        P.write(self.root, "Other", "Other text.")
+        host = self.host("Terse", streaming=True)
+        host._agent_prompt_load()
+        host.agent_prompt_name = "Other"            # picked in an editor left open
+        self.assertIn("'Terse'", host.do_manage_system_prompts({"action": "read"}))
+        host.streaming = False                      # between runs: the applied instruction's
+        self.assertIn("'Other'", host.do_manage_system_prompts({"action": "read"}))
+
+    def test_a_run_that_fell_back_is_on_the_built_in_one(self):
+        host = self.host("Gone", streaming=True)
+        host._agent_prompt_load()
+        self.assertIn("'Default'", host.do_manage_system_prompts({"action": "read"}))
+
+    def test_a_change_reaches_an_open_window_and_the_editors_box_on_the_tk_thread(self):
+        root = mock.Mock()
+        host = self.host(root=root)
+        for action, extra, refreshes in (
+                ("list", {}, False), ("read", {}, False),
+                ("create", {"name": "Terse", "content": "x"}, True),
+                ("update", {"name": "Terse", "content": "y"}, True),
+                ("copy", {"name": "Terse", "new_name": "Two"}, True),
+                ("delete", {"name": "Two"}, True)):
+            root.after.reset_mock()
+            host.do_manage_system_prompts({"action": action, **extra})
+            self.assertEqual(root.after.called, refreshes, action)
+        root.after.assert_called_with(0, host._prompt_ui_refresh)
+        host._prompts_reload, host._prompt_choice_sync = mock.Mock(), mock.Mock()
+        host._prompt_ui_refresh()
+        host._prompts_reload.assert_called_once_with()
+        host._prompt_choice_sync.assert_called_once_with()
+
+    def test_manage_instructions_points_at_what_the_tool_made(self):
+        host = _CheckingHost({"Otto": {"text": "t"}}, self.root)
+        refused = host.do_manage_instructions({"action": "update", "name": "Otto",
+                                               "system_prompt": "Terse"})
+        self.assertIn("Make it first (manage_system_prompts, action create)", refused)
+        host.do_manage_system_prompts({"action": "create", "name": "Terse", "content": "One line."})
+        self.assertIn("updated", host.do_manage_instructions(
+            {"action": "update", "name": "Otto", "system_prompt": "Terse"}))
 
 
 # ── a run ──────────────────────────────────────────────────────────────────
@@ -258,6 +509,7 @@ class _CheckingHost(PromptMixin, _ToolHost):
     def __init__(self, store, root):
         super().__init__(store)
         self._agent_prompts_dir = root
+        self.agent_prompt_name = ""
 
 
 class ManageInstructionsTests(_Folder):

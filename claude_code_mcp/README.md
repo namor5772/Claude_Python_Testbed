@@ -14,8 +14,10 @@ From the repository root, once per machine:
 
     claude mcp add --scope user myagent -- "$PWD/.venv/bin/python" "$PWD/claude_code_mcp/server.py"
 
-Tools appear in Claude Code as `mcp__myagent__<name>` (103 since 2026-11-29,
-when `manage_memories` joined; 102 from 2026-11-18, when `excel_table`,
+Tools appear in Claude Code as `mcp__myagent__<name>` (104 since 2026-11-30,
+when `manage_system_prompts` joined — the named system prompts MyAgent's
+instructions can use: list, read, create, update, copy, delete; 103 from
+2026-11-29, when `manage_memories` joined; 102 from 2026-11-18, when `excel_table`,
 `excel_freeze_panes` and `excel_zoom` did — 99 until then; the same on
 the Mac Mini and the Windows laptop: desktop, browser, Excel, camera + microphone,
 Gmail / Proton / Outlook, read_document, the file tools, run_command,

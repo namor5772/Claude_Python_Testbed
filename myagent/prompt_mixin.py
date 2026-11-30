@@ -7,7 +7,9 @@ Tk. This mixin is the rest:
   just before the system prompt is frozen: the named prompt's text takes the
   built-in text's place for that run;
 - the Instruction Editor's Prompt box;
-- the System Prompts window, where the named prompts are written.
+- the System Prompts window, where the named prompts are written;
+- the `manage_system_prompts` Meta tool (`do_manage_system_prompts`), which
+  does for a run what the window does for its owner.
 
 Which prompt a run is sent is a setting of the INSTRUCTION: the store
 entry's `system_prompt` ('' the built-in one, else a name), live as
@@ -16,9 +18,11 @@ attribute skills_mixin composes the request's prompt from, which is why a
 run only has to set it. It travels with Hands-free and Memory through
 instruction_settings.py.
 
-Modelled on memory_mixin.py. The difference that matters: a prompt is the
-owner's text and no run writes it, so there is no tool here — an agent can
-point an instruction at a prompt (manage_instructions) but cannot write one.
+Modelled on memory_mixin.py. The first version had no tool — an agent could
+point an instruction at a prompt and not write one; the owner asked the same
+day for the Meta tools to reach all of it, "just like Memories". What keeps
+that safe is in agent_prompts.py: the built-in prompt cannot be changed, and
+the text a prompt had before a change is kept.
 """
 
 import tkinter as tk
@@ -64,6 +68,7 @@ class PromptMixin(PaneNotesMixin):
         run before it used. Never stops a run: a prompt that is gone or
         cannot be read is a warning, and the run uses the built-in one."""
         self.system_prompt = DEFAULT_SYSTEM_PROMPT
+        self._run_prompt_name = ""          # what this run is sent, for the tool
         wanted = getattr(self, "agent_prompt_name", "") or ""
         if not wanted:
             return
@@ -82,8 +87,49 @@ class PromptMixin(PaneNotesMixin):
                        "This run uses the built-in one.\n")
             return
         self.system_prompt = text
+        self._run_prompt_name = wanted
         self._tool_info(f"System prompt '{wanted}': {agent_prompts.words(text)}, in place of "
                         "the built-in one.\n")
+
+    # ── The manage_system_prompts tool ──────────────────────────────────
+
+    def do_manage_system_prompts(self, params):
+        """The Meta tool (constants.META_TOOLS): list, read, create, update,
+        copy and delete the named prompts — agent_prompts.manage, which is
+        the wording and the rules. "This run's prompt" is the one the run
+        was sent as it started (`_run_prompt_name`), whatever has been
+        picked in an editor left open since."""
+        streaming = getattr(self, "streaming", False)
+        own = (getattr(self, "_run_prompt_name", None) if streaming else None)
+        if own is None:
+            own = self._agent_prompt_own()
+        result = agent_prompts.manage(self._agent_prompts_root(), self._prompt_instructions(),
+                                      own, params, DEFAULT_SYSTEM_PROMPT)
+        if isinstance(params, dict) and params.get("action") in ("create", "update", "copy",
+                                                                 "delete"):
+            self._prompt_post_refresh()
+        return result
+
+    def _prompt_post_refresh(self):
+        """A change made off the Tk thread (the tool) reaching an open System
+        Prompts window and the editor's Prompt box — memory_mixin's
+        _memory_post_refresh twin. Nothing on a host without a root."""
+        root = getattr(self, "root", None)
+        if root is None:
+            return
+        try:
+            root.after(0, self._prompt_ui_refresh)
+        except (tk.TclError, RuntimeError):
+            pass
+
+    def _prompt_ui_refresh(self):
+        refresh = getattr(self, "_prompts_reload", None)
+        if refresh is not None:
+            try:
+                refresh()
+            except tk.TclError:
+                pass
+        self._prompt_choice_sync()
 
     # ── The Instruction Editor's Prompt box ─────────────────────────────
     #
@@ -246,7 +292,10 @@ class PromptMixin(PaneNotesMixin):
                          "Copy it to start a prompt of your own from it.")
             else:
                 used_label.config(text="Used by: " + (", ".join(used) or "no instruction"))
-                facts = (f"{agent_prompts.words(body)}." if body is not None else
+                kept = len(agent_prompts.versions(self._agent_prompts_root(), name))
+                facts = ((f"{agent_prompts.words(body)}."
+                          + (f"  Earlier texts kept: {kept} (the versions folder)." if kept else ""))
+                         if body is not None else
                          "Its file is gone: a run that names it uses the built-in prompt.")
             facts_label.config(text=facts)
             text.config(state="normal")

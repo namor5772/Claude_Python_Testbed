@@ -208,7 +208,7 @@ class ManageInstructionsTests(unittest.TestCase):
         self.assertIn("never one whose questions approve payments", props["hands_free"]["description"])
         self.assertIn("manage_memories", props["memory_name"]["description"])
         self.assertIn("REPLACES the built-in text", props["system_prompt"]["description"])
-        self.assertIn("cannot write a system prompt's text", props["system_prompt"]["description"])
+        self.assertIn("manage_system_prompts", props["system_prompt"]["description"])
 
 
 # ── the editor ─────────────────────────────────────────────────────────────
