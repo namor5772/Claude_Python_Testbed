@@ -36,6 +36,38 @@ class StoreUnreadableError(RuntimeError):
     """A save refused because the instruction store could not be read."""
 
 
+class _EndOfRowButton(tk.Button):
+    """The last button of a row packed side=LEFT — the editor's Safety button
+    since 2026-12-02 — which is the one the packer cuts when the window is
+    too narrow for the row. A button's text is centred, so a cut label loses
+    both its ends ("ety (6 bypassed, 4 other-"). This one is anchored west
+    while it is narrower than its label asks, so the cut takes the label's
+    end ("Safety (6 bypassed, 4 oth"), and is centred again the moment the
+    label fits: nothing changes where there is room.
+
+    The anchor is looked at again on every change of the button's size
+    (<Configure>) AND of its options: a longer label on a button that
+    already has all the room the row has left changes no size, and so brings
+    no event."""
+
+    def __init__(self, master=None, **options):
+        super().__init__(master, **options)
+        self.bind("<Configure>", self._fit_label, add="+")
+
+    def configure(self, cnf=None, **options):
+        result = super().configure(cnf, **options)
+        if options or isinstance(cnf, dict):    # a change, not a query
+            self._fit_label()
+        return result
+
+    config = configure
+
+    def _fit_label(self, _event=None):
+        anchor = "w" if self.winfo_width() < self.winfo_reqwidth() else "center"
+        if str(self.cget("anchor")) != anchor:
+            super().configure(anchor=anchor)
+
+
 class InstructionsMixin:
 
     # ── Agent Instruction Editor ────────────────────────────────────────
@@ -588,9 +620,10 @@ class InstructionsMixin:
         # below opens the window they are written in).
         prompt_combo = self._prompt_build_choice(dialog_frame)
 
-        # Row 4: Attach Images, Remove Selected, Skills, Safety — one row of
-        # buttons (Notes left it for row 3 on 2026-11-03). One row of
-        # buttons, 10 px apart. The two image buttons opened the row below
+        # Row 4: Attach Images, Remove Selected, Skills, Memories, Prompts,
+        # Safety — one row of buttons, 10 px apart (Notes left it for row 3
+        # on 2026-11-03; Safety went from between Skills and Memories to the
+        # row's end on 2026-12-02). The two image buttons opened the row below
         # until 2026-10-23 (stacked at its left, the Agent Request dialog's
         # layout, then side by side); they are created first, ahead of
         # Skills, because Tab order is creation order and they now lead.
@@ -615,18 +648,11 @@ class InstructionsMixin:
         self.skills_button.pack(side=tk.LEFT, padx=(5, 5))
         self._update_skills_button()
 
-        self.ps_safety_button = tk.Button(
-            buttons_frame, text="Safety", command=self._open_ps_safety_dialog, padx=10,
-            font=SMALL_BUTTON_FONT,
-        )
-        self.ps_safety_button.pack(side=tk.LEFT, padx=(5, 5))
-        self._update_ps_safety_button()
-
         # Memories (2026-11-29): the window over what the instructions
         # remember — every memory, not this instruction's alone — where a
         # memory's text is corrected, copied, rolled back and deleted
-        # (memory_mixin.open_memories_window). Created last on the row, so
-        # Tab reaches it after Safety.
+        # (memory_mixin.open_memories_window). Created after Skills, so Tab
+        # reaches it next.
         memories_btn = tk.Button(
             buttons_frame, text="Memories", command=self.open_memories_window, padx=10,
             font=SMALL_BUTTON_FONT,
@@ -641,6 +667,24 @@ class InstructionsMixin:
             font=SMALL_BUTTON_FONT,
         )
         prompts_btn.pack(side=tk.LEFT, padx=(5, 5))
+
+        # Safety ends the row since 2026-12-02 (the user's request; it stood
+        # between Skills and Memories until then): packed last, so it is the
+        # rightmost button, and created last, so it is the row's last Tab
+        # stop. Its width is the one on the row that changes — the label
+        # grows to "Safety (2 bypassed, 1 other-OS)" and, unlike Skills, the
+        # button has no fixed width — and at the row's end that moves no
+        # other button. The last button is also the one the packer cuts
+        # when the editor is too narrow for the row (with that label the row
+        # asks for 1,056 px of editor at 150 % display scaling; the default
+        # is 960), which is why it is an _EndOfRowButton: cut, it keeps the
+        # label's beginning in view.
+        self.ps_safety_button = _EndOfRowButton(
+            buttons_frame, text="Safety", command=self._open_ps_safety_dialog, padx=10,
+            font=SMALL_BUTTON_FONT,
+        )
+        self.ps_safety_button.pack(side=tk.LEFT, padx=(5, 5))
+        self._update_ps_safety_button()
 
         # Row 5: the bottom row (since 2026-09-10) and the only weighted one,
         # so resizing the window grows it alone. Since 2026-09-11 it is a

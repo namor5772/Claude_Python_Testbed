@@ -227,15 +227,17 @@ what the dialog does with a dictated reply, whether it speaks, and whether it
 listens by itself — section 13), the Memory box (which memory the
 instruction's runs use — section 8a) and the Prompt box (which system prompt
 they are sent — section 8b); the button row (Attach Images, Remove
-Selected, Skills, Safety, Memories, Prompts); and the
+Selected, Skills, Memories, Prompts, Safety — Safety last since
+2026-12-02: its label grows with what is bypassed, and at the row's end
+it moves no other button); and the
 bottom row, a two-pane split: the attached-images list over the INSTRUCTIONS
 list at the left, the instruction text at the right.
 
 Tab order: text -> name -> SAVE -> DELETE -> CLEAR -> Apply -> Provider ->
 Model -> the parameter controls the model shows -> the tool checkboxes ->
 Notes -> Auto-send -> Announce -> Hands-free -> Memory -> Prompt ->
-Attach Images -> Remove Selected -> Skills -> Safety -> Memories ->
-Prompts -> image list ->
+Attach Images -> Remove Selected -> Skills -> Memories -> Prompts ->
+Safety -> image list ->
 Instructions list -> up-arrow button -> down-arrow button -> Section... ->
 back to the text. Escape in the text lands on the name box (the text is the
 last stop, so it wraps); Shift+Tab from the name box returns to the text.

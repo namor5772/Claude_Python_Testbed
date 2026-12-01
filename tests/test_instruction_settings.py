@@ -297,13 +297,16 @@ class EditorTests(unittest.TestCase):
         hands_free = body.index('text="Hands-free", variable=self.hands_free')
         choice = body.index("memory_combo = self._memory_build_choice(dialog_frame)")
         buttons = body.index("buttons_frame = tk.Frame(win)")
-        safety = body.index("self.ps_safety_button = tk.Button(")
+        skills = body.index("self.skills_button = tk.Button(")
         memories = body.index('text="Memories", command=self.open_memories_window')
-        # Tab order is creation order: Announce, Hands-free, Memory; Safety, Memories.
+        # Tab order is creation order: Announce, Hands-free, Memory; Skills,
+        # Memories (Safety stood between those two until 2026-12-02 — the
+        # whole row is tests/test_editor_button_row.py's).
         self.assertLess(announce, hands_free)
         self.assertLess(hands_free, choice)
         self.assertLess(choice, buttons)
-        self.assertLess(safety, memories)
+        self.assertLess(buttons, skills)
+        self.assertLess(skills, memories)
         self.assertIn('"h": hands_free_cb,', body)
         self.assertIn('"y": memory_combo, "g": memories_btn,', body)
         # W would be Cmd+W on the Mac — Close — and is not to be taken for a button.
