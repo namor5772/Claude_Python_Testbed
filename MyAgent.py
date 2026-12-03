@@ -92,9 +92,24 @@ class App(UIMixin, StateMixin, InstructionsMixin, SkillsMixin,
           EventLoopMixin):
 
     def __init__(self, root, launch_instruction=None, headless=False, result_file=None,
-                 extra_file=None, relay_dir=None, prepend_file=None, show_window=False):
+                 extra_file=None, relay_dir=None, prepend_file=None, show_window=False,
+                 confirm_wait=None):
         self.root = root
         self._headless = headless
+        # --confirm-wait (2026-12-03): how long a confirmation dialog of this
+        # run — a command's, a mail action's — waits for a person before the
+        # action is refused. None = the flag was not given, and
+        # safety_mixin's _confirm_wait_limit decides: no limit for a run
+        # started at its window, UNATTENDED_CONFIRM_WAIT_S for one started
+        # unattended. A number is that many seconds (0 = never ask: refuse at
+        # once, which is what run_instruction passes for a child it answers
+        # for), math.inf the `forever` of the command line.
+        self._confirm_wait = confirm_wait
+        # A confirmation of the current run that nobody answered (the run's
+        # later ones are then refused without a dialog), and the reason the
+        # last refusal carried when no person gave it.
+        self._confirm_unanswered = False
+        self._confirm_refusal = ""
         # --show-window (2026-10-28): a --headless run that keeps its main
         # window on screen — a Telegram trigger whose first line starts with
         # "@". Everything else stays headless: no state file written, the
@@ -436,6 +451,9 @@ class App(UIMixin, StateMixin, InstructionsMixin, SkillsMixin,
         # name) and the current run's chat file stem, the cost log's CHAT.
         self._auto_chat_name = None
         self._run_chat_name = ""
+        # The empty chat file an auto name was claimed with, until the run's
+        # first save replaces it (chat_mixin._claim_chat_name, 2026-12-03).
+        self._chat_claim = None
 
         self.setup_ui()
         self._bind_geometry_tracking()
@@ -486,6 +504,8 @@ class App(UIMixin, StateMixin, InstructionsMixin, SkillsMixin,
 if __name__ == "__main__":
     import argparse
     import signal
+    from myagent.constants import UNATTENDED_CONFIRM_WAIT_S
+    from myagent.helpers import confirm_wait_seconds    # --confirm-wait's value
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     parser = argparse.ArgumentParser(description="My Agent — autonomous task runner")
     parser.add_argument("-l", "--load", metavar="NAME",
@@ -514,10 +534,17 @@ if __name__ == "__main__":
                              "run works — everything else stays headless (no state file, "
                              "auto-close at the end). Heartbeat passes it for a Telegram "
                              "trigger whose first line starts with '@'")
+    parser.add_argument("--confirm-wait", metavar="SECONDS", type=confirm_wait_seconds,
+                        help="How long a confirmation dialog of this run (a command's, a "
+                             "mail action's) waits for a person before the action is "
+                             "refused: a number of seconds, 0 to refuse at once without a "
+                             "dialog, or 'forever'. Default: forever for a run started at "
+                             f"its window, {UNATTENDED_CONFIRM_WAIT_S} for one started with "
+                             "--headless or --result-file")
     args = parser.parse_args()
     root = tk.Tk()
     app = App(root, launch_instruction=args.load, headless=args.headless,
               result_file=args.result_file, extra_file=args.extra_file,
               relay_dir=args.relay_dir, prepend_file=args.prepend_file,
-              show_window=args.show_window)
+              show_window=args.show_window, confirm_wait=args.confirm_wait)
     root.mainloop()

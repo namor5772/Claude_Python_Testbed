@@ -25,7 +25,8 @@ from myagent.constants import (
 )
 from myagent.datapaths import costlog_stamp
 from myagent.helpers import (_ToolBlock, camera_aware_hint, is_camera_result,
-                             responses_replay_refused, screenshot_hint)
+                             responses_replay_refused, screenshot_hint,
+                             unconfirmed_mail_note)
 from myagent.pane_notes import PaneNotesMixin
 
 if _HAS_DESKTOP:
@@ -674,6 +675,23 @@ class StreamingMixin(PaneNotesMixin):
             return (f"Error executing {block.name}: {type(e).__name__}: {e}. "
                     "Check the argument types against the tool's schema and retry.")
 
+    def _with_confirm_note(self, method, params):
+        """Run a mail tool and return its result — with the truth added when
+        its confirmation was refused by NO PERSON (2026-12-03: the limit of
+        an unattended run's dialog ran out, or the run cannot ask —
+        safety_mixin's _confirm, which leaves the reason in
+        `_confirm_refusal`). The fifteen mail tools that confirm all answer a
+        False with "user denied: …", and a run that reports that to its user
+        reports a decision nobody made. The reason belongs to this one call:
+        cleared before it and spent after it, whatever the tool does, so a
+        tool that raised cannot hand its reason to the next one's result."""
+        self._confirm_refusal = ""
+        try:
+            result = method(params)
+        finally:
+            reason, self._confirm_refusal = self._confirm_refusal, ""
+        return result + unconfirmed_mail_note(reason) if reason and isinstance(result, str) else result
+
     def _execute_tool(self, block):
         """Execute a single tool_use block and return the result.
 
@@ -715,7 +733,7 @@ class StreamingMixin(PaneNotesMixin):
             if method is None:
                 return f"Unknown Gmail tool: {block.name}"
             self._tool_info(f"Gmail: {block.name}\n")
-            return method(block.input or {})
+            return self._with_confirm_note(method, block.input or {})
         # Proton Mail native tools — same namespaced dispatch pattern.
         if _HAS_PROTONMAIL and block.name.startswith("proton_"):
             if not getattr(self, "proton_enabled", None) or not self.proton_enabled.get():
@@ -724,7 +742,7 @@ class StreamingMixin(PaneNotesMixin):
             if method is None:
                 return f"Unknown Proton tool: {block.name}"
             self._tool_info(f"Proton: {block.name}\n")
-            return method(block.input or {})
+            return self._with_confirm_note(method, block.input or {})
         # Outlook / Microsoft 365 native tools — same namespaced dispatch pattern.
         if _HAS_OUTLOOK and block.name.startswith("outlook_"):
             if not getattr(self, "outlook_enabled", None) or not self.outlook_enabled.get():
@@ -733,7 +751,7 @@ class StreamingMixin(PaneNotesMixin):
             if method is None:
                 return f"Unknown Outlook tool: {block.name}"
             self._tool_info(f"Outlook: {block.name}\n")
-            return method(block.input or {})
+            return self._with_confirm_note(method, block.input or {})
         # Excel live-workbook tools (xlwings) — same namespaced dispatch
         # pattern. The _HAS_EXCEL check is inside so a missing xlwings gives
         # a clear install hint instead of falling through to "Unknown tool".

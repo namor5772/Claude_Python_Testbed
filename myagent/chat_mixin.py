@@ -62,17 +62,85 @@ class ChatMixin:
         it is empty or still holds the name this app gave the PREVIOUS run
         (`_auto_chat_name`): each START is a new conversation, and reusing
         that name would overwrite the earlier run's transcript; a name the
-        user typed or edited is kept. Records the file stem — the name as
+        user typed or edited is kept. An auto name is claimed on disk as it is
+        given (`_claim_chat_name`, 2026-12-03), so two runs of one instruction
+        started in the same second get two names — the second ends ``_2``.
+        Records the file stem — the name as
         _sanitize_filename writes it, no extension — in `_run_chat_name`,
         which stream_worker snapshots for the cost log's CHAT field (its 14th).
         Returns the name."""
         name = self.chat_name_entry.get().strip()
         if not name or name == getattr(self, "_auto_chat_name", None):
-            name = self._auto_chat_name = self._new_auto_chat_name()
+            name = self._auto_chat_name = self._claim_chat_name(self._new_auto_chat_name())
             self.chat_name_entry.delete(0, tk.END)
             self.chat_name_entry.insert(0, name)
         self._run_chat_name = self._sanitize_filename(name, "")
         return name
+
+    # How many numbered names a claim tries before it gives up and uses the
+    # plain one: far more runs than one instruction can start in one second.
+    _CHAT_CLAIM_TRIES = 200
+
+    def _claim_chat_name(self, name):
+        """Make an AUTO chat name this run's alone (2026-12-03). The name's
+        stamp counts seconds, so two runs of one instruction started in the
+        same second — a parallel run_instruction fan-out does it every time —
+        were given one name and wrote the same two files, each save replacing
+        the other's: one transcript lost, and two cost-log lines naming one
+        chat. The name is now claimed by CREATING its .json (O_EXCL: of two
+        processes exactly one succeeds); the loser takes ``<name>_2``, then
+        ``_3`` … The file made holds a chat with no messages — to
+        datapaths._is_myagent_chat a MyAgent chat, to
+        memory.read_chat_transcript a run that has not saved yet — and the
+        run's first save replaces it (`_release_chat_claim`). A typed name is
+        never claimed: the user chose it, and saving over that file is theirs
+        to decide. A folder that cannot be written leaves the name as it is,
+        unclaimed (the save will fail in its own time, as it did before).
+        Returns the name to use."""
+        self._release_chat_claim(None)      # a claim no save ever used
+        try:
+            os.makedirs(CHATS_DIR, exist_ok=True)
+        except OSError:
+            return name
+        candidate = name
+        for number in range(2, self._CHAT_CLAIM_TRIES + 2):
+            path = self._chat_file_path(candidate)
+            try:
+                fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            except FileExistsError:
+                candidate = f"{name}_{number}"
+                continue
+            except OSError:
+                return name
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    json.dump({
+                        "name": candidate,
+                        "agent_instruction_name": getattr(self, "agent_instruction_name", "") or "",
+                        "messages": [],
+                    }, f, indent=2, ensure_ascii=False)
+            except OSError:
+                pass                        # the file exists: the name is taken
+            self._chat_claim = path
+            return candidate
+        return name
+
+    def _release_chat_claim(self, saved_path):
+        """The claim `_claim_chat_name` made is spent: the chat was saved to
+        ``saved_path``, or (None) a new run is being named. Saved under the
+        claimed name, there is nothing to do — the save replaced the empty
+        file. Otherwise the claim was never written to — the box was renamed
+        or emptied before the run's first save, or the run was restarted
+        before one — and it is still the empty file, which is removed: no
+        run leaves a chat with nothing in it behind a rename."""
+        claim, self._chat_claim = getattr(self, "_chat_claim", None), None
+        if not claim or (saved_path and os.path.normcase(os.path.abspath(saved_path))
+                         == os.path.normcase(os.path.abspath(claim))):
+            return
+        try:
+            os.remove(claim)
+        except OSError:
+            pass
 
     def _fold_local_chats_in(self):
         """At launch (MyAgent.py __init__): move this machine's earlier MyAgent
@@ -116,6 +184,7 @@ class ChatMixin:
         fpath = self._chat_file_path(name)
         with open(fpath, 'w', encoding='utf-8') as f:
             json.dump(data, f, indent=2, ensure_ascii=False)
+        self._release_chat_claim(fpath)
 
     @staticmethod
     def _clean_content_block(block):

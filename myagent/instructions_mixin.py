@@ -219,6 +219,17 @@ class InstructionsMixin:
             problem = problem or self._named_prompt_problem(run_settings)
             if problem:
                 return problem
+            # The model settings the call names (2026-12-03). Until then
+            # create took the nine keys and dropped them without a word — the
+            # schema said "create inherits current" — so a run that asked for
+            # a Haiku instruction from a Sonnet run got a Sonnet one and
+            # tested on the wrong model. Given ones now win over this run's,
+            # checked first: nothing is written for a call that cannot be
+            # honoured as it stands.
+            given = self._given_model_fields(params)
+            problem = self._given_model_problem(given)
+            if problem:
+                return problem
             entry = {
                 "text": text,
                 "notes": params.get("notes") or "",
@@ -252,6 +263,13 @@ class InstructionsMixin:
                                  if params.get("blocked_tools") is not None
                                  else sorted(getattr(self, "_blocked_tools", [])),
             }
+            # What the call gave, over this run's — stored as update stores
+            # it — and the upgrade target looked at again for the provider
+            # the ENTRY has (it was read for this run's above).
+            entry.update(given)
+            if "provider" in given:
+                entry["upgrade_target"] = self._upgrade_sanitize_target(
+                    params.get("upgrade_target"), entry["provider"])
             instructions[name] = entry
             # Filing (2026-10-31): the list's own rule — the section's last
             # page, every page renumbered — so the tool and the editor's
@@ -261,7 +279,8 @@ class InstructionsMixin:
             self._save_instructions_to_disk(instructions)
             self._post_instruction_ui_refresh(instructions)
             return (f"Instruction '{name}' created successfully."
-                    + self._filing_note(section))
+                    + self._filing_note(section)
+                    + self._model_note(entry, given))
 
         if action == "update":
             if name not in instructions:
@@ -343,6 +362,65 @@ class InstructionsMixin:
             return ""
         section = normalize_section(section)
         return f" Filed under '{section}'." if section else " Unfiled."
+
+    # An entry's model settings, in the order the store keeps them.
+    _MODEL_KEYS = ("provider", "model", "temperature", "thinking_enabled", "thinking_effort",
+                   "thinking_budget", "thinking_mode", "text_verbosity", "fast_mode")
+
+    @classmethod
+    def _given_model_fields(cls, params):
+        """The model settings a manage_instructions call names (a key that is
+        absent or null names nothing), as the store keeps them: the thinking
+        mode lower-cased ("Max" -> "max"), as update stores it."""
+        given = {}
+        for key in cls._MODEL_KEYS:
+            value = params.get(key)
+            if value is None:
+                continue
+            if key == "thinking_mode" and isinstance(value, str):
+                value = value.lower()
+            given[key] = value
+        return given
+
+    def _given_model_problem(self, given):
+        """Why create cannot store the model settings it was given, or None.
+        Only what would leave an entry that does not mean what the call said:
+        a provider MyAgent does not have, a model that is not a name, and
+        another provider's name with no model — the model would then be this
+        run's, which that provider does not serve, and a run of the new
+        instruction would quietly get the provider's default instead (the
+        fallback of _restore_model_params). The other seven are stored as
+        given, as update stores them."""
+        provider = given.get("provider")
+        if provider is not None and provider not in PROVIDERS:
+            return (f"Error: Unknown provider '{provider}'. Valid providers: "
+                    + ", ".join(PROVIDERS) + ". Nothing was created.")
+        model = given.get("model")
+        if model is not None and not (isinstance(model, str) and model.strip()):
+            return ("Error: 'model' must be a model name (omit it to use this run's). "
+                    "Nothing was created.")
+        if provider is not None and provider != self.provider and model is None:
+            return (f"Error: 'model' is required with provider '{provider}': this run is on "
+                    f"{self.provider}, and its model ({self._store_model_fields()['model']}) "
+                    f"is not one of {provider}'s. Nothing was created.")
+        return None
+
+    @classmethod
+    def _model_note(cls, entry, given):
+        """The sentence a create's reply ends with when the call named model
+        settings: the provider and model the new instruction has, which of
+        the nine settings were given and which are this run's — one of them
+        can be right for this run's model and wrong for the new one (a
+        thinking mode, mostly), and the caller should see it was not set.
+        '' for a call that named none: the reply is what it always was."""
+        if not given:
+            return ""
+        note = (f" Model settings: {entry['provider']} / {entry['model']} — "
+                f"{', '.join(given)} as given")
+        rest = [key for key in cls._MODEL_KEYS if key not in given]
+        if rest:
+            note += f"; {', '.join(rest)} from this run"
+        return note + "."
 
     def _post_instruction_ui_refresh(self, instructions):
         """A tool-driven store change (manage_instructions create / update /

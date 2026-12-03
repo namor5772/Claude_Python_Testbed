@@ -1,3 +1,4 @@
+import math
 import os
 import re
 import signal
@@ -10,12 +11,14 @@ from tkinter import messagebox
 
 from myagent.constants import (
     IS_WINDOWS, _SUBPROCESS_NOWND, COMMAND_BLOCKED, COMMAND_CONFIRM,
+    UNATTENDED_CONFIRM_WAIT_S,
     GMAIL_CONFIRM_TOOLS, PROTON_CONFIRM_TOOLS, OUTLOOK_CONFIRM_TOOLS,
     MONO_FONT, CONVO_END_WORDS, CONVO_EXIT_WORD, convo_end_word,
     _HAS_GOOGLE, _HAS_PROTONMAIL, _HAS_OUTLOOK,
 )
 from myagent.handsfree import HEARD_MARK
-from myagent.helpers import extract_text_from_html, input_wait_timer
+from myagent.helpers import (extract_text_from_html, input_wait_timer,
+                             unconfirmed_command_text)
 from myagent.keyboard import bind_mnemonics, link_embedded_checkbuttons
 from myagent.pane_notes import PaneNotesMixin
 from myagent import relay
@@ -34,6 +37,9 @@ REQUEST_REMINDER_MS = 60_000
 
 from ddgs import DDGS
 import httpx
+
+# The colour of a dialog line that is information, not a question.
+CONFIRM_MUTED_FG = "#555555"
 
 # Prepended (on its own line) to every run_command on Windows: PowerShell 5.1
 # writes redirected output in the console's OEM code page unless told
@@ -67,6 +73,9 @@ class SafetyMixin(PaneNotesMixin):
         # or edit it (the gate outlived the run in a GUI session).
         self._file_read_paths = set()
         self.stop_requested = False
+        # A new run asks again: the last one's unanswered confirmation says
+        # nothing about who is here now (_confirm, below).
+        self._confirm_unanswered = False
         self.chat_display.config(state="normal")
         self.chat_display.delete("1.0", tk.END)
         self.chat_display.config(state="disabled")
@@ -295,15 +304,117 @@ class SafetyMixin(PaneNotesMixin):
             return "skipped", bypassed
         return "safe", ""
 
+    # ── Confirmations: a command, a mail action ────────────────────────
+    # A confirmation waits for a person. A run started at its window has one.
+    # A run started unattended (--headless, --result-file) may have nobody,
+    # and until 2026-12-03 its dialog waited for good: on a screen where
+    # nothing else of the run showed, saying nothing of which run asked,
+    # with the run — and whatever waited for the run, a parent's
+    # run_instruction — parked behind it. Since then such a wait has a limit
+    # (_confirm_wait_limit): the dialog names the run and counts down, and
+    # when the time is up it closes itself and the action is REFUSED, never
+    # approved, the model told that no person decided (run_powershell; the
+    # mail tools through streaming_mixin's _with_confirm_note). One
+    # unanswered confirmation is taken as nobody being there: the run's later
+    # ones are refused without a dialog, so a run stalls once, not once per
+    # command. And --confirm-wait 0 — what run_instruction passes for a
+    # child it was given `answers` for — shows no dialog at all.
+
+    def _confirm_wait_limit(self):
+        """How long a confirmation of this run waits for a person: None = as
+        long as it takes, else seconds (0 = it is not shown at all).
+        --confirm-wait decides when it was given (`forever` = None); without
+        it a run started unattended (state_mixin's _unattended_launch) waits
+        UNATTENDED_CONFIRM_WAIT_S and any other run has no limit, as ever."""
+        given = getattr(self, "_confirm_wait", None)
+        if given is not None:
+            return None if given == math.inf else max(0, given)
+        unattended = getattr(self, "_unattended_launch", None)
+        if callable(unattended) and unattended():
+            return UNATTENDED_CONFIRM_WAIT_S
+        return None
+
+    def _confirm_unasked_reason(self, limit):
+        """Why a confirmation is refused before any dialog — the run cannot
+        ask, or one of its confirmations has already gone unanswered — or ''
+        when it is to be asked."""
+        if limit is None:
+            return ""
+        if limit <= 0:
+            return "this run was started with nobody to ask (--confirm-wait 0)"
+        if getattr(self, "_confirm_unanswered", False):
+            return ("an earlier confirmation of this run went unanswered, so this "
+                    "one was not shown")
+        return ""
+
+    def _confirm_asker(self):
+        """Which run is asking, for a dialog that stands alone on the screen:
+        a headless run has no main window for its dialog to belong to. '' for
+        a run at its window."""
+        if not getattr(self, "_headless", False):
+            return ""
+        name = " ".join(str(getattr(self, "agent_instruction_name", "") or "").split())
+        run = f'the headless run of "{name}"' if name else "a headless run"
+        return f"Asked by {run} (MyAgent process {os.getpid()})."
+
+    @staticmethod
+    def _confirm_wait_text(seconds):
+        """A limit in words, for the pane and the model: "5 minutes"."""
+        if seconds >= 120 and seconds % 60 == 0:
+            return f"{int(seconds // 60)} minutes"
+        return f"{seconds:g} second{'' if seconds == 1 else 's'}"
+
+    def _confirm_refused(self, reason, subject):
+        """A confirmation no person answered: its reason left for the caller
+        (`_confirm_refusal`), a line in the pane — which is the transcript —
+        and False."""
+        self._confirm_refusal = reason
+        self._warn(f"⚠ Not confirmed — {reason}: {subject} was refused.\n")
+        return False
+
     def _request_confirmation(self, command, matched_pattern=""):
+        """Whether `command` may run: True only when a person pressed Allow.
+        The Confirm Command dialog, with the pattern that asked for it."""
+        return self._confirm(
+            ("PowerShell" if IS_WINDOWS else "Shell") + " — Confirm Command",
+            "The following command requires your approval:", command, "Allow execution?",
+            (f"the command (pattern: {matched_pattern})" if matched_pattern else "the command"),
+            trigger=f"Triggered by:  {matched_pattern}" if matched_pattern else "")
+
+    def _confirm_mail_action(self, tool_name, title, summary, detail):
+        """A mail tool's confirmation in a run whose confirmations have a
+        time limit (mail_common.confirm_action sends it here; a run with no
+        limit keeps the platform's own Yes / No box, which cannot close
+        itself): the same dialog as a command's, the same limit, the same
+        refusal when nobody answers."""
+        return self._confirm(title, "The following mail action requires your approval:",
+                             f"{summary}\n\n{detail}", "Proceed?", tool_name)
+
+    def _confirm(self, title, heading, body, question, subject, trigger=""):
+        """The confirmation dialog and the wait for its answer: True only
+        when a person pressed Allow; Deny, Escape, the [X], a dialog that
+        could not be built and a limit that ran out are all False. A False no
+        person gave leaves its reason in `_confirm_refusal` ('' otherwise)
+        and a ⚠ line in the pane, in which `subject` names the action.
+
+        With a limit (see above) the dialog says which run asks, when that
+        run is headless, and shows the time left; a key or a click in it
+        starts the count again — somebody is reading — so it is only ever
+        taken away from a screen nobody is at."""
+        self._confirm_refusal = ""
+        limit = self._confirm_wait_limit()
+        reason = self._confirm_unasked_reason(limit)
+        if reason:
+            return self._confirm_refused(reason, subject)
         event = threading.Event()
         result_holder = [False]
+        unanswered = []
 
         def build():
             dlg = tk.Toplevel(self.root)
             self._confirm_dialog = dlg
             dlg.withdraw()  # Hide until geometry is set
-            dlg.title(("PowerShell" if IS_WINDOWS else "Shell") + " — Confirm Command")
+            dlg.title(title)
             if not self._headless:
                 if IS_WINDOWS:
                     dlg.transient(self.root)
@@ -317,14 +428,28 @@ class SafetyMixin(PaneNotesMixin):
             dlg.grid_columnconfigure(0, weight=1)
 
             tk.Label(
-                dlg, text="The following command requires your approval:",
+                dlg, text=heading,
                 font=("Arial", 10), wraplength=450, justify="left",
             ).grid(row=row, column=0, sticky="w", padx=15, pady=(15, 5))
             row += 1
 
-            if matched_pattern:
+            # The two lines a limit adds wrap to the dialog's width, whatever
+            # it is (`fit`, below): its size is remembered per machine, and
+            # on a 200 % display a fixed 450 px broke them in the middle.
+            fitted = []
+            asker = self._confirm_asker()
+            if asker:
+                asker_label = tk.Label(
+                    dlg, text=asker, font=("Arial", 9), fg=CONFIRM_MUTED_FG,
+                    wraplength=450, justify="left",
+                )
+                asker_label.grid(row=row, column=0, sticky="w", padx=15, pady=(0, 5))
+                fitted.append(asker_label)
+                row += 1
+
+            if trigger:
                 tk.Label(
-                    dlg, text=f"Triggered by:  {matched_pattern}",
+                    dlg, text=trigger,
                     font=(MONO_FONT, 9), fg="#cc3300", wraplength=450, justify="left",
                 ).grid(row=row, column=0, sticky="w", padx=15, pady=(0, 5))
                 row += 1
@@ -345,18 +470,28 @@ class SafetyMixin(PaneNotesMixin):
             cmd_sb = tk.Scrollbar(text_frame, command=cmd_text.yview)
             cmd_sb.grid(row=0, column=1, sticky="ns")
             cmd_text.config(yscrollcommand=cmd_sb.set)
-            cmd_text.insert("1.0", command)
+            cmd_text.insert("1.0", body)
             cmd_text.config(state="disabled")
 
             tk.Label(
-                dlg, text="Allow execution?", font=("Arial", 10),
+                dlg, text=question, font=("Arial", 10),
             ).grid(row=row, column=0, pady=(5, 5))
             row += 1
 
             btn_frame = tk.Frame(dlg)
-            btn_frame.grid(row=row, column=0, pady=(0, 15))
+            btn_frame.grid(row=row, column=0, pady=(0, 15 if limit is None else 6))
+            row += 1
+
+            # The limit's clock: a Tk timer on the dialog, like the Agent
+            # Request's relay poller — nothing blocks, and the worker is
+            # released by the same event a button sets.
+            deadline = [0.0]
+            tick_id = [None]
 
             def _capture_geo():
+                if tick_id[0] is not None:
+                    dlg.after_cancel(tick_id[0])
+                    tick_id[0] = None
                 self._remember_geometry("confirm", dlg)
                 self._confirm_dialog = None
 
@@ -372,10 +507,58 @@ class SafetyMixin(PaneNotesMixin):
                 event.set()
                 dlg.destroy()
 
+            def on_timeout():
+                unanswered.append(True)     # nobody's answer: not a Deny
+                on_no()
+
             deny_btn = tk.Button(btn_frame, text="Deny", command=on_no, width=10)
             deny_btn.pack(side=tk.LEFT, padx=10)
             allow_btn = tk.Button(btn_frame, text="Allow", command=on_yes, width=10)
             allow_btn.pack(side=tk.LEFT, padx=10)
+
+            if limit is not None:
+                countdown = tk.Label(dlg, font=("Arial", 9), fg=CONFIRM_MUTED_FG,
+                                     wraplength=470, justify="center")
+                countdown.grid(row=row, column=0, padx=15, pady=(0, 12))
+                fitted.append(countdown)
+                row += 1
+
+                def show(left):
+                    whole = math.ceil(left)
+                    countdown.config(
+                        text=f"No answer: refused automatically in {whole // 60}:{whole % 60:02d}. "
+                             "A key or a click here starts the count again.")
+
+                def restart(_event=None):
+                    deadline[0] = time.monotonic() + limit
+
+                def tick():
+                    tick_id[0] = None
+                    if not dlg.winfo_exists():
+                        return
+                    left = deadline[0] - time.monotonic()
+                    if left <= 0:
+                        on_timeout()
+                        return
+                    show(left)
+                    tick_id[0] = dlg.after(max(20, min(1000, int(left * 1000))), tick)
+
+                # The toplevel is in every child's bindtags: one binding here
+                # sees a key or a click anywhere in the dialog. (Allow and
+                # Deny end the wait themselves.)
+                dlg.bind("<Key>", restart, add="+")
+                dlg.bind("<Button>", restart, add="+")
+                show(limit)     # its lines are part of the size worked out below
+
+            def fit(configured):
+                # The dialog's own size changes only: its children's reach
+                # this binding too (the toplevel is in their bindtags).
+                if configured.widget is dlg:
+                    for label in fitted:
+                        label.config(wraplength=max(200, configured.width - 30))
+
+            if fitted:
+                dlg.bind("<Configure>", fit, add="+")
 
             dlg.protocol("WM_DELETE_WINDOW", on_no)
             # Keyboard operation: Deny has the initial focus, so a reflexive
@@ -387,9 +570,15 @@ class SafetyMixin(PaneNotesMixin):
             # Restore geometry AFTER all content is laid out to prevent layout shifts
             dlg.update_idletasks()
             self._place_window(dlg, "confirm", (max(dlg.winfo_reqwidth(), 500),
-                                                min(dlg.winfo_reqheight(), 400)))
+                                                min(dlg.winfo_reqheight(),
+                                                    400 if limit is None else 480)))
             dlg.deiconify()  # Show with correct geometry
             deny_btn.focus_set()
+            # The clock starts last, with the dialog on screen: a build that
+            # failed above leaves no timer behind on a destroyed window.
+            if limit is not None:
+                restart()
+                tick()
 
         failure = []
 
@@ -416,8 +605,14 @@ class SafetyMixin(PaneNotesMixin):
             event.wait()
         if failure:
             self._warn(
-                f"⚠ The command confirmation dialog failed "
-                f"({failure[0]}) — the command was denied.\n")
+                f"⚠ The confirmation dialog failed "
+                f"({failure[0]}) — {subject} was denied.\n")
+            return False
+        if unanswered:
+            # Nobody is there: this run's later confirmations do not wait.
+            self._confirm_unanswered = True
+            return self._confirm_refused(
+                f"nobody answered the dialog within {self._confirm_wait_text(limit)}", subject)
         return result_holder[0]
 
     def _abandon_dialog(self, attr):
@@ -1021,6 +1216,12 @@ class SafetyMixin(PaneNotesMixin):
         if safety == "skipped":
             self._warn(f"\u26a0 Confirm bypassed (pattern: {info})\n")
         elif safety == "confirm" and not self._request_confirmation(command, info):
+            # A refusal no person gave (the limit ran out, the run cannot
+            # ask) is said as what it is: "rejected by the user" would be a
+            # decision nobody made, reported on as one.
+            reason, self._confirm_refusal = getattr(self, "_confirm_refusal", ""), ""
+            if reason:
+                return unconfirmed_command_text(reason, info)
             return "Command was rejected by the user."
         try:
             # Windows PowerShell writes redirected output in the OEM code page

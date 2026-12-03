@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import re
 import time
@@ -404,6 +405,55 @@ def input_wait_timer(app):
     finally:
         app._input_wait_secs = (getattr(app, "_input_wait_secs", 0.0)
                                 + (time.monotonic() - started))
+
+
+# ── A confirmation nobody answered (2026-12-03) ────────────────────────────
+# A confirmation dialog of a run started unattended has a time limit
+# (safety_mixin's _confirm): when it runs out — or the run was told not to
+# ask at all — the action is refused, and the model is told that NO PERSON
+# decided. A refusal that reads as a person's "no" is reported to the user as
+# one. Pure text, here because two mixins need it and mixins never import
+# one another.
+
+NOBODY_DECIDED = "Nobody approved it and nobody refused it."
+
+
+def confirm_wait_seconds(text):
+    """--confirm-wait's value (MyAgent.py): how long a confirmation dialog of
+    the run waits for a person. A number of seconds (0 = the dialog is not
+    shown: whatever needs confirming is refused at once), or `forever`
+    (math.inf) for the wait with no limit. Raises ValueError for anything
+    else — argparse's `type=` turns that into a usage error."""
+    word = str(text).strip().lower()
+    if word == "forever":
+        return math.inf
+    seconds = float(word)               # ValueError for a word that is no number
+    if not 0 <= seconds < math.inf:     # negative, inf, nan
+        raise ValueError(f"not a number of seconds: {text!r}")
+    return int(seconds) if seconds == int(seconds) else seconds
+
+
+def unconfirmed_command_text(reason, pattern=""):
+    """run_command's result for a command that needed a person's approval and
+    got no answer from one: what happened (`reason`), that it was not a
+    refusal, and what to do instead — the tools that do a read or a file
+    write without a confirmation, or leaving the step out and saying so."""
+    needs = (f"The command needs a person's approval (confirm pattern: {pattern})"
+             if pattern else "The command needs a person's approval")
+    return (f"Not run. {needs}, and {reason}. {NOBODY_DECIDED} Do not send it again "
+            "in this run, and do not reword it to get it past the check. If one of your "
+            "other tools does the step without an approval (read_file, glob_files, "
+            "grep_files for reading and listing; write_file, edit_file for writing a "
+            "file), use that tool; otherwise leave the step out and say so in your "
+            "final answer.")
+
+
+def unconfirmed_mail_note(reason):
+    """What is added to a mail tool's "user denied: …" result when no person
+    denied it (streaming_mixin's _with_confirm_note)."""
+    return (f"\n[This was not a person's decision: the action needs a person's "
+            f"approval, and {reason}. {NOBODY_DECIDED} Do not try it again in this "
+            "run; leave it undone and say so in your final answer.]")
 
 
 class HTMLTextExtractor(HTMLParser):

@@ -27,6 +27,13 @@ def confirm_action(app, provider_label, tool_name, title, summary, detail):
     output — preserving a visible audit trail of skipped confirmations. Survives
     ``--headless`` because Tk dialogs float standalone when the root is
     withdrawn.
+
+    A run whose confirmations have a time limit (2026-12-03: one started
+    unattended, or with --confirm-wait — safety_mixin's _confirm_wait_limit)
+    is asked through MyAgent's own dialog instead, which can close itself
+    when nobody answers: the platform's Yes / No box below cannot, and a
+    headless run waited at it for good. Every other caller — a run at its
+    window, SelfBot — gets that box, as before.
     """
     disabled = getattr(app, "_disabled_confirm_patterns", set())
     if tool_name in disabled:
@@ -37,6 +44,10 @@ def confirm_action(app, provider_label, tool_name, title, summary, detail):
                 "content": f"⚠ {provider_label} confirm bypassed for {tool_name}\n",
             })
         return True
+    limit = getattr(app, "_confirm_wait_limit", None)
+    timed = getattr(app, "_confirm_mail_action", None)
+    if callable(limit) and callable(timed) and limit() is not None:
+        return bool(timed(tool_name, title, summary, detail))
     message = f"{summary}\n\n{detail}\n\nProceed?"
     try:
         # Time parked on the user's Yes/No doesn't count as run time

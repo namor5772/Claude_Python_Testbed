@@ -19,16 +19,28 @@ exactly — tests/test_costlog_params.py and tests/test_costlog_split.py pin
 that. Both viewers render it as the rightmost CHAT column
 (tests/test_costlog_viewer_days.py's ChatColumnTests run the real viewer on
 such lines).
+
+An auto name is CLAIMED as it is given (2026-12-03, ClaimTests): the stamp
+counts seconds, so two runs of one instruction started in the same second —
+every parallel run_instruction fan-out — had one name, wrote the same two
+files and lost one transcript. _claim_chat_name creates the name's .json
+exclusively (an empty chat the first save replaces); the run that finds it
+taken is named "<name>_2", then "_3" …; a typed name is never claimed. Every
+test that names a run therefore works in a temporary chats folder.
 """
 
 import inspect
+import json
+import os
 import re
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
 
 import myagent.chat_mixin as cm
+from myagent import datapaths, memory
 import myagent.safety_mixin as sfm
 import myagent.state_mixin as stm
 import myagent.streaming_mixin as sm
@@ -63,6 +75,22 @@ def _stamp(*stamps):
     return mock.patch.object(cm.time, "strftime", side_effect=list(stamps))
 
 
+class _ChatsDir(unittest.TestCase):
+    """Naming a run creates a file (the claim): these tests get a chats
+    folder of their own, never the real <MyAppShare>/saved_chats."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.chats = Path(tmp.name) / "saved_chats"     # made by the claim itself
+        patcher = mock.patch.object(cm, "CHATS_DIR", str(self.chats))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def files(self):
+        return sorted(p.name for p in self.chats.iterdir()) if self.chats.is_dir() else []
+
+
 class AutoNameTests(unittest.TestCase):
 
     def test_the_form_is_the_instruction_name_then_a_timestamp(self):
@@ -81,7 +109,7 @@ class AutoNameTests(unittest.TestCase):
                          r"^Balance Westpac_\d{4}-\d{2}-\d{2}_\d{6}$")
 
 
-class NameRunChatTests(unittest.TestCase):
+class NameRunChatTests(_ChatsDir):
 
     def test_an_empty_box_gets_the_auto_name(self):
         host = _NameHost(box="")
@@ -264,7 +292,7 @@ class StreamWorkerChatTests(_Isolated):
         self.assertEqual(len(self.fields()), 12)
 
 
-class ChatFileTests(unittest.TestCase):
+class ChatFileTests(_ChatsDir):
     """The stem the log records is where _auto_save_on_close writes."""
 
     def test_the_stem_plus_extension_is_the_saved_file(self):
@@ -274,6 +302,169 @@ class ChatFileTests(unittest.TestCase):
         self.assertEqual(Path(cm.ChatMixin._chat_file_path(name)).name,
                          host._run_chat_name + ".json")
         self.assertTrue(re.fullmatch(r"Balance Westpac_\d{4}-\d{2}-\d{2}_\d{6}", host._run_chat_name))
+
+
+STAMP = "2026-12-03_101500"
+NAME = f"Balance Westpac_{STAMP}"
+
+
+class ClaimTests(_ChatsDir):
+    """An auto name is claimed by creating its .json, exclusively."""
+
+    def start(self, host=None, stamp=STAMP):
+        host = host or _NameHost(box="")
+        with mock.patch.object(cm.time, "strftime", return_value=stamp):
+            return host, host._name_run_chat()
+
+    def test_naming_a_run_creates_an_empty_myagent_chat_under_the_name(self):
+        host, name = self.start()
+        self.assertEqual(name, NAME)
+        self.assertEqual(self.files(), [NAME + ".json"])
+        path = self.chats / (NAME + ".json")
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")),
+                         {"name": NAME, "agent_instruction_name": "Balance Westpac", "messages": []})
+        self.assertTrue(datapaths._is_myagent_chat(str(path)))        # MyAgent's, to the chats' migration
+        self.assertEqual(memory.read_chat_transcript(str(path)), "")  # a run that has not saved yet
+        self.assertEqual(os.path.normcase(host._chat_claim), os.path.normcase(str(path)))
+
+    def test_two_runs_started_in_the_same_second_get_two_names(self):
+        first, a = self.start()
+        second, b = self.start()
+        third, c = self.start()
+        self.assertEqual([a, b, c], [NAME, NAME + "_2", NAME + "_3"])
+        self.assertEqual(self.files(), [NAME + ".json", NAME + "_2.json", NAME + "_3.json"])
+        for host, name in ((first, a), (second, b), (third, c)):
+            self.assertEqual(host.chat_name_entry.get(), name)       # shown in the box
+            self.assertEqual(host._run_chat_name, name)              # the cost log's CHAT
+            self.assertEqual(host._auto_chat_name, name)             # still known as an auto name
+            self.assertEqual(Path(cm.ChatMixin._chat_file_path(name)).name, name + ".json")
+
+    def test_the_numbered_name_is_replaced_by_a_fresh_one_at_the_next_start(self):
+        self.start()
+        host, name = self.start()
+        self.assertEqual(name, NAME + "_2")
+        _, again = self.start(host, stamp="2026-12-03_101501")       # the box still holds "_2"
+        self.assertEqual(again, "Balance Westpac_2026-12-03_101501")
+
+    def test_an_earlier_runs_chat_of_that_name_is_passed_over_untouched(self):
+        self.chats.mkdir()
+        earlier = self.chats / (NAME + ".json")
+        earlier.write_text('{"agent_instruction_name": "Balance Westpac", "messages": [1, 2]}',
+                           encoding="utf-8")
+        _, name = self.start()
+        self.assertEqual(name, NAME + "_2")
+        self.assertEqual(json.loads(earlier.read_text(encoding="utf-8"))["messages"], [1, 2])
+
+    def test_a_typed_name_is_never_claimed(self):
+        host = _NameHost(box="my chat")
+        self.assertEqual(host._name_run_chat(), "my chat")
+        self.assertEqual(self.files(), [])
+        self.assertIsNone(getattr(host, "_chat_claim", None))
+
+    def test_the_file_is_named_as_the_save_will_name_it(self):
+        # The claim and the save must agree on the file: both go through
+        # _chat_file_path, which swaps what a file name cannot hold.
+        a = _NameHost(instruction="Pay: A/B", box="")
+        b = _NameHost(instruction="Pay: A/B", box="")
+        _, first = self.start(a)
+        _, second = self.start(b)
+        self.assertEqual((first, second), (f"Pay: A/B_{STAMP}", f"Pay: A/B_{STAMP}_2"))
+        self.assertEqual(self.files(), [f"Pay_ A_B_{STAMP}.json", f"Pay_ A_B_{STAMP}_2.json"])
+        self.assertEqual(b._run_chat_name, f"Pay_ A_B_{STAMP}_2")
+
+    def test_the_first_save_replaces_the_empty_file_and_spends_the_claim(self):
+        host, name = self.start()
+        host._save_chat_file(name, {"messages": [{"role": "user", "content": "go"}],
+                                    "agent_instruction_name": "Balance Westpac"})
+        saved = json.loads((self.chats / (NAME + ".json")).read_text(encoding="utf-8"))
+        self.assertEqual(saved["messages"], [{"role": "user", "content": "go"}])
+        self.assertEqual(saved["name"], NAME)
+        self.assertIsNone(host._chat_claim)
+        host._save_chat_file(name, {"messages": [1, 2, 3]})          # later saves: nothing to release
+        self.assertEqual(self.files(), [NAME + ".json"])
+
+    def test_a_box_renamed_before_the_first_save_leaves_no_empty_chat(self):
+        host, _ = self.start()
+        host._save_chat_file("Renamed", {"messages": [1]})
+        self.assertEqual(self.files(), ["Renamed.json"])
+        self.assertIsNone(host._chat_claim)
+
+    def test_a_rename_after_a_save_keeps_what_was_saved(self):
+        host, name = self.start()
+        host._save_chat_file(name, {"messages": [1]})
+        host._save_chat_file("Renamed", {"messages": [1, 2]})
+        self.assertEqual(self.files(), [NAME + ".json", "Renamed.json"])
+
+    def test_a_run_restarted_before_any_save_leaves_no_empty_chat(self):
+        host, first = self.start()
+        _, second = self.start(host, stamp="2026-12-03_101507")
+        self.assertEqual(second, "Balance Westpac_2026-12-03_101507")
+        self.assertEqual(self.files(), [second + ".json"])           # the first claim went with it
+
+    def test_another_runs_claim_is_never_removed(self):
+        other, taken = self.start()
+        host, name = self.start()                                    # "_2"
+        host._save_chat_file("Renamed", {"messages": [1]})           # releases host's own claim only
+        self.assertEqual(self.files(), [taken + ".json", "Renamed.json"])
+        self.assertIsNotNone(other._chat_claim)
+
+    def test_a_folder_that_cannot_be_written_leaves_the_name_unclaimed(self):
+        for target, error in (("open", PermissionError("denied")), ("makedirs", OSError("no share"))):
+            with self.subTest(fails=target):
+                host = _NameHost(box="")
+                with mock.patch.object(cm.os, target, side_effect=error):
+                    _, name = self.start(host)
+                self.assertEqual(name, NAME)                         # the run still has its name
+                self.assertEqual(host._run_chat_name, NAME)
+                self.assertIsNone(getattr(host, "_chat_claim", None))
+        self.assertEqual(self.files(), [])
+
+    def test_a_claim_whose_first_write_fails_still_holds_the_name(self):
+        host = _NameHost(box="")
+        with mock.patch.object(cm.json, "dump", side_effect=OSError("disk full")):
+            _, name = self.start(host)
+        self.assertEqual(name, NAME)
+        self.assertEqual(self.files(), [NAME + ".json"])             # empty, but there: the name is taken
+        _, second = self.start()
+        self.assertEqual(second, NAME + "_2")
+
+    def test_the_search_for_a_free_name_ends(self):
+        self.chats.mkdir()
+        with mock.patch.object(cm.ChatMixin, "_CHAT_CLAIM_TRIES", 3):
+            for taken in (NAME, NAME + "_2", NAME + "_3"):
+                (self.chats / (taken + ".json")).write_text("{}", encoding="utf-8")
+            host, name = self.start()
+        self.assertEqual(name, NAME)                                 # unclaimed, as before the claim existed
+        self.assertIsNone(getattr(host, "_chat_claim", None))
+
+    def test_runs_claiming_at_the_same_moment_all_get_different_names(self):
+        # The race itself: sixteen runs of one instruction, one stamp, released
+        # together. Exactly one creates each file (O_EXCL), so no name repeats.
+        count = 16
+        barrier = threading.Barrier(count)
+        hosts = [_NameHost(box="") for _ in range(count)]
+        names, errors = [], []
+
+        def run(host):
+            try:
+                barrier.wait(timeout=10)
+                names.append(host._name_run_chat())
+            except Exception as exc:        # reported below, on the test's thread
+                errors.append(exc)
+
+        with mock.patch.object(cm.time, "strftime", return_value=STAMP):
+            threads = [threading.Thread(target=run, args=(h,)) for h in hosts]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(timeout=20)
+        self.assertEqual(errors, [])
+        self.assertEqual(sorted(names), sorted([NAME] + [f"{NAME}_{n}" for n in range(2, count + 1)]))
+        self.assertEqual(len(self.files()), count)
+
+    def test_the_app_starts_with_no_claim(self):
+        entry = (Path(__file__).resolve().parents[1] / "MyAgent.py").read_text(encoding="utf-8")
+        self.assertIn("self._chat_claim = None", entry)
 
 
 if __name__ == "__main__":

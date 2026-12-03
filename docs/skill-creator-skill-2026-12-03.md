@@ -142,13 +142,21 @@ saved twice in a chat file (normalised and raw): the transcript writer handles b
 - Claude Code sessions' MyAgent MCP servers that were already running hold the tree as it was: they do not
   list `skill-creator` until they reconnect.
 
-## Seen in MyAgent on the way (not changed)
+## Seen in MyAgent on the way (fixed the same day)
+
+Left alone while the skill was made, then fixed at the user's request the same day:
+`docs/unattended-run-fixes-2026-12-03.md`. As they were found:
 
 - **Two runs of one instruction started in the same second share a chat file.** A run's chat is named
   `<instruction>_<date>_<time to the second>`; both pairs of parallel children here got the same stamp. The
   skill avoids it by giving every run its own instruction; a parallel fan-out of one instruction would lose
-  a transcript.
+  a transcript. *Now: a run claims its name on disk, and the second is named `…_2`.*
 - **`manage_instructions create` accepts and ignores model fields without saying so** (finding 3). A line
-  in its reply, or honouring them, would save a model the mistake.
+  in its reply, or honouring them, would save a model the mistake. *Now: it does both.*
 - **A headless child's Confirm Command dialog waits for good**, on a screen where nothing else of that run
-  is visible (finding 2). `run_instruction`'s `answers` reach only Agent Requests.
+  is visible (finding 2). `run_instruction`'s `answers` reach only Agent Requests. *Now: a child given
+  `answers` is not asked at all (refused at once, and told), and any other headless run's dialog names the
+  run, counts down five minutes and is then refused.*
+
+The skill's text was brought into line (it says what a MyAgent older than this does, too: the other
+machines run the old code until their next `git pull`), and its `workspace.py` reads a numbered chat name.

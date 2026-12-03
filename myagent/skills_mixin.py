@@ -426,6 +426,12 @@ class SkillsMixin(PaneNotesMixin):
             if answers is not None:
                 relay_dir = tempfile.mkdtemp(prefix="myagent_relay_")
                 cmd += ["--relay-dir", relay_dir]
+                # ...and nobody is at its other dialogs either (2026-12-03): a
+                # command or a mail action that needs a person's confirmation
+                # is refused at once instead of opening a dialog the answers
+                # cannot reach — until then it waited there, on this machine's
+                # screen, for as long as the parent's timeout let it.
+                cmd += ["--confirm-wait", "0"]
 
             try:
                 proc = subprocess.Popen(

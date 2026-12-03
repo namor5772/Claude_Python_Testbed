@@ -500,7 +500,10 @@ META_TOOLS = [
             "Manage the saved agent instruction library on disk. You CAN read and update "
             "the currently-running instruction — changes are saved to disk and take effect "
             "the next time it is loaded (the live session is not affected). Actions: list "
-            "(show all), read (full detail), create (new), update (modify), delete (remove)."
+            "(show all), read (full detail), create (new), update (modify), delete (remove). "
+            "A new instruction gets the model settings the create call gives (provider, model, "
+            "temperature, the thinking fields, text_verbosity, fast_mode) and this run's for the "
+            "ones it omits; the reply says which were which."
         ),
         "input_schema": {
             "type": "object",
@@ -589,34 +592,35 @@ META_TOOLS = [
                 "provider": {
                     "type": "string",
                     "enum": ["Anthropic", "OpenAI", "Google", "xAI", "Moonshot", "Ollama"],
-                    "description": "API provider (optional for update; create inherits current)",
+                    "description": "API provider (optional; create uses this run's when it is omitted). On create, a provider other than this run's needs `model` with it.",
                 },
                 "model": {
                     "type": "string",
-                    "description": "Model name (optional for update; create inherits current)",
+                    "description": "Model name (optional; create uses this run's when it is omitted). A model of another provider needs `provider` with it.",
                 },
                 "temperature": {
                     "type": "number",
-                    "description": "Temperature 0.0-1.0 (optional for update; create inherits current)",
+                    "description": "Temperature 0.0-1.0 (optional; create uses this run's when it is omitted)",
                 },
                 "thinking_enabled": {
                     "type": "boolean",
-                    "description": "Enable thinking/reasoning (optional for update; create inherits current)",
+                    "description": "Enable thinking/reasoning (optional; create uses this run's when it is omitted)",
                 },
                 "thinking_effort": {
                     "type": "string",
                     "enum": ["low", "medium", "high", "xhigh", "max"],
-                    "description": "Thinking effort level (optional for update; create inherits current). 'xhigh' needs Opus 4.7+/Fable 5+ (or OpenAI gpt-5.2+/gpt-6); 'max' needs Anthropic Opus 4.6+/Fable 5+ (or OpenAI gpt-5.6+/gpt-6).",
+                    "description": "Thinking effort level (optional; create uses this run's when it is omitted). 'xhigh' needs Opus 4.7+/Fable 5+ (or OpenAI gpt-5.2+/gpt-6); 'max' needs Anthropic Opus 4.6+/Fable 5+ (or OpenAI gpt-5.6+/gpt-6).",
                 },
                 "thinking_budget": {
                     "type": "integer",
-                    "description": "Thinking token budget (optional for update; create inherits current)",
+                    "description": "Thinking token budget (optional; create uses this run's when it is omitted)",
                 },
                 "thinking_mode": {
                     "type": "string",
                     "enum": ["off", "none", "adaptive", "low", "medium", "high", "max", "xhigh"],
                     "description": (
-                        "Thinking/reasoning mode (optional for update; create inherits current). "
+                        "Thinking/reasoning mode (optional; create uses this run's when it is omitted — which "
+                        "may not suit another model, so give it when you give `model`). "
                         "Anthropic adaptive: off/adaptive/low/medium/high/xhigh/max ('xhigh' Opus 4.7+/"
                         "Fable 5+; 'max' Opus 4.6+/Fable 5+). Fable 5 / 5.1 / 5.2, Mythos 5 / 5.1 / 5.2 "
                         "and Opus 5.5+ have ALWAYS-ON thinking — 'off' is invalid for them; use 'adaptive'. "
@@ -629,7 +633,7 @@ META_TOOLS = [
                 "text_verbosity": {
                     "type": "string",
                     "enum": ["low", "medium", "high"],
-                    "description": "OpenAI gpt-5 / gpt-6 text.verbosity (optional for update; create inherits current). Ignored by other providers.",
+                    "description": "OpenAI gpt-5 / gpt-6 text.verbosity (optional; create uses this run's when it is omitted). Ignored by other providers.",
                 },
                 "fast_mode": {
                     "type": "boolean",
@@ -638,7 +642,7 @@ META_TOOLS = [
                         "the run sends speed=\"fast\" for up to 2.5x output speed at 2x "
                         "the per-token price (Fable 5.2 $16/$80 per MTok, Opus 5.5 $8/$40, "
                         "Opus 5 / 4.8 $10/$50). Ignored for every other provider/model. "
-                        "Optional for update; create inherits current."
+                        "Optional; create uses this run's when it is omitted."
                     ),
                 },
                 "upgrade_target": {
@@ -965,9 +969,13 @@ META_TOOLS = [
                         "entry the moment it appears, through a relay folder the child is "
                         "launched with, so nothing waits on the desktop. When the list is spent "
                         "the next question gets the EMPTY reply, which stops the child's run "
-                        "cleanly ([] = stop it at its first question). Without this parameter a "
-                        "child's question opens a dialog on this machine's screen and waits for "
-                        "a person. A waited call's report lists each question and what it got."
+                        "cleanly ([] = stop it at its first question). A child given answers is "
+                        "not asked to confirm anything either: a command or a mail action of its "
+                        "that needs a person's approval is refused at once, with no dialog, and "
+                        "the child is told so. Without this parameter a child's question opens a "
+                        "dialog on this machine's screen and waits for a person, and a "
+                        "confirmation of a headless child waits 5 minutes for one before it is "
+                        "refused. A waited call's report lists each question and what it got."
                     ),
                 },
             },
@@ -1574,6 +1582,14 @@ BROWSER_TOOLS = [
 # Tier 2: Confirmation-required patterns (user must approve via dialog)
 # Patterns are platform-specific — Windows sees PowerShell patterns,
 # macOS sees bash/Unix patterns.
+
+# How long a confirmation dialog of a run started UNATTENDED (--headless, or
+# --result-file) waits for a person before the action is refused (2026-12-03;
+# until then it waited for good, on a screen where nothing else of the run
+# showed). `--confirm-wait SECONDS|forever` on the command line overrides it
+# for one run; a run started at its window has no limit. Safety_mixin's
+# _confirm_wait_limit is the one reader.
+UNATTENDED_CONFIRM_WAIT_S = 300
 
 if IS_WINDOWS:
     COMMAND_BLOCKED = [
