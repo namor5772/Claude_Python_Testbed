@@ -250,10 +250,16 @@ class Exposed(unittest.TestCase):
         # gpt-6.1-sol (probed 2026-09-30) is always-reasoning like astra
         self.assertEqual(h._openai_reasoning_values("gpt-6.1-sol"),
                          ["Low", "Medium", "High", "Xhigh", "Max"])
-        # Only astra and 6.1-sol are always-reasoning: sol / luna (probed
+        # ...and so are both GPT-6.2 tiers (probed 2026-12-04: "none" and
+        # "minimal" are HTTP 400 on each), their Healthcare configurations
+        # with them
+        for mid in ("gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.2-sol-healthcare"):
+            self.assertEqual(h._openai_reasoning_values(mid),
+                             ["Low", "Medium", "High", "Xhigh", "Max"], mid)
+        # The other tiers are not always-reasoning: sol / luna (probed
         # 2026-09-23), 6.1-terra (probed 2026-11-02) and an unknown future
         # tier get the None rung
-        for mid in ("gpt-6-sol", "gpt-6-luna", "gpt-6.1-terra", "gpt-6.1-nova"):
+        for mid in ("gpt-6-sol", "gpt-6-luna", "gpt-6.1-terra", "gpt-6.1-nova", "gpt-6.2-nova"):
             self.assertEqual(h._openai_reasoning_values(mid),
                              ["None", "Low", "Medium", "High", "Xhigh", "Max"], mid)
         self.assertEqual(h._openai_reasoning_values("gpt-5.6-terra"),

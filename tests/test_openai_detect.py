@@ -51,6 +51,10 @@ EXPECTED = {
 # 2026-09-30, IS always-reasoning like astra (low..max, no temperature), so it
 # is listed. GPT-6.1 Terra (created 2026-10-13), probed live 2026-11-02, is
 # NOT: none accepted, temperature at none only — sol / luna's contract.
+# GPT-6.2 Astra and GPT-6.2 Sol (released 2026-11-17), probed live 2026-12-04,
+# are BOTH always-reasoning ("none" and "minimal" HTTP 400, temperature 400,
+# max accepted), and their -healthcare configurations ride the same prefixes;
+# an unknown 6.2 tier still gets the None rung.
 # The columns are the same as above, plus a trailing always-reasoning flag.
 EXPECTED_GPT6 = {
     "gpt-6-astra":         (0, False, True,  False, True,  True,  False, False, True,  True),
@@ -59,6 +63,13 @@ EXPECTED_GPT6 = {
     "gpt-6.1-sol":         (0, False, True,  False, True,  True,  False, False, True,  True),
     "gpt-6.1-terra":       (0, False, True,  True,  True,  True,  True,  False, True,  False),
     "gpt-6.1-nova":        (0, False, True,  True,  True,  True,  True,  False, True,  False),
+    "gpt-6.2-astra":       (0, False, True,  False, True,  True,  False, False, True,  True),
+    "gpt-6.2-sol":         (0, False, True,  False, True,  True,  False, False, True,  True),
+    "gpt-6.2-sol-healthcare":   (0, False, True,  False, True,  True,  False, False, True,  True),
+    "gpt-6.2-astra-healthcare": (0, False, True,  False, True,  True,  False, False, True,  True),
+    "gpt-6-astra-healthcare":   (0, False, True,  False, True,  True,  False, False, True,  True),
+    "gpt-6.1-sol-healthcare":   (0, False, True,  False, True,  True,  False, False, True,  True),
+    "gpt-6.2-nova":        (0, False, True,  True,  True,  True,  True,  False, True,  False),
 }
 
 
@@ -165,11 +176,33 @@ class TestOpenAIDetect(unittest.TestCase):
         # tiers and GPT-6 Astra carry a 4th pricing element; the older
         # families list no write price (pricing page re-read 2026-09-06).
         for mid in ("gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna",
-                    "gpt-5.6-terra", "gpt-5.6-sol", "gpt-5.6-luna"):
+                    "gpt-5.6-terra", "gpt-5.6-sol", "gpt-5.6-luna",
+                    # 2026-12-04: the gpt-6.2 pair and its Healthcare configurations
+                    "gpt-6.2-astra", "gpt-6.2-sol",
+                    "gpt-6.2-astra-healthcare", "gpt-6.2-sol-healthcare"):
             self.assertTrue(self.p._openai_bills_cache_writes(mid), mid)
         for mid in ("gpt-5.5", "gpt-5.4", "gpt-5.2", "gpt-5.1", "gpt-4.1",
-                    "gpt-5.5-pro", "gpt-6-unpriced-tier", "o3"):
+                    "gpt-5.5-pro", "gpt-6-unpriced-tier", "o3",
+                    # ...while the two OLDER Healthcare configurations list no
+                    # write price: 3-tuple rows of their own, so their base
+                    # model's write rate never applies
+                    "gpt-6-astra-healthcare", "gpt-6.1-sol-healthcare"):
             self.assertFalse(self.p._openai_bills_cache_writes(mid), mid)
+
+    def test_the_gpt_6_2_tiers_and_healthcare_configurations_reach_the_picker(self):
+        # 2026-12-04: the listing serves gpt-6.2-astra / gpt-6.2-sol and four
+        # Healthcare configurations; each answered a live call, so they stay
+        # in the picker — and every one prices by a row.
+        listing = ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.2-astra-healthcare",
+                   "gpt-6.2-sol-healthcare", "gpt-6-astra-healthcare",
+                   "gpt-6.1-sol-healthcare", "gpt-6-astra"]
+        data = [SimpleNamespace(id=mid) for mid in listing]
+        host = stub(OpenAIMixin, openai_client=SimpleNamespace(
+            models=SimpleNamespace(list=lambda: SimpleNamespace(data=data))))
+        self.assertEqual(host._fetch_openai_models(), sorted(listing))
+        for mid in listing:
+            self.assertIsNotNone(StreamingMixin._get_pricing("OpenAI", mid), mid)
+            self.assertIsNone(StreamingMixin._unpriced_model_warning("OpenAI", mid), mid)
 
 
 if __name__ == "__main__":

@@ -844,9 +844,12 @@ class GeminiMixin(PaneNotesMixin):
         legacy 2.5 family and — since the 2026-10-17 audit — the 3.x tiers
         Google's deprecations page names (GEMINI_DEPRECATED_MODEL_PREFIXES /
         _IDS), which stay in the served set so a pinned instruction runs on
-        one until the real shutdown. What remains: Gemini 4 Argon, the pro /
-        flash / flash-lite text tiers, their dated previews and variants
-        (e.g. -customtools), and the floating -latest aliases."""
+        one until the real shutdown. What remains: the Gemini 4 tiers (Carbon
+        / Neon / Hydrogen — Argon is a deprecated id since 2026-12-04), the
+        pro / flash / flash-lite text tiers, their dated previews and variants
+        (e.g. -customtools), and the floating -latest aliases. An entry the
+        listing gives NO supported_actions passes the action test, so it is
+        judged by its name alone (genie-4 reached the picker that way)."""
         if not self.gemini_client:
             note_served_models(self, "Google", None)
             return list(GEMINI_FALLBACK_MODELS)

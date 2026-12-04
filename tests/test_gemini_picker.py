@@ -8,7 +8,12 @@ supported_actions): it drops the non-agentic families, the shut-down and
 legacy generations and the deprecated tiers (GEMINI_DEPRECATED_MODEL_IDS /
 _PREFIXES), keeps every served id in `_served_model_ids` so a pinned
 instruction still runs on a hidden tier, and answers a failed or empty fetch
-with the fallback list."""
+with the fallback list.
+
+2026-12-04 (the pricing audit): the Gemini 4 line is Carbon / Neon / Hydrogen
+— each priced by its own row and seeded on the quiet ladder — Argon is
+deprecated (picker-hidden, its price row gone), and genie-4, a world-generation
+model the listing gives NO supported_actions, no longer passes the filter."""
 import unittest
 
 from tests._util import stub
@@ -30,7 +35,13 @@ BIDI = ["bidiGenerateContent"]
 # A cut of the live 2026-10-17 listing (63 ids): one id per branch of the
 # filter, every text tier, with the actions the API reported for it.
 LISTING = [
-    ("gemini-4-argon", GEN + ["batchGenerateContent"]),            # NEW — kept
+    ("gemini-4-argon", GEN + ["batchGenerateContent"]),            # deprecated 2026-12-01 → carbon (EXACT id)
+    ("gemini-4-carbon", GEN + ["batchGenerateContent"]),           # kept (2026-11-10)
+    ("gemini-4-neon", GEN + ["batchGenerateContent"]),             # kept (2026-11-18)
+    ("gemini-4-hydrogen", GEN + ["batchGenerateContent"]),         # kept (2026-11-12)
+    ("gemini-4-live", BIDI),                                       # wrong modality
+    ("genie-4", []),                                               # world generation: NO actions listed
+    ("gemini-decision-1", ["createDecision"]),                     # the Decisions API
     ("gemini-3.8-flash", GEN + ["createCachedContent"]),           # kept (the default)
     ("gemini-3.7-flash", GEN),                                     # deprecated → 3.8 (prefix)
     ("gemini-3.6-flash", GEN),                                     # kept
@@ -60,7 +71,9 @@ PICKER = [
     "gemini-3.5-flash-lite",
     "gemini-3.6-flash",
     "gemini-3.8-flash",
-    "gemini-4-argon",
+    "gemini-4-carbon",
+    "gemini-4-hydrogen",
+    "gemini-4-neon",
     "gemini-flash-latest",
     "gemini-flash-lite-latest",
     "gemini-pro-latest",
@@ -102,6 +115,7 @@ class PickerFilter(unittest.TestCase):
         for hidden in ("gemini-3.7-flash", "gemini-3.5-flash", "gemini-3.1-flash-lite",
                        "gemini-3.1-flash-lite-preview", "gemini-3-pro-preview",
                        "gemini-3-flash-preview",        # → 3.6-flash, 2026-11-02
+                       "gemini-4-argon",                # → 4-carbon, 2026-12-04
                        "gemini-2.5-pro", "gemini-2.5-flash"):
             with self.subTest(model=hidden):
                 self.assertNotIn(hidden, picker)
@@ -116,6 +130,25 @@ class PickerFilter(unittest.TestCase):
         self.assertIn("gemini-3.5-flash", GEMINI_DEPRECATED_MODEL_IDS)
         self.assertFalse(any("gemini-3.5-flash".startswith(p) for p in GEMINI_DEPRECATED_MODEL_PREFIXES))
         self.assertIn("gemini-3.5-flash-lite", _host(_Client())._fetch_gemini_models())
+
+    def test_argon_is_an_exact_id_too(self):
+        # ...so the three current Gemini 4 tiers are not taken with it
+        self.assertIn("gemini-4-argon", GEMINI_DEPRECATED_MODEL_IDS)
+        self.assertFalse(any("gemini-4-argon".startswith(p) for p in GEMINI_DEPRECATED_MODEL_PREFIXES))
+        picker = _host(_Client())._fetch_gemini_models()
+        for mid in ("gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen"):
+            self.assertIn(mid, picker)
+
+    def test_a_model_listed_without_actions_is_judged_by_its_name(self):
+        # genie-4 (2026-11-19) is listed with no supported_actions at all, and
+        # the action test only drops an entry that NAMES actions without
+        # generateContent — so it reached the picker until its name was added
+        # to GEMINI_NON_AGENTIC_SUBSTRINGS. A text tier listed the same way
+        # still passes.
+        host = _host(_Client(listing=[("genie-4", []), ("gemini-3.8-flash", []),
+                                      ("gemini-decision-1", [])]))
+        self.assertEqual(host._fetch_gemini_models(), ["gemini-3.8-flash"])
+        self.assertIn("genie-4", host._served_model_ids["Google"])
 
     def test_fallback_on_failure_empty_or_no_client(self):
         for client in (_Client(exc=RuntimeError("down")),
@@ -136,10 +169,12 @@ class FallbackList(unittest.TestCase):
     default first, every entry priced by its own row, thinking-capable and
     seeded on the quiet ladder."""
 
-    def test_default_leads_and_argon_is_second(self):
+    def test_default_leads_and_the_gemini_4_line_follows(self):
         self.assertEqual(GEMINI_FALLBACK_MODELS[0], GEMINI_DEFAULT_MODEL)
         self.assertEqual(GEMINI_DEFAULT_MODEL, "gemini-3.8-flash")
-        self.assertEqual(GEMINI_FALLBACK_MODELS[1], "gemini-4-argon")
+        self.assertEqual(GEMINI_FALLBACK_MODELS[1:4],
+                         ["gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen"])
+        self.assertNotIn("gemini-4-argon", GEMINI_FALLBACK_MODELS)   # deprecated 2026-12-01
 
     def test_no_deprecated_tier_in_the_fallback(self):
         for mid in GEMINI_FALLBACK_MODELS:
@@ -162,7 +197,9 @@ class FallbackList(unittest.TestCase):
 
 
 class Argon(unittest.TestCase):
-    """Gemini 4 Argon's wiring, from the 2026-10-17 live probe."""
+    """Gemini 4 Argon's wiring, from the 2026-10-17 live probe — kept for a
+    pinned instruction after its deprecation (2026-12-01): only the picker
+    entry and the price row left."""
 
     def test_thinking_prefix_covers_the_fourth_generation(self):
         self.assertIn("gemini-4", GEMINI_THINKING_PREFIXES)
@@ -184,9 +221,37 @@ class Argon(unittest.TestCase):
                 self.assertTrue(str(cfg.thinking_level).lower().endswith(level))
                 self.assertTrue(cfg.include_thoughts)
 
-    def test_priced_by_its_own_dated_row_not_a_catch_all(self):
-        self.assertIn("gemini-4-argon", GEMINI_PRICING)
+    def test_its_price_row_left_with_it_and_there_is_no_catch_all(self):
+        self.assertNotIn("gemini-4-argon", GEMINI_PRICING)               # the retirement policy
         self.assertFalse(any(k == "gemini-4" for k in GEMINI_PRICING))   # no family catch-all
+
+
+class CarbonNeonHydrogen(unittest.TestCase):
+    """The three Gemini 4 tiers of 2026-11, from the 2026-12-04 live probe:
+    thinking_level low / medium / high on each (minimal a 400; xhigh accepted
+    by neon and hydrogen only, and not offered), thinking_budget=0 accepted."""
+    TIERS = ("gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen")
+
+    def test_each_has_its_own_price_row(self):
+        self.assertEqual(GEMINI_PRICING["gemini-4-carbon"], (4.00, 20.00, 0.20))
+        self.assertEqual(GEMINI_PRICING["gemini-4-neon"], (3.00, 15.00, 0.15))
+        self.assertEqual(GEMINI_PRICING["gemini-4-hydrogen"], (1.50, 7.50, 0.075))
+
+    def test_thinking_wiring_and_quiet_seed(self):
+        for mid in self.TIERS:
+            with self.subTest(model=mid):
+                self.assertTrue(stub(UIMixin, model=mid)._is_gemini_thinking_model())
+                self.assertTrue(stub(UIMixin, model=mid)._gemini_uses_thinking_level())
+                self.assertEqual(stub(GeminiMixin, model=mid)._gemini_quiet_style(), "budget0")
+
+    def test_levels_the_wire_carries(self):
+        for mid in self.TIERS:
+            for effort, level in (("low", "low"), ("medium", "medium"), ("high", "high"),
+                                  ("max", "high"), ("minimal", "low")):
+                with self.subTest(model=mid, effort=effort):
+                    cfg = stub(GeminiMixin, model=mid, thinking_effort=effort,
+                               _gemini_uses_thinking_level=lambda: True)._gemini_thinking_config()
+                    self.assertTrue(str(cfg.thinking_level).lower().endswith(level))
 
 
 if __name__ == "__main__":

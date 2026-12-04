@@ -638,10 +638,10 @@ META_TOOLS = [
                 "fast_mode": {
                     "type": "boolean",
                     "description": (
-                        "Anthropic fast mode (Fable 5.2 / Opus 5.5 / Opus 5 / Opus 4.8 only): "
+                        "Anthropic fast mode (Fable 5.2 / Opus 5.5 / Opus 5 only): "
                         "the run sends speed=\"fast\" for up to 2.5x output speed at 2x "
                         "the per-token price (Fable 5.2 $16/$80 per MTok, Opus 5.5 $8/$40, "
-                        "Opus 5 / 4.8 $10/$50). Ignored for every other provider/model. "
+                        "Opus 5 $10/$50). Ignored for every other provider/model. "
                         "Optional; create uses this run's when it is omitted."
                     ),
                 },
@@ -654,7 +654,7 @@ META_TOOLS = [
                         "its thinking level as the editor names it (e.g. 'Max', 'Xhigh', "
                         "'Adaptive'), and fast (optional, default false): run the upgrade "
                         "in Anthropic fast mode, honoured only on a model that has it "
-                        "(Fable 5.2, Opus 5.5 / 5 / 4.8). model '' = no upgrade. Absent = "
+                        "(Fable 5.2, Opus 5.5 / 5). model '' = no upgrade. Absent = "
                         "the provider default at standard speed (Anthropic claude-fable-5-2 "
                         "Max, OpenAI gpt-6-astra Max)."
                     ),
@@ -1775,8 +1775,9 @@ ANTHROPIC_MAX_OUTPUT_DEFAULT = 128000
 # Deprecated / soon-to-be-retired Anthropic id prefixes hidden from the model
 # picker (2026-07 audit; same filter SelfBot has carried). _fetch_available_models
 # drops live models.list() entries matching these, so new models appear
-# automatically and only retiring ones fall out. Opus/Haiku 4.5 stay — still
-# active. The dated 4.0 ids are claude-(opus|sonnet)-4-20250514, matched
+# automatically and only retiring ones fall out. Haiku 4.5 stays — still
+# active; Opus 4.5 left on the 2026-12-04 audit (deprecated 2026-11-23,
+# retires 2027-01-22). The dated 4.0 ids are claude-(opus|sonnet)-4-20250514, matched
 # by the "-4-20" prefix (a real "-4-20" minor is implausible — minors run
 # 5, 6, 7, 8…). A pinned instruction can still RUN a hidden id until Anthropic
 # actually shuts it down; this only removes them from the picker. The policy
@@ -1784,7 +1785,8 @@ ANTHROPIC_MAX_OUTPUT_DEFAULT = 128000
 # deprecations page, not the Models API, whose `lifecycle` field still read
 # "active" for Sonnet 4.5 two weeks after the page listed it (2026-10-14 audit).
 ANTHROPIC_DEPRECATED_MODEL_PREFIXES = (
-    "claude-sonnet-4-5",     # Sonnet 4.5 — deprecated 2026-09-30, retires 2026-11-30 (→ claude-sonnet-5-5)
+    "claude-sonnet-4-5",     # Sonnet 4.5 — deprecated 2026-09-30, retired 2026-11-30 (→ claude-sonnet-5-5)
+    "claude-opus-4-5",       # Opus 4.5 — deprecated 2026-11-23, retires 2027-01-22 (→ claude-opus-5-5); the 2026-12-04 audit
     "claude-opus-4-1",       # Opus 4.1 — retired 2026-08-05 (gone from models.list())
     "claude-opus-4-0",       # Opus 4.0 alias — retired 2026-06-15
     "claude-opus-4-20",      # Opus 4.0 dated id (claude-opus-4-20250514)
@@ -1854,15 +1856,18 @@ ANTHROPIC_SERVER_FALLBACKS = "default"
 # GA — no beta header, no access request, a default fast rate limit from the
 # Start usage tier up — on Claude Fable 5.2 (launched with it, 2026-11-09;
 # Mythos 5.2 too) and Claude Opus 5.5 (out of preview 2026-10-15); still a
-# research preview NEEDING this beta header on Opus 5 and Opus 4.8, and
-# REMOVED from Opus 4.8 on 2026-11-30 (deprecated 2026-10-30 — after that
-# date speed="fast" is an error there, which the 400 rung below handles).
+# research preview NEEDING this beta header on Opus 5, and REMOVED from
+# Opus 4.8 on 2026-11-30 (deprecated 2026-10-30): the fast-mode page read
+# 2026-12-04 lists Fable 5.2, Mythos 5.2, Opus 5.5 and Opus 5 only, and a
+# speed="fast" request to claude-opus-4-8 answered HTTP 400 "does not
+# support the `speed` parameter" that day, with the header and without.
 # The header is sent on every fast request regardless: the docs say a 5.5
 # request that still sends it keeps working, and a Fable 5.2 request with it
 # was served fast on 2026-11-10 (probed live, beside one without), so one
-# shape serves all four tiers. Claude API only — not Batch, not Priority
+# shape serves every tier. Claude API only — not Batch, not Priority
 # Tier. Capability is version-gated in _anthropic_supports_fast_mode (Opus
-# >= (4, 8); Fable / Mythos >= (5, 2) — 5.1 and 5 have no fast mode); the
+# >= (5, 0) since 2026-12-04, (4, 8) before; Fable / Mythos >= (5, 2) — 5.1
+# and 5 have no fast mode); the
 # Fast checkbox in the editor's model-params row drives it, persisted per
 # instruction as "fast_mode". A 400 naming speed / fast-mode (a model the
 # gate over-admitted) learns the surface off for the session via
@@ -1922,8 +1927,20 @@ BUDGET_PRESETS = {"1K": 1024, "4K": 4096, "8K": 8192, "16K": 16384, "32K": 32768
 # (gpt-6.1-terra, created 2026-10-13, $1/$5) did NOT — probed live
 # 2026-11-02: none accepted (0 reasoning tokens), temperature at none only,
 # minimal 400 — so it stays off this list and gets the None rung.
-OPENAI_ALWAYS_REASONING_PREFIXES = ("gpt-6-astra", "gpt-6.1-sol")
-OPENAI_FALLBACK_MODELS = ["gpt-5.6-terra", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-sol",
+# GPT-6.2 Astra and GPT-6.2 Sol (gpt-6.2-astra created 2026-10-31, gpt-6.2-sol
+# 2026-11-02, released 2026-11-17; found by the 2026-12-04 pricing audit,
+# unpriced): BOTH always-reasoning — their model pages say "The API rejects
+# requests that set reasoning effort to none", and probed live that day
+# "none" and "minimal" are HTTP 400 ("Supported values are: 'low', 'medium',
+# 'high', 'xhigh', and 'max'"), temperature is 400 "Unsupported parameter",
+# max is accepted. The four Healthcare configurations the listing serves
+# since 2026-11-24 (gpt-6.2-astra-healthcare, gpt-6.2-sol-healthcare,
+# gpt-6-astra-healthcare, gpt-6.1-sol-healthcare — each answered a call that
+# day) take their base model's contract by the same prefixes.
+OPENAI_ALWAYS_REASONING_PREFIXES = ("gpt-6-astra", "gpt-6.1-sol",
+                                    "gpt-6.2-astra", "gpt-6.2-sol")
+OPENAI_FALLBACK_MODELS = ["gpt-5.6-terra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra",
+                          "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-sol",
                           "gpt-6-luna",
                           "gpt-5.6-sol", "gpt-5.6-luna", "gpt-5.5", "gpt-5.4"]
 OPENAI_DEFAULT_MODEL = OPENAI_FALLBACK_MODELS[0]
@@ -2002,7 +2019,19 @@ OPENAI_DEPRECATED_MODEL_IDS = {"gpt-5"}
 # 3.5-flash left the list 2026-10-17 (deprecated — see
 # GEMINI_DEPRECATED_MODEL_PREFIXES / _IDS) for 3.6-flash, the stable Flash
 # tier before 3.8; gemini-flash-lite-latest resolves to 3.5-flash-lite.
-GEMINI_FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-4-argon",
+# 2026-12-04 (the pricing audit): the Gemini 4 line is now three GA tiers —
+# gemini-4-carbon (2026-11-10, "our most capable reasoning model", $4/$20),
+# gemini-4-neon (2026-11-18, $3/$15) and gemini-4-hydrogen (2026-11-12,
+# $1.50/$7.50, on the free tier) — and gemini-4-argon is DEPRECATED
+# (2026-12-01; API requests route to gemini-4-carbon from 2026-12-15), so
+# Argon left this list for the three (see GEMINI_DEPRECATED_MODEL_IDS). All
+# three take thinking_level low / medium / high and thinking_budget=0
+# (minimal is a 400 on each; xhigh is accepted by neon and hydrogen and a 400
+# on carbon) and tolerate temperature — probed live that day. The three
+# -latest aliases still resolve to 3.1-pro-preview / 3.8-flash /
+# 3.5-flash-lite (response.model_version, the same day).
+GEMINI_FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-4-carbon", "gemini-4-neon",
+                          "gemini-4-hydrogen",
                           "gemini-3.1-pro-preview", "gemini-3.6-flash",
                           "gemini-3.5-flash-lite"]
 GEMINI_DEFAULT_MODEL = GEMINI_FALLBACK_MODELS[0]
@@ -2056,6 +2085,12 @@ GEMINI_QUIET_STYLES = ("minimal", "budget0", "low", "none")
 # pricing rows: re-verify when an alias moves.
 GEMINI_QUIET_STYLE_PREFIXES = {
     "gemini-4-argon": "budget0",          # minimal is a 400; budget 0 accepted, 0 thoughts (2026-10-17)
+    # The three tiers of 2026-11, probed 2026-12-04 — minimal a 400 on each,
+    # budget 0 accepted: 0 thoughts on carbon, a floor on neon (128 against
+    # 187 at its default) and hydrogen (59 against 181).
+    "gemini-4-carbon": "budget0",
+    "gemini-4-neon": "budget0",
+    "gemini-4-hydrogen": "budget0",
     "gemini-3.8-flash": "budget0",
     "gemini-3.7-flash": "budget0",
     "gemini-flash-latest": "budget0",     # -> gemini-3.8-flash
@@ -2066,10 +2101,11 @@ GEMINI_QUIET_STYLE_PREFIXES = {
     "gemini-2.5": "budget0",              # 2.5 Flash / Flash-Lite: the budget IS the knob
 }
 # Tiers where thinking_budget=0 leaves NO thinking tokens (probed: 4-argon
-# 2026-10-17; the 2.5 family 2026-07 — the budget is its one knob), so the
-# thinking-off Activity line says so instead of the floor wording 3.8 / 3.7
-# earn (~50 thoughts remain there). Wording only: the rung sent is the same.
-GEMINI_BUDGET0_SILENT_PREFIXES = ("gemini-4-argon", "gemini-2.5")
+# 2026-10-17, 4-carbon 2026-12-04; the 2.5 family 2026-07 — the budget is its
+# one knob), so the thinking-off Activity line says so instead of the floor
+# wording 3.8 / 3.7 — and 4-neon / 4-hydrogen — earn (thoughts remain there).
+# Wording only: the rung sent is the same.
+GEMINI_BUDGET0_SILENT_PREFIXES = ("gemini-4-argon", "gemini-4-carbon", "gemini-2.5")
 # models.list() entries that can't serve MyAgent's agentic loop (text chat +
 # custom function declarations on generateContent), dropped by substring in
 # _fetch_gemini_models. Groups: wrong output modality (TTS, image generation —
@@ -2081,11 +2117,18 @@ GEMINI_BUDGET0_SILENT_PREFIXES = ("gemini-4-argon", "gemini-2.5")
 # text (gemini-3.5-transcribe, found in the list 2026-09-19: it answers on
 # generateContent, so the action test passes it, but only with an
 # audioTranscription part) belongs to the Agent Request dialog's Voice Setup
-# picker, not this one.
+# picker, not this one. "genie" and "decision" (2026-12-04): genie-4 — the
+# real-time world-generation model of 2026-11-19, video and audio out over
+# the Interactions API — is listed with NO supported_actions at all, and the
+# action test passes an entry that names none, so it had reached the picker
+# (unpriced, and unrunnable here); gemini-decision-1 (the Decisions API, zero
+# output tokens) is dropped by its actions today and is named so that it
+# stays out whatever the listing says.
 GEMINI_NON_AGENTIC_SUBSTRINGS = (
     "embedding", "imagen", "aqa", "bisheng", "text-", "-tts", "-image",
     "nano-banana", "lyria", "veo", "-live", "-audio", "omni", "gemma",
     "robotics", "computer-use", "deep-research", "antigravity", "transcribe",
+    "genie", "decision",
 )
 # Text tiers Google's deprecations page names as deprecated (2026-10-17
 # audit) — hidden from the picker per the retiring-models-removed-early
@@ -2105,9 +2148,15 @@ GEMINI_NON_AGENTIC_SUBSTRINGS = (
 # below is not confused with it. Their PRICING rows stay (see
 # GEMINI_PRICING): Google's bare "gemini-3" catch-all would otherwise
 # price a pinned run, wrongly, instead of leaving it unpriced.
+# gemini-4-argon joined the exact ids 2026-12-04: deprecated 2026-12-01
+# (the deprecations page's shutdown date is 2026-12-15, from which API
+# requests route to gemini-4-carbon at Carbon's rates). Its price row LEFT
+# with it — Gemini 4 has no catch-all row, so the retirement policy's
+# "unpriced" is what a pinned run gets, as on Anthropic and OpenAI.
 GEMINI_DEPRECATED_MODEL_PREFIXES = ("gemini-3.1-flash-lite", "gemini-3.7-flash",
                                     "gemini-3-pro-preview")
-GEMINI_DEPRECATED_MODEL_IDS = {"gemini-3.5-flash", "gemini-3-flash-preview"}
+GEMINI_DEPRECATED_MODEL_IDS = {"gemini-3.5-flash", "gemini-3-flash-preview",
+                               "gemini-4-argon"}
 # Ollama (local inference) — no API key needed; availability probed at startup.
 # Order is the curated preference: [0] is OLLAMA_DEFAULT_MODEL (initial model,
 # instruction-create default, and the drift-fallback target when a saved model
@@ -2227,9 +2276,16 @@ OLLAMA_VISION_PREFIXES = ("qwen2.5vl", "qwen2.5-vl", "qwen3vl", "qwen3-vl",
 # grok-latest / grok-build-latest / grok-4.20 aliases run through the REAL
 # _stream_xai_call again — a client-side tool call, then the answer — with
 # zero downgrade notices (tests/test_xai_*.py pin the contract).
+# 2026-12-04 (the pricing audit): grok-build-0.1 and its grok-code-fast
+# aliases are GONE — absent from /v1/language-models and from the docs'
+# price table (now at docs.grok.com), and each of grok-build-0.1, grok-build,
+# grok-code-fast-1 and grok-code-fast answers 404 — so the id left this
+# fallback list and its two price rows went (its knob and vision wiring
+# stay, as for every retired id). Seven ids are served; grok-latest still
+# resolves to grok-4.7 and grok-build-latest to grok-4.5 (probed).
 XAI_DEFAULT_BASE_URL = "https://api.x.ai/v1"
 XAI_FALLBACK_MODELS = ["grok-4.3", "grok-4.5", "grok-4.6", "grok-4.7",
-                       "grok-4.20-0309-reasoning", "grok-build-0.1"]
+                       "grok-4.20-0309-reasoning"]
 XAI_DEFAULT_MODEL = XAI_FALLBACK_MODELS[0]
 # Listing entries that can't serve the agentic loop (image/video
 # generation, embeddings, TTS) — dropped by substring in _fetch_xai_models.
@@ -4151,8 +4207,9 @@ def resolve_price(entry, today=None):
 # ── Anthropic API pricing (USD per million tokens) ────────────────────────────
 # Each entry: (input_price, output_price, cache_write_price, cache_read_price)
 # Prefixes are matched longest-first against model names. Re-verified against
-# platform.claude.com/docs/en/about-claude/pricing on 2026-08-25 (every row
-# matches). Entries here must stay plain 4-tuples: SelfBot imports this table
+# platform.claude.com/docs/en/about-claude/pricing on 2026-08-25 and again on
+# 2026-12-04 (every row matches; the Opus 4.5 row left that day, on its
+# deprecation). Entries here must stay plain 4-tuples: SelfBot imports this table
 # and unpacks it directly, without the DatedPrice resolver GEMINI_PRICING uses.
 ANTHROPIC_PRICING = {
     # (input, output, 5min_cache_write, cache_read) per million tokens
@@ -4189,7 +4246,12 @@ ANTHROPIC_PRICING = {
     "claude-opus-4-8":     (5.00, 25.00, 6.25, 0.50),
     "claude-opus-4-7":     (5.00, 25.00, 6.25, 0.50),
     "claude-opus-4-6":     (5.00, 25.00, 6.25, 0.50),
-    "claude-opus-4-5":     (5.00, 25.00, 6.25, 0.50),
+    # Opus 4.5 (claude-opus-4-5-20251101, $5 / $25, cache $6.25 / $0.50) left
+    # the table 2026-12-04: deprecated 2026-11-23, retires 2027-01-22 →
+    # claude-opus-5-5 (the retirement policy — unpriced and picker-hidden from
+    # the announcement; its manual-budget thinking and 64K output-cap wiring
+    # stay for a pinned instruction). No bare "claude-opus-4" row exists, so
+    # the id is unpriced, not priced by a neighbour.
     # Sonnet 5 launched at a $3/$15 sticker with INTRO pricing $2/$10 through
     # 2026-08-31 — but the pricing page (checked 2026-08-25) now states the
     # $2/$10 rate "is now the standard price" and that the September 1
@@ -4222,8 +4284,10 @@ ANTHROPIC_PRICING = {
 
 # Fast-mode pricing (see ANTHROPIC_FAST_MODE_BETA): the rates a call served at
 # speed="fast" bills at — exactly 2x the model's standard row in every bucket.
-# The pricing page (read 2026-09-24, again 2026-11-10) lists fast input/output
-# ($16/$80 Fable 5.2 / Mythos 5.2; $8/$40 Opus 5.5; $10/$50 Opus 5 / 4.8) and
+# The pricing page (read 2026-09-24, 2026-11-10 and 2026-12-04) lists fast
+# input/output ($16/$80 Fable 5.2 / Mythos 5.2; $8/$40 Opus 5.5; $10/$50
+# Opus 5 — Opus 4.8's row left on 2026-12-04: its fast mode was removed on
+# 2026-11-30 and speed="fast" is now a 400 there, probed live that day) and
 # says the caching multipliers apply ON TOP of fast pricing, so the cache
 # columns are the model's own multipliers of the FAST input rate: 5-minute
 # writes 1.25x, reads 0.1x (0.05x on Opus 5.5, 0.025x on Fable / Mythos 5.2
@@ -4238,7 +4302,6 @@ ANTHROPIC_FAST_PRICING = {
     "claude-mythos-5-2":   (16.00, 80.00, 20.00, 0.40),
     "claude-opus-5-5":     (8.00, 40.00, 10.00, 0.40),
     "claude-opus-5":       (10.00, 50.00, 12.50, 1.00),
-    "claude-opus-4-8":     (10.00, 50.00, 12.50, 1.00),
 }
 
 # A SECOND rate card, chosen per request by prompt length (2026-10-08):
@@ -4271,12 +4334,20 @@ ANTHROPIC_LONG_CONTEXT_PRICING = {
 # writes are billed). gpt-5.4-mini and -nano, which the page gives no
 # long-context rate, have no card and keep their row at any size.
 OPENAI_LONG_CONTEXT_PRICING = {
+    # 2026-12-04: the gpt-6.2 cards and the two older Healthcare
+    # configurations' (3-tuples, like their base rows above), and
+    # gpt-5.6-sol's at its list price (it was 8 / 30 / 0.80 / 10 during the
+    # promotion).
+    "gpt-6.2-astra": (272_000, (16.00, 60.00, 0.80, 20.00)),
+    "gpt-6.2-sol":   (272_000, (4.00, 15.00, 0.20, 5.00)),
+    "gpt-6-astra-healthcare": (272_000, (20.00, 75.00, 2.00)),
+    "gpt-6.1-sol-healthcare": (272_000, (4.00, 15.00, 0.20)),
     "gpt-6-astra":   (272_000, (20.00, 75.00, 2.00, 25.00)),
     "gpt-6.1-sol":   (272_000, (4.00, 15.00, 0.20, 5.00)),
     "gpt-6.1-terra": (272_000, (2.00, 7.50, 0.10, 2.50)),
     "gpt-6-sol":     (272_000, (4.00, 15.00, 0.40, 5.00)),
     "gpt-6-luna":    (272_000, (0.20, 0.75, 0.02, 0.25)),
-    "gpt-5.6-sol":   (272_000, (8.00, 30.00, 0.80, 10.00)),
+    "gpt-5.6-sol":   (272_000, (10.00, 45.00, 1.00, 12.50)),
     "gpt-5.6-terra": (272_000, (4.00, 18.00, 0.40, 5.00)),
     "gpt-5.6-luna":  (272_000, (0.40, 1.80, 0.04, 0.50)),
     "gpt-5.5-pro":   (272_000, (60.00, 270.00, None)),
@@ -4354,6 +4425,24 @@ OPENAI_PRICING = {
     # "gpt-6" family row, for the same reason as 5.6 below: an unknown future
     # gpt-6 tier is unpriced, not mispriced.
     "gpt-6-astra":         (10.00, 50.00, 1.00, 12.50),
+    # GPT-6.2 Astra / Sol (released 2026-11-17; pricing page + both model
+    # pages read 2026-12-04, the day the pricing audit found them in the
+    # picker with no row — seventeen days unpriced and unlogged): astra
+    # $8 / $40, cached $0.40, 30-minute write $10.00 — CHEAPER than
+    # gpt-6-astra; sol $2 / $10, cached $0.10, write $2.50 — gpt-6.1-sol's
+    # card. Both always-reasoning (OPENAI_ALWAYS_REASONING_PREFIXES). The
+    # -healthcare configurations of the two bill their base model's card
+    # ("promotional pricing ... at least through December 31, 2026") and
+    # price by these prefixes.
+    "gpt-6.2-astra":       (8.00, 40.00, 0.40, 10.00),
+    "gpt-6.2-sol":         (2.00, 10.00, 0.10, 2.50),
+    # The two OLDER Healthcare configurations (released 2026-11-24) list NO
+    # cache-write price on the card — 3-tuples, so a written token there is
+    # ordinary input and their base rows' 4th element does not apply: each
+    # needs its own row, or the longest-prefix rule would price its writes
+    # at the base model's 1.25x. Promotional through 2026-12-31 at least.
+    "gpt-6-astra-healthcare":   (10.00, 50.00, 1.00),
+    "gpt-6.1-sol-healthcare":   (2.00, 10.00, 0.10),
     # GPT-6 Sol / Luna (created 2026-09-14; pricing page + model pages read
     # 2026-09-23): the same 4-tuple shape — cache writes billed at 1.25x
     # input. Until these rows existed a gpt-6-sol run showed NO cost line
@@ -4379,7 +4468,14 @@ OPENAI_PRICING = {
     # GPT-5.6 family — no bare "gpt-5.6" id exists (only the three tiers), so
     # there is deliberately no family fallback row: an unknown future 5.6 id
     # gets no cost line rather than a wrong one.
-    "gpt-5.6-sol":         (4.00, 20.00, 0.40, 5.00),
+    # gpt-5.6-sol: $5 / $30, cached $0.50, write $6.25 since its promotion
+    # ended. The $4 / $20 (cached $0.40, write $5.00) this row held from
+    # 2026-08-25 was PROMOTIONAL — the changelog of 2026-08-21 says "at
+    # least through November 21, 2026" — and the pricing page and the model
+    # page both read $5 / $30 on 2026-12-04 (no end date was published, so
+    # runs between 2026-11-22 and that day may be logged 20% low on input
+    # and a third low on output). Its long-context card moved with it.
+    "gpt-5.6-sol":         (5.00, 30.00, 0.50, 6.25),
     "gpt-5.6-terra":       (2.00, 12.00, 0.20, 2.50),
     "gpt-5.6-luna":        (0.20, 1.20, 0.02, 0.25),
     # GPT-5.5 family
@@ -4438,17 +4534,19 @@ OPENAI_PRICING = {
 # second DatedPrice; 3.5 Flash and 3.7 Flash have left the pricing page
 # (deprecated, see GEMINI_DEPRECATED_MODEL_IDS / _PREFIXES — their rows stay,
 # see below) and every other row still matches.
+# Re-verified 2026-12-04 (the pricing page, the deprecations page and the
+# release notes, each read in full; the aliases and the routed ids probed
+# live): Gemini 4 Carbon / Neon / Hydrogen joined — three plain rows, their
+# launch rates being over or never offered — Argon's row and its DatedPrice
+# left on its deprecation, gemini-3.5-flash prices as the 3.6 Flash it is
+# now routed to, the Flash promo still reads "through December 31, 2026",
+# and every other row matches.
 # (Context-cache STORAGE, $1.00/M tokens/hour, is not modelled — it applies to
 # EXPLICIT CachedContent objects, which MyAgent never creates.)
 _GEMINI_FLASH_PROMO = DatedPrice(
     until=datetime.date(2026, 12, 31),
     promo=(0.75, 3.75, 0.075),
     then=(1.50, 7.50, 0.15),
-)
-_GEMINI_ARGON_LAUNCH = DatedPrice(
-    until=datetime.date(2026, 11, 30),
-    promo=(2.00, 10.00, 0.10),
-    then=(4.00, 20.00, 0.20),
 )
 GEMINI_PRICING = {
     # Floating "-latest" aliases that models.list() returns. The version sits
@@ -4463,12 +4561,22 @@ GEMINI_PRICING = {
     "gemini-pro-latest":        (2.00, 12.00, 0.20),    # -> gemini-3.1-pro-preview
     "gemini-flash-latest":      _GEMINI_FLASH_PROMO,     # -> gemini-3.8-flash
     "gemini-flash-lite-latest": (0.30, 2.50, 0.03),     # -> gemini-3.5-flash-lite
-    # Gemini 4 (added 2026-10-17, the day the audit found it served): Argon,
-    # the flagship reasoning tier — 1M shared context, implicit caching only.
-    # Launch rate "through November 30, 2026", sticker from 2026-12-01. No
-    # "gemini-4" catch-all row on purpose: a future 4.x tier is unpriced with
-    # a warning, not priced at Argon's rate.
-    "gemini-4-argon":      _GEMINI_ARGON_LAUNCH,
+    # Gemini 4 (the three GA tiers of 2026-11, rows added 2026-12-04 — until
+    # then each was unpriced and its runs unlogged, the no-catch-all design
+    # doing what it is for): Carbon, "our most capable reasoning model"
+    # (GA 2026-11-10 at an introductory $2 / $10 through 2026-11-30, $4 / $20
+    # and cached $0.20 since), Neon (GA 2026-11-18, $3 / $15, cached $0.15)
+    # and Hydrogen (GA 2026-11-12, $1.50 / $7.50, cached $0.075 — also on the
+    # free tier). One rate at every prompt length, implicit caching only.
+    # Still NO "gemini-4" catch-all row: a future 4.x tier is unpriced with a
+    # warning, not priced at a neighbour's rate.
+    # gemini-4-argon (added 2026-10-17; launch rate $2 / $10 through
+    # 2026-11-30, $4 / $20 / $0.20 from 2026-12-01) LEFT on 2026-12-04:
+    # deprecated 2026-12-01, routed to gemini-4-carbon at Carbon's rates from
+    # 2026-12-15 — the retirement policy, see GEMINI_DEPRECATED_MODEL_IDS.
+    "gemini-4-carbon":     (4.00, 20.00, 0.20),
+    "gemini-4-neon":       (3.00, 15.00, 0.15),
+    "gemini-4-hydrogen":   (1.50, 7.50, 0.075),
     # Gemini 3.8 family (added 2026-09-16 — GA 2026-09-02, and for those two
     # weeks it fell through to the bare "gemini-3" entry at $0.50/$3.00, a
     # 1.5x under-report of every 3.8 line in the cost logs; the third Flash
@@ -4495,8 +4603,13 @@ GEMINI_PRICING = {
     "gemini-3.5-flash-lite": (0.30, 2.50, 0.03),
     # gemini-3.5-flash: DEPRECATED 2026-10-17 (replaced by 3.6-flash, off the
     # pricing page) and picker-hidden; the row stays while served, for the
-    # catch-all reason the 3.7 row gives.
-    "gemini-3.5-flash":    (1.50, 9.00, 0.15),
+    # catch-all reason the 3.7 row gives. Since 2026-12-04 it holds 3.6
+    # Flash's rate, not its own old $1.50 / $9.00 (cached $0.15): the
+    # deprecations page says the endpoint "automatically routes API requests
+    # to gemini-3.6-flash", a call to the id came back with
+    # model_version gemini-3.6-flash that day, and Google bills a routed id
+    # at its target's rates (its wording for 2.5 Pro, 2.5 Flash and Argon).
+    "gemini-3.5-flash":    _GEMINI_FLASH_PROMO,
     # Gemini 3.1 family  (3.1-pro's >200K card — $4 / $18, cached $0.40 —
     # is GEMINI_LONG_CONTEXT_PRICING since 2026-11-02, selected per call by
     # the prompt size; the -customtools variant prices by the same prefix).
@@ -4542,6 +4655,11 @@ GENERIC_PRICING_PREFIXES = {"Google": ("gemini-3",)}
 # 2026-09-23 (the response's own model field says so) — its row tracks the
 # current target (the table is only the fallback: xAI's per-call
 # cost_in_usd_ticks is authoritative regardless).
+# Re-verified 2026-12-04 against the listing and docs.grok.com/developers/
+# models: every row below matches line for line. The grok-build ($1 / $2)
+# and grok-code-fast rows left that day — grok-build-0.1 is no longer served
+# (a 404, with its aliases), so it can never bill; grok-build-latest, an
+# alias of grok-4.5, keeps its own row.
 XAI_PRICING = {
     "grok-4.3":          (1.25, 2.50),
     "grok-4.5":          (2.00, 6.00),
@@ -4549,8 +4667,6 @@ XAI_PRICING = {
     "grok-4.7":          (2.00, 6.00),   # 2026-09 flagship; the same rates as 4.6 (cost_in_usd_ticks matched to the digit 2026-09-23)
     "grok-4.20":         (1.25, 2.50),   # covers all three 4.20 variants + bare alias
     "grok-build-latest": (2.00, 6.00),   # re-aliased to grok-4.5 in the 2026-07 catalog
-    "grok-build":        (1.00, 2.00),
-    "grok-code-fast":    (1.00, 2.00),   # alias of grok-build-0.1
     "grok-latest":       (2.00, 6.00),   # alias of grok-4.7 since 2026-09 (grok-4.6 in 2026-08, grok-4.3 before)
 }
 # Moonshot AI (Kimi) pricing (USD per million tokens)
@@ -4576,7 +4692,9 @@ XAI_PRICING = {
 # moonshot-v1 (retired 2026-08-31). Longest prefix wins, so the "kimi-k3"
 # row never prices a kimi-k3.1-pro id while its own row exists — from the
 # day the K3.1 tier appeared until 2026-10-26 it did, 1.5x over on every
-# token.
+# token. Re-read 2026-12-04 (the same React payload, and /docs/models.md):
+# the three K3 rows, their cache-hit and both write rates are unchanged, and
+# the K2 line's retirement still reads "late December 2026".
 KIMI_PRICING = {
     "kimi-k3.1-pro-highspeed":    (4.00, 20.00),
     "kimi-k3.1-pro":              (2.00, 10.00),
@@ -4793,10 +4911,15 @@ PROVIDERS =["Anthropic", "OpenAI", "Google", "xAI", "Moonshot", "Ollama"]
 # have none, so their Upgrade box stays disabled until Model Setup sets one.
 # Anthropic's default moved from claude-fable-5-1 to claude-fable-5-2 on
 # 2026-11-10, the day after 5.2 shipped: the same tier, cheaper ($8/$40
-# against $10/$50), the same Max rung.
+# against $10/$50), the same Max rung. Google's moved from gemini-4-argon to
+# gemini-4-carbon on 2026-12-04, the pricing audit's doing: Argon was
+# deprecated on 2026-12-01 and left the picker and the price table that day,
+# Carbon is Google's own replacement at the same $4/$20, and High is the top
+# of Carbon's ladder too (xhigh is a 400 on it, probed). OpenAI's stays on
+# gpt-6-astra: gpt-6.2-astra (2026-11-17) is cheaper, but nobody chose it.
 UPGRADE_DEFAULT_TARGETS = {"Anthropic": {"model": "claude-fable-5-2", "level": "Max"},
                            "OpenAI": {"model": "gpt-6-astra", "level": "Max"},
-                           "Google": {"model": "gemini-4-argon", "level": "High"}}
+                           "Google": {"model": "gemini-4-carbon", "level": "High"}}
 UPGRADE_NO_MODEL_LABEL = "(none — no upgrade for this instruction)"
 DEFAULT_GEOMETRY = "1050x930"
 MONO_FONT = "Consolas" if IS_WINDOWS else "Menlo"

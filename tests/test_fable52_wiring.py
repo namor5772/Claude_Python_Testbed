@@ -85,9 +85,11 @@ class GateTests(unittest.TestCase):
         for mid in ("claude-fable-5-1", "claude-fable-5", "claude-mythos-5-1",
                     "claude-mythos-5", "claude-sonnet-5-5", "claude-haiku-5-5"):
             self.assertFalse(h._anthropic_supports_fast_mode(mid), mid)
-        # The Opus gate is unchanged.
+        # The Opus gate: 5 and up since 2026-12-04 (Opus 4.8's fast mode was
+        # removed on 2026-11-30 — speed="fast" is a 400 there now).
         self.assertTrue(h._anthropic_supports_fast_mode("claude-opus-5-5"))
-        self.assertTrue(h._anthropic_supports_fast_mode("claude-opus-4-8"))
+        self.assertTrue(h._anthropic_supports_fast_mode("claude-opus-5"))
+        self.assertFalse(h._anthropic_supports_fast_mode("claude-opus-4-8"))
         self.assertFalse(h._anthropic_supports_fast_mode("claude-opus-4-7"))
         # The active gate: box + capable model + not learned off.
         self.assertTrue(_ui(fast_mode=True)._anthropic_fast_active())
@@ -175,8 +177,10 @@ class ListsAndDefaultsTests(unittest.TestCase):
                      if t["name"] == "manage_instructions")["input_schema"]["properties"]
         self.assertIn("Anthropic claude-fable-5-2 Max, OpenAI gpt-6-astra Max",
                       props["upgrade_target"]["description"])
-        self.assertIn("Anthropic fast mode (Fable 5.2 / Opus 5.5 / Opus 5 / Opus 4.8 only)",
+        self.assertIn("Anthropic fast mode (Fable 5.2 / Opus 5.5 / Opus 5 only)",
                       props["fast_mode"]["description"])
+        self.assertNotIn("4.8", props["fast_mode"]["description"])   # removed 2026-11-30
+        self.assertNotIn("4.8", props["upgrade_target"]["description"])
 
 
 class SelfBotTests(unittest.TestCase):

@@ -642,15 +642,18 @@ ANTHROPIC_BETAS = ["web-search-2025-03-05", "code-execution-2025-08-25", "files-
 CACHE_CONTROL = {"type": "ephemeral"}
 # Deprecated / soon-to-be-retired model id prefixes hidden from the picker.
 # _fetch_available_models filters the live models.list() against these, so newer
-# models appear automatically and only the retiring ones drop out. Opus 4.5 /
-# Haiku 4.5 stay — still active. The dated 4.0 ids are claude-opus-4-20250514 /
+# models appear automatically and only the retiring ones drop out. Haiku 4.5
+# stays — still active; Opus 4.5 left on 2026-12-04 (deprecated 2026-11-23,
+# retires 2027-01-22 — its shared ANTHROPIC_PRICING row left the same day).
+# The dated 4.0 ids are claude-opus-4-20250514 /
 # claude-sonnet-4-20250514, matched by the "-4-20" prefix (a real "-4-20" minor
 # is implausible — minors run 5, 6, 7, 8…). The policy (2026-07-27): a model
 # leaves the picker the day its retirement is ANNOUNCED, not when it arrives —
 # the Models API's `lifecycle` field still said "active" for Sonnet 4.5 two
 # weeks after the deprecations page listed it.
 DEPRECATED_MODEL_PREFIXES = (
-    "claude-sonnet-4-5",     # Sonnet 4.5 — deprecated 2026-09-30, retires 2026-11-30 (→ claude-sonnet-5-5); the 2026-10-14 audit
+    "claude-sonnet-4-5",     # Sonnet 4.5 — deprecated 2026-09-30, retired 2026-11-30 (→ claude-sonnet-5-5); the 2026-10-14 audit
+    "claude-opus-4-5",       # Opus 4.5 — deprecated 2026-11-23, retires 2027-01-22 (→ claude-opus-5-5); MyAgent's pricing audit of 2026-12-04
     "claude-opus-4-1",       # Opus 4.1 — retired 2026-08-05
     "claude-opus-4-0",       # Opus 4.0 alias
     "claude-opus-4-20",      # Opus 4.0 dated id (claude-opus-4-20250514)

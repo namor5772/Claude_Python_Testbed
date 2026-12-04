@@ -348,13 +348,14 @@ class AnthropicMixin(PaneNotesMixin):
             # `fallbacks` is not a typed parameter in anthropic 0.84.0 (a typed
             # kwarg would raise) — extra_body merges it into the JSON body as-is.
             api_kwargs["extra_body"] = {"fallbacks": fable["fallbacks"]}
-        # Fast mode (Fable 5.2 / Opus 5.5 GA, Opus 5 / 4.8 preview — see
+        # Fast mode (Fable 5.2 / Opus 5.5 GA, Opus 5 preview — see
         # constants.py): the Fast checkbox sends speed="fast" under the beta
-        # header the preview tiers still need (tolerated by the GA ones —
+        # header the preview tier still needs (tolerated by the GA ones —
         # probed on Fable 5.2 on 2026-11-10) — `speed` IS typed in anthropic
         # 0.84.0, unlike `fallbacks`. Two refusal shapes, two rungs below: a
-        # 400 naming speed / fast-mode (a model the version gate over-admitted,
-        # or Opus 4.8 after its 2026-11-30 removal) learns the surface off,
+        # 400 naming speed / fast-mode (a model the version gate over-admitted
+        # — Opus 4.8 answers so since its 2026-11-30 removal, and has been
+        # below the gate since 2026-12-04) learns the surface off,
         # and a fast-mode 429 drops the call to standard speed — with an org
         # or usage tier without access (fast limit of ZERO, a 429 that no
         # backoff unblocks) learning it off for the session. Fast and standard
@@ -472,8 +473,8 @@ class AnthropicMixin(PaneNotesMixin):
                     if "limit of 0" in rl_msg:
                         self._anthropic_unsupported.add("speed")
                         note = ("⚠ Fast mode is not enabled for this API key on this "
-                                "model (its fast-mode rate limit is 0 — Opus 5 / 4.8 "
-                                "are a research preview needing access, and the "
+                                "model (its fast-mode rate limit is 0 — Opus 5 "
+                                "is a research preview needing access, and the "
                                 "Evaluation usage tier has no fast limit on any model; "
                                 "claude.com/fast-mode) — running at standard speed and "
                                 "standard rates for the rest of the session.\n")
@@ -507,7 +508,7 @@ class AnthropicMixin(PaneNotesMixin):
                     full_text = ""
                     continue
                 # Fast mode refused (a model without fast mode — Opus 4.7
-                # rejects speed="fast" outright, Opus 4.8 does from 2026-11-30
+                # rejects speed="fast" outright, Opus 4.8 does since 2026-11-30
                 # — or an org without access; an unrecognised beta 400 names
                 # the fast-mode flag): learn once for the session, drop it,
                 # retry at standard speed. A WARNING, not tool_info: the run

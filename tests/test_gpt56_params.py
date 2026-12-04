@@ -27,9 +27,11 @@ from tests.test_gpt6_params import _ReqHost, _UIHost
 
 TERRA = "gpt-5.6-terra"
 # tier -> (input, output, cached_input, cache_write) per M, pricing page 2026-09-06
+# — sol re-read 2026-12-04: its $4 / $20 promotion (2026-08-21, "at least
+# through November 21, 2026") is over, the list price is $5 / $30
 TIERS = {
     "gpt-5.6-terra": (2.00, 12.00, 0.20, 2.50),
-    "gpt-5.6-sol": (4.00, 20.00, 0.40, 5.00),
+    "gpt-5.6-sol": (5.00, 30.00, 0.50, 6.25),
     "gpt-5.6-luna": (0.20, 1.20, 0.02, 0.25),
 }
 RUNGS = ["none", "low", "medium", "high", "xhigh", "max"]

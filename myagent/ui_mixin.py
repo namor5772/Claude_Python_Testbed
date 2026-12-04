@@ -522,8 +522,9 @@ class UIMixin(PaneNotesMixin):
                     self._thinking_mode_var.set(self._anthropic_mode_coerce(current, values))
                 # Sync state from thinking_mode (may pack temp after combo)
                 self._on_thinking_mode_changed()
-                # Fast checkbox — only the fast-capable Opus tiers (4.8 / 5 /
-                # 5.5, all of which reject temperature, so it always lands
+                # Fast checkbox — only the fast-capable tiers (Opus 5 / 5.5,
+                # Fable / Mythos 5.2 — Opus 4.8 lost fast mode on 2026-11-30;
+                # all of them reject temperature, so it always lands
                 # right after the mode combo). The stored fast_mode value
                 # survives while the box is hidden — like temperature — and
                 # the request builder gates on _anthropic_fast_active, so a
@@ -835,13 +836,15 @@ class UIMixin(PaneNotesMixin):
     def _anthropic_supports_fast_mode(self, model_id=None):
         """True for Anthropic models that serve fast mode (speed="fast" for up
         to 2.5x output speed at 2x the per-token price; constants.py's
-        ANTHROPIC_FAST_MODE_BETA comment has the dates) — Opus 4.8, Opus 5
-        and Opus 5.5, version-parsed as Opus >= (4, 8), and since 2026-11-10
-        Claude Fable 5.2 / Mythos 5.2, parsed as Fable / Mythos >= (5, 2)
-        (the fast-mode page lists exactly those; 5.1 and 5 have no fast
-        mode) — so a later Opus or Fable keeps the Fast checkbox without a
-        new entry. Opus 4.7 rejects speed="fast" outright and 4.6 silently
-        runs standard — both below the gate. A dated snapshot's date in the
+        ANTHROPIC_FAST_MODE_BETA comment has the dates) — Opus 5 and Opus
+        5.5, version-parsed as Opus >= (5, 0), and since 2026-11-10 Claude
+        Fable 5.2 / Mythos 5.2, parsed as Fable / Mythos >= (5, 2) (the
+        fast-mode page lists exactly those; 5.1 and 5 have no fast mode) —
+        so a later Opus or Fable keeps the Fast checkbox without a new
+        entry. The Opus floor was (4, 8) until 2026-12-04: Opus 4.8's fast
+        mode was removed on 2026-11-30 and speed="fast" is a 400 there now
+        (probed live), as it always was on 4.7; 4.6 silently runs standard
+        — all below the gate. A dated snapshot's date in the
         minor slot does not count (claude-opus-4-20250514 is a retired 4.0,
         not a 4.<date>; a dated 5.2 snapshot clamps to minor 0 and would
         FAIL the Fable gate — none is served, and the Opus rule has the same
@@ -851,7 +854,7 @@ class UIMixin(PaneNotesMixin):
         if self.provider != "Anthropic":
             return False
         mid = model_id or self.model or ""
-        for families, floor in ((("claude-opus-",), (4, 8)),
+        for families, floor in ((("claude-opus-",), (5, 0)),
                                 (("claude-fable-", "claude-mythos-"), (5, 2))):
             version = self._parse_claude_major_minor(mid, families)
             if version is None:
@@ -1115,7 +1118,7 @@ class UIMixin(PaneNotesMixin):
         # Restore text verbosity
         self.text_verbosity = entry.get("text_verbosity", "medium")
         self._text_verbosity_var.set(self.text_verbosity.capitalize())
-        # Restore fast mode (Anthropic Opus 4.8+; an entry saved before the
+        # Restore fast mode (Anthropic Opus 5+ / Fable 5.2; an entry saved before the
         # checkbox existed loads with it off). The var is getattr-guarded for
         # the bare test hosts that predate it — the real App always has it.
         self.fast_mode = bool(entry.get("fast_mode", False))

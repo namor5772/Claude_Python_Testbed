@@ -189,10 +189,12 @@ class TargetTests(unittest.TestCase):
                          {**UPGRADE_DEFAULT_TARGETS["Anthropic"], "fast": False})
         self.assertEqual(host(provider="OpenAI", model="gpt-5.6-terra")._upgrade_target(),
                          {"model": "gpt-6-astra", "level": "Max", "fast": False})
-        # Google's default since 2026-10-17: Gemini 4 Argon at High, the top of its ladder
+        # Google's default: Gemini 4 Carbon at High, the top of its ladder —
+        # since 2026-12-04, when the deprecated Argon (the default from
+        # 2026-10-17) left the picker and the price table
         self.assertEqual(host(provider="Google", model="gemini-3.8-flash")._upgrade_target(),
-                         {"model": "gemini-4-argon", "level": "High", "fast": False})
-        self.assertEqual(UPGRADE_DEFAULT_TARGETS["Google"], {"model": "gemini-4-argon", "level": "High"})
+                         {"model": "gemini-4-carbon", "level": "High", "fast": False})
+        self.assertEqual(UPGRADE_DEFAULT_TARGETS["Google"], {"model": "gemini-4-carbon", "level": "High"})
         # ...and a provider without a default gets None (the box stays disabled)
         self.assertIsNone(host(provider="xAI", model="grok-4.3")._upgrade_target())
 
@@ -262,7 +264,7 @@ class TargetTests(unittest.TestCase):
         self.assertEqual(host(upgrade_target=none)._upgrade_setup_draft(),
                          ({**none, "fast": False}, "none"))
         self.assertEqual(host(provider="Google")._upgrade_setup_draft(),
-                         ({"provider": "Google", "model": "gemini-4-argon", "level": "High",
+                         ({"provider": "Google", "model": "gemini-4-carbon", "level": "High",
                            "fast": False}, "default"))
         self.assertEqual(host(provider="xAI")._upgrade_setup_draft(),
                          ({"provider": "xAI", "model": "", "level": "", "fast": False}, "none"))
@@ -385,9 +387,13 @@ class LevelTests(unittest.TestCase):
 
     def test_google_xai_moonshot_and_ollama(self):
         self.assertEqual(self.levels("Google", "gemini-3.8-flash"), ["Off", "Low", "Medium", "High"])
-        # the Google default's level is a rung Argon offers (its ladder is low / medium / high)
-        self.assertEqual(self.levels("Google", "gemini-4-argon"), ["Off", "Low", "Medium", "High"])
-        self.assertIn(UPGRADE_DEFAULT_TARGETS["Google"]["level"], self.levels("Google", "gemini-4-argon"))
+        # the Google default's level is a rung Carbon offers (its ladder is
+        # low / medium / high — xhigh is a 400 on it, probed 2026-12-04; the
+        # deprecated Argon, the default until that day, had the same ladder)
+        for mid in ("gemini-4-carbon", "gemini-4-argon", "gemini-4-neon", "gemini-4-hydrogen"):
+            self.assertEqual(self.levels("Google", mid), ["Off", "Low", "Medium", "High"])
+        self.assertEqual(UPGRADE_DEFAULT_TARGETS["Google"]["model"], "gemini-4-carbon")
+        self.assertIn(UPGRADE_DEFAULT_TARGETS["Google"]["level"], self.levels("Google", "gemini-4-carbon"))
         self.assertEqual(self.levels("xAI", "grok-4.7"), ["Low", "Medium", "High", "Xhigh"])
         self.assertEqual(self.levels("xAI", "grok-4.3")[0], "None")
         self.assertEqual(self.levels("xAI", "grok-4.20-0309-non-reasoning"), [])   # no knob
@@ -447,7 +453,7 @@ class ParamTests(unittest.TestCase):
         self.assertEqual((p["thinking_enabled"], p["thinking_effort"], p["thinking_mode"]),
                          (True, "high", "high"))
         self.assertFalse(self.params("Google", "gemini-3.8-flash", "Off")["thinking_enabled"])
-        a = self.params("Google", "gemini-4-argon", "High")   # the Google default, as the wire sees it
+        a = self.params("Google", "gemini-4-carbon", "High")   # the Google default, as the wire sees it
         self.assertEqual((a["thinking_enabled"], a["thinking_effort"]), (True, "high"))
 
     def test_a_budget_preset_sets_the_budget(self):
@@ -542,14 +548,14 @@ class SwitchTests(unittest.TestCase):
         # The upgrade's OWN speed (its target's `fast`, 2026-11-10) decides:
         # a fast-capable model asked for fast with no FAST row would be
         # unpriced for this run however ordinary its standard row...
-        h = host(model="claude-opus-4-8", fast_mode=True)
+        h = host(model="claude-opus-5", fast_mode=True)
         with mock.patch.dict("myagent.streaming_mixin.ANTHROPIC_FAST_PRICING", {}, clear=True):
             h._upgrade_apply({"model": "claude-opus-5-5", "level": "High", "fast": True})
         _upgraded, warning = drained(h.queue)
         self.assertIn("no row in the ANTHROPIC_FAST_PRICING", warning["content"])
         # ...while the instruction's own Fast tick no longer rides along: a
         # target without `fast` runs standard, whatever fast_mode says.
-        h = host(model="claude-opus-4-8", fast_mode=True)
+        h = host(model="claude-opus-5", fast_mode=True)
         with mock.patch.dict("myagent.streaming_mixin.ANTHROPIC_FAST_PRICING", {}, clear=True):
             h._upgrade_apply({"model": "claude-opus-5-5", "level": "High"})
         self.assertEqual(len(drained(h.queue)), 1)              # the ⬆ line alone

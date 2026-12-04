@@ -15,11 +15,11 @@ GEMINI_FLASH_PROMO = {"input": 0.75 / 1_000_000, "output": 3.75 / 1_000_000,
                       "cache_read": 0.075 / 1_000_000}
 GEMINI_FLASH_STICKER = {"input": 1.50 / 1_000_000, "output": 7.50 / 1_000_000,
                         "cache_read": 0.15 / 1_000_000}
-# Gemini 4 Argon's launch rate ("through November 30, 2026") and sticker.
-GEMINI_ARGON_LAUNCH = {"input": 2.00 / 1_000_000, "output": 10.00 / 1_000_000,
-                       "cache_read": 0.10 / 1_000_000}
-GEMINI_ARGON_STICKER = {"input": 4.00 / 1_000_000, "output": 20.00 / 1_000_000,
-                        "cache_read": 0.20 / 1_000_000}
+# Gemini 4 Carbon's card — $4 / $20, cached $0.20, the rate the deprecated
+# Argon ended on (its own row, a DatedPrice with a launch rate through
+# 2026-11-30, left the table on 2026-12-04).
+GEMINI_CARBON = {"input": 4.00 / 1_000_000, "output": 20.00 / 1_000_000,
+                 "cache_read": 0.20 / 1_000_000}
 
 
 class TestGetPricing(unittest.TestCase):
@@ -95,6 +95,14 @@ class TestGetPricing(unittest.TestCase):
         ("Anthropic", "claude-opus-4-1"): None,
         ("Anthropic", "claude-sonnet-4-5"): None,
         ("Anthropic", "claude-sonnet-4-5-20250929"): None,
+        # ...and Opus 4.5 on 2026-12-04 (deprecated 2026-11-23, retires
+        # 2027-01-22 → claude-opus-5-5): no "claude-opus-4" family row
+        # exists, so it is unpriced, not priced by a neighbour
+        ("Anthropic", "claude-opus-4-5"): None,
+        ("Anthropic", "claude-opus-4-5-20251101"): None,
+        ("Anthropic", "claude-opus-4-6"): {
+            "input": 5e-06, "output": 2.5e-05,
+            "cache_write": 6.25e-06, "cache_read": 5e-07},
         ("Anthropic", "totally-unknown-xyz"): None,
         # OpenAI/Gemini gained a cache_read key on 2026-07-31 (their caching is
         # automatic, so the discount was always billed — it just wasn't
@@ -109,11 +117,45 @@ class TestGetPricing(unittest.TestCase):
         # are the only OpenAI results with a cache_write key. Pricing page
         # re-read 2026-09-06 (the 5.6 rows had been 3-tuples, under-pricing
         # every 5.6 cache write by 25%).
-        ("OpenAI", "gpt-5.6-sol"): {"input": 4.00 / 1_000_000,
-                                    "output": 20.00 / 1_000_000,
-                                    "cache_read": 0.40 / 1_000_000,
-                                    "cache_write": 5.00 / 1_000_000},
+        # sol again, 2026-12-04: the $4/$20 was PROMOTIONAL ("at least
+        # through November 21, 2026", the changelog of 2026-08-21) and has
+        # ended — the pricing page and the model page read $5 / $30, cached
+        # $0.50, write $6.25.
+        ("OpenAI", "gpt-5.6-sol"): {"input": 5.00 / 1_000_000,
+                                    "output": 30.00 / 1_000_000,
+                                    "cache_read": 0.50 / 1_000_000,
+                                    "cache_write": 6.25 / 1_000_000},
         ("OpenAI", "gpt-5.6-unknown-tier"): None,
+        # GPT-6.2 Astra / Sol (released 2026-11-17, rows added 2026-12-04 —
+        # the pricing audit found both in the picker, unpriced): astra is
+        # CHEAPER than gpt-6-astra, sol is gpt-6.1-sol's card. Neither is a
+        # prefix of the other family's rows.
+        ("OpenAI", "gpt-6.2-astra"): {"input": 8.00 / 1_000_000, "output": 40.00 / 1_000_000,
+                                      "cache_read": 0.40 / 1_000_000,
+                                      "cache_write": 10.00 / 1_000_000},
+        ("OpenAI", "gpt-6.2-sol"): {"input": 2.00 / 1_000_000, "output": 10.00 / 1_000_000,
+                                    "cache_read": 0.10 / 1_000_000,
+                                    "cache_write": 2.50 / 1_000_000},
+        # The Healthcare configurations (2026-11-24): the 6.2 pair bills its
+        # base model's card and prices by the base prefix; the two OLDER ones
+        # list no cache-write price, so each has a 3-tuple row of its own —
+        # without it the base row's write rate would apply.
+        ("OpenAI", "gpt-6.2-astra-healthcare"): {"input": 8.00 / 1_000_000,
+                                                 "output": 40.00 / 1_000_000,
+                                                 "cache_read": 0.40 / 1_000_000,
+                                                 "cache_write": 10.00 / 1_000_000},
+        ("OpenAI", "gpt-6.2-sol-healthcare"): {"input": 2.00 / 1_000_000,
+                                               "output": 10.00 / 1_000_000,
+                                               "cache_read": 0.10 / 1_000_000,
+                                               "cache_write": 2.50 / 1_000_000},
+        ("OpenAI", "gpt-6-astra-healthcare"): {"input": 10.00 / 1_000_000,
+                                               "output": 50.00 / 1_000_000,
+                                               "cache_read": 1.00 / 1_000_000},
+        ("OpenAI", "gpt-6.1-sol-healthcare"): {"input": 2.00 / 1_000_000,
+                                               "output": 10.00 / 1_000_000,
+                                               "cache_read": 0.10 / 1_000_000},
+        # ...and an unknown 6.2 tier is unpriced (no family row)
+        ("OpenAI", "gpt-6.2-terra"): None,
         ("OpenAI", "gpt-6-astra"): {"input": 10.00 / 1_000_000,
                                     "output": 50.00 / 1_000_000,
                                     "cache_read": 1.00 / 1_000_000,
@@ -176,8 +218,19 @@ class TestGetPricing(unittest.TestCase):
         # "gemini-3" fallback entry — and its row STAYS although the tier was
         # deprecated 2026-10-17 (picker-hidden): deleting a Google row would
         # route a pinned run to that catch-all, mispriced rather than unpriced.
-        ("Google", "gemini-3.5-flash"): {"input": 1.5e-06, "output": 9e-06,
-                                         "cache_read": 1.5e-07},
+        # Since 2026-12-04 the row holds 3.6 Flash's DatedPrice — Google
+        # routes the id to gemini-3.6-flash — so it is in DATED_CASES below.
+        # Gemini 4 (2026-12-04): Carbon / Neon / Hydrogen each have a row;
+        # the deprecated Argon's left (routed to Carbon from 2026-12-15), and
+        # with no "gemini-4" catch-all it and any later 4.x id are unpriced.
+        ("Google", "gemini-4-carbon"): GEMINI_CARBON,
+        ("Google", "gemini-4-neon"): {"input": 3.00 / 1_000_000, "output": 15.00 / 1_000_000,
+                                      "cache_read": 0.15 / 1_000_000},
+        ("Google", "gemini-4-hydrogen"): {"input": 1.50 / 1_000_000,
+                                          "output": 7.50 / 1_000_000,
+                                          "cache_read": 0.075 / 1_000_000},
+        ("Google", "gemini-4-argon"): None,
+        ("Google", "gemini-4-xenon"): None,
         # ...and gemini-3.5-flash-lite must not match gemini-3.5-flash (longer
         # prefix wins). The floating gemini-flash-lite-latest alias resolved
         # to it on 2026-08-25 (it had been 3.1-flash-lite at $0.25/$1.50).
@@ -212,15 +265,16 @@ class TestGetPricing(unittest.TestCase):
         # at $0.50/M + 81 out = $0.001268)
         ("xAI", "grok-4.7"): {"input": 2e-06, "output": 6e-06},
         ("xAI", "grok-4.20-multi-agent-0309"): {"input": 1.25e-06, "output": 2.5e-06},
-        ("xAI", "grok-build-0.1"): {"input": 1e-06, "output": 2e-06},
-        # Aliases (live catalog 2026-07-17, re-checked 2026-08-18 and
-        # 2026-09-23): grok-code-fast-1 folds into grok-build-0.1's price;
-        # grok-latest floats — grok-4.3 until 2026-08, grok-4.6 then,
-        # grok-4.7 since 2026-09 (the response's model field says so) — so
-        # its row tracks the current target; the longer grok-build-latest
-        # entry (re-aliased to grok-4.5) must win over the cheaper
-        # grok-build prefix.
-        ("xAI", "grok-code-fast-1"): {"input": 1e-06, "output": 2e-06},
+        # grok-build-0.1 and its grok-code-fast aliases are gone (2026-12-04:
+        # absent from the listing and the docs, a 404 on every one of the
+        # ids) — their $1 / $2 rows left, like every retired xAI family
+        ("xAI", "grok-build-0.1"): None,
+        ("xAI", "grok-code-fast-1"): None,
+        # Aliases: grok-latest floats — grok-4.3 until 2026-08, grok-4.6
+        # then, grok-4.7 since 2026-09 (the response's model field says so,
+        # again on 2026-12-04) — so its row tracks the current target;
+        # grok-build-latest (re-aliased to grok-4.5) keeps its own row now
+        # that the grok-build prefix it used to out-rank is gone.
         ("xAI", "grok-latest"): {"input": 2e-06, "output": 6e-06},
         ("xAI", "grok-build-latest"): {"input": 2e-06, "output": 6e-06},
         # Retired families are no longer priced (the API rejects their ids)
@@ -268,20 +322,24 @@ class TestGetPricing(unittest.TestCase):
         ("Google", "gemini-3.7-flash", date(2027, 1, 1)): GEMINI_FLASH_STICKER,
         ("Google", "gemini-3.6-flash", date(2026, 12, 31)): GEMINI_FLASH_PROMO,
         ("Google", "gemini-3.6-flash", date(2027, 1, 1)): GEMINI_FLASH_STICKER,
-        # Gemini 4 Argon (found served 2026-10-17): its own launch rate,
-        # "through November 30, 2026", then the $4/$20 sticker — a second
-        # DatedPrice with a different boundary from the Flash promo's.
-        ("Google", "gemini-4-argon", date(2026, 10, 17)): GEMINI_ARGON_LAUNCH,
-        ("Google", "gemini-4-argon", date(2026, 11, 30)): GEMINI_ARGON_LAUNCH,
-        ("Google", "gemini-4-argon", date(2026, 12, 1)): GEMINI_ARGON_STICKER,
+        # gemini-3.5-flash (deprecated, picker-hidden) bills as the 3.6 Flash
+        # Google routes it to (response.model_version said so on 2026-12-04)
+        # — the same DatedPrice, not its old $1.50 / $9.00.
+        ("Google", "gemini-3.5-flash", date(2026, 12, 4)): GEMINI_FLASH_PROMO,
+        ("Google", "gemini-3.5-flash", date(2026, 12, 31)): GEMINI_FLASH_PROMO,
+        ("Google", "gemini-3.5-flash", date(2027, 1, 1)): GEMINI_FLASH_STICKER,
+        # Gemini 4 Carbon's launch rate ended 2026-11-30, before its row
+        # existed: a plain row, the same on every date.
+        ("Google", "gemini-4-carbon", date(2026, 12, 4)): GEMINI_CARBON,
+        ("Google", "gemini-4-carbon", date(2030, 1, 1)): GEMINI_CARBON,
         # The floating alias resolves to 3.8-flash (verified live 2026-09-16;
         # it was 3.7-flash on 2026-08-25) and must NOT prefix-match the
         # cheaper bare "gemini-3" entry.
         ("Google", "gemini-flash-latest", date(2026, 12, 31)): GEMINI_FLASH_PROMO,
         ("Google", "gemini-flash-latest", date(2027, 1, 1)): GEMINI_FLASH_STICKER,
         # A plain-tuple entry ignores `today` entirely.
-        ("Google", "gemini-3.5-flash", date(2030, 1, 1)): {
-            "input": 1.5e-06, "output": 9e-06, "cache_read": 1.5e-07},
+        ("Google", "gemini-3.5-flash-lite", date(2030, 1, 1)): {
+            "input": 3e-07, "output": 2.5e-06, "cache_read": 3e-08},
         ("Anthropic", "claude-sonnet-5", date(2030, 1, 1)): {
             "input": 2e-06, "output": 1e-05,
             "cache_write": 2.5e-06, "cache_read": 2.0000000000000002e-07},
@@ -325,9 +383,25 @@ class TestUnpricedModelWarning(unittest.TestCase):
     def test_priced_models_are_silent(self):
         for provider, model in (("OpenAI", "gpt-6-sol"), ("OpenAI", "gpt-6-luna"),
                                 ("OpenAI", "gpt-6-astra"), ("Anthropic", "claude-fable-5-1"),
-                                ("Moonshot", "kimi-k3")):
+                                ("Moonshot", "kimi-k3"),
+                                # the rows of 2026-12-04
+                                ("OpenAI", "gpt-6.2-astra"), ("OpenAI", "gpt-6.2-sol"),
+                                ("OpenAI", "gpt-6.2-sol-healthcare"),
+                                ("OpenAI", "gpt-6-astra-healthcare"),
+                                ("Google", "gemini-4-carbon"), ("Google", "gemini-4-neon"),
+                                ("Google", "gemini-4-hydrogen")):
             with self.subTest(provider=provider, model=model):
                 self.assertIsNone(StreamingMixin._unpriced_model_warning(provider, model))
+
+    def test_the_models_that_left_on_2026_12_04_warn(self):
+        # Retired by their providers' announcements: a pinned run is told it
+        # has no price row (xAI's grok-build never warns — its API reports
+        # the cost itself, and the id is a 404 anyway).
+        for provider, model in (("Google", "gemini-4-argon"),
+                                ("Anthropic", "claude-opus-4-5-20251101")):
+            with self.subTest(provider=provider, model=model):
+                self.assertIsNotNone(StreamingMixin._unpriced_model_warning(provider, model))
+        self.assertIsNone(StreamingMixin._unpriced_model_warning("xAI", "grok-build-0.1"))
 
     def test_catch_all_row_is_the_generic_warnings_business(self):
         # gemini-3-something prices by the bare "gemini-3" row: not unpriced
@@ -415,7 +489,8 @@ class TestLongContextCard(unittest.TestCase):
                                 ("OpenAI", "gpt-5.4-mini"),      # its own row, no card
                                 ("OpenAI", "gpt-5.2"),
                                 ("Google", "gemini-3.8-flash"),
-                                ("Google", "gemini-4-argon")):
+                                ("Google", "gemini-4-carbon"),
+                                ("Google", "gemini-4-neon")):
             with self.subTest(model=model):
                 big = StreamingMixin._get_pricing(provider, model, prompt_tokens=900_000)
                 self.assertEqual(big, StreamingMixin._get_pricing(provider, model))
@@ -427,6 +502,16 @@ class TestLongContextCard(unittest.TestCase):
         # tiers still without a cached key, a dated snapshot by its prefix.
         cases = {
             "gpt-6-astra": {"input": 20.00, "output": 75.00, "cache_read": 2.00, "cache_write": 25.00},
+            # 2026-12-04: the gpt-6.2 cards, the Healthcare configurations
+            # (the 6.2 pair by its base prefix, the two older ones by
+            # 3-tuple cards of their own) and gpt-5.6-sol at its list price
+            "gpt-6.2-astra": {"input": 16.00, "output": 60.00, "cache_read": 0.80, "cache_write": 20.00},
+            "gpt-6.2-sol": {"input": 4.00, "output": 15.00, "cache_read": 0.20, "cache_write": 5.00},
+            "gpt-6.2-astra-healthcare": {"input": 16.00, "output": 60.00, "cache_read": 0.80,
+                                         "cache_write": 20.00},
+            "gpt-6-astra-healthcare": {"input": 20.00, "output": 75.00, "cache_read": 2.00},
+            "gpt-6.1-sol-healthcare": {"input": 4.00, "output": 15.00, "cache_read": 0.20},
+            "gpt-5.6-sol": {"input": 10.00, "output": 45.00, "cache_read": 1.00, "cache_write": 12.50},
             "gpt-6.1-terra": {"input": 2.00, "output": 7.50, "cache_read": 0.10, "cache_write": 2.50},
             "gpt-5.6-terra": {"input": 4.00, "output": 18.00, "cache_read": 0.40, "cache_write": 5.00},
             "gpt-5.5": {"input": 10.00, "output": 45.00, "cache_read": 1.00},

@@ -77,9 +77,15 @@ class TestParseLanguageModels(unittest.TestCase):
     def test_ids_are_the_served_language_models_sorted(self):
         ids, _caps = XAIMixin._parse_xai_language_models(LISTING)
         self.assertEqual(ids, LIVE_IDS)
-        # ...which the offline fallback list must mirror 1:1 (as a set — the
-        # fallback is curated, default first, the fetched list sorted).
-        self.assertEqual(set(ids), set(XAI_FALLBACK_MODELS))
+        # ...which the offline fallback list mirrors (as a set — the fallback
+        # is curated, default first, the fetched list sorted), less
+        # grok-build-0.1: this fixture is the 2026-10-17 listing, and that id
+        # has left the live one since (a 404 with its aliases on 2026-12-04,
+        # gone from the fallback and the price table). It stays in the
+        # fixture as the parser's example of a model listed WITHOUT a
+        # capabilities block.
+        self.assertEqual(set(ids) - {"grok-build-0.1"}, set(XAI_FALLBACK_MODELS))
+        self.assertNotIn("grok-build-0.1", XAI_FALLBACK_MODELS)
 
     def test_records_carry_ladder_and_vision(self):
         _ids, caps = XAIMixin._parse_xai_language_models(LISTING)

@@ -99,7 +99,10 @@ class QuietStyle(unittest.TestCase):
 
     def test_seeds(self):
         for mid, expected in (("gemini-4-argon", "budget0"),   # minimal a 400, budget 0 accepted (2026-10-17)
-                              ("gemini-4-neon", "minimal"),     # an unlisted 4.x: starts at the top
+                              # the three tiers of 2026-11, probed 2026-12-04: the same rung
+                              ("gemini-4-carbon", "budget0"), ("gemini-4-neon", "budget0"),
+                              ("gemini-4-hydrogen", "budget0"),
+                              ("gemini-4-xenon", "minimal"),    # an unlisted 4.x: starts at the top
                               ("gemini-3.8-flash", "budget0"), ("gemini-3.7-flash", "budget0"),
                               ("gemini-flash-latest", "budget0"), ("gemini-3.1-pro-preview", "low"),
                               ("gemini-3.1-pro-preview-customtools", "low"), ("gemini-pro-latest", "low"),
@@ -160,6 +163,11 @@ class LiveCallLadder(unittest.TestCase):
         self.assertIn("a few thinking tokens remain", describe("budget0"))
         self.assertIn("no thinking tokens on this tier", describe("budget0", "gemini-2.5-flash"))
         self.assertIn("no thinking tokens on this tier", describe("budget0", "gemini-4-argon-20261013"))
+        # 2026-12-04: Carbon idles at 0 like Argon; Neon and Hydrogen keep a
+        # floor (128 and 59 thoughts on the probe), so they get the floor words
+        self.assertIn("no thinking tokens on this tier", describe("budget0", "gemini-4-carbon"))
+        self.assertIn("a few thinking tokens remain", describe("budget0", "gemini-4-neon"))
+        self.assertIn("a few thinking tokens remain", describe("budget0", "gemini-4-hydrogen"))
         # The Debug dump reads the same words
         self.assertEqual(h._gemini_quiet_describe("budget0", h.model),
                          "thinking_budget=0 (no thinking tokens on this tier)")

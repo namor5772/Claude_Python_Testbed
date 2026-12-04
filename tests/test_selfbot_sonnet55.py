@@ -185,14 +185,20 @@ class RetirementTests(unittest.TestCase):
     def test_sonnet_4_5_is_hidden_from_both_pickers(self):
         self.assertIn("claude-sonnet-4-5", SelfBot.DEPRECATED_MODEL_PREFIXES)
         self.assertIn("claude-sonnet-4-5", c.ANTHROPIC_DEPRECATED_MODEL_PREFIXES)
+        # Opus 4.5 followed on 2026-12-04 (deprecated 2026-11-23, retires
+        # 2027-01-22): hidden from both pickers, its shared price row gone.
+        self.assertIn("claude-opus-4-5", SelfBot.DEPRECATED_MODEL_PREFIXES)
+        self.assertIn("claude-opus-4-5", c.ANTHROPIC_DEPRECATED_MODEL_PREFIXES)
+        self.assertNotIn("claude-opus-4-5", c.ANTHROPIC_PRICING)
         app = _app()
         served = [SimpleNamespace(id=m, display_name=m, max_tokens=64000) for m in (
             SONNET55, SONNET45, "claude-opus-4-5-20251101", "claude-haiku-4-5-20251001")]
         app.client = SimpleNamespace(models=SimpleNamespace(
             list=lambda limit: SimpleNamespace(data=served)))
         self.assertEqual(app._fetch_available_models(),
-                         [SONNET55, "claude-opus-4-5-20251101", "claude-haiku-4-5-20251001"])
+                         [SONNET55, "claude-haiku-4-5-20251001"])
         self.assertEqual(app._anthropic_output_caps[SONNET45], 64000)   # the cap is kept for a pinned run
+        self.assertEqual(app._anthropic_output_caps["claude-opus-4-5-20251101"], 64000)
 
     def test_the_wiring_of_a_pinned_sonnet_4_5_stays(self):
         app = _app(SONNET45)
