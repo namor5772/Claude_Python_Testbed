@@ -1,0 +1,410 @@
+================================================================================
+  MyAgent.py - Models, their settings and their costs
+  Written 2026-12-05 from myagent/constants.py (price tables as audited
+  2026-12-04) and the settings helpers in myagent/ui_mixin.py,
+  openai_mixin.py, xai_mixin.py and kimi_mixin.py.
+  All prices in USD per million tokens ("/mio").
+================================================================================
+
+HOW TO READ THIS
+
+  Each model has one block:
+
+    Thinking / Reasoning   the values the editor's box offers for that model
+    Temp                   0.0 - 1.0 where the model takes a temperature;
+                           "not sent" where the provider rejects it
+    Price lines            Input / Output, then the cache rates
+
+  A thinking level does NOT change the price per token. A higher level makes
+  the model produce more thinking tokens, and those are billed at the OUTPUT
+  rate. So "Thinking=low" and "Thinking=max" have the same rates below and a
+  different bill. Temperature never changes the cost.
+
+  Only three settings or conditions change the rate itself, and each has its
+  own price line where it applies:
+    - Fast (Anthropic checkbox): 2x every rate
+    - Long prompt: a second rate card once the prompt passes a threshold
+    - A dated promotion (Gemini Flash, through 2026-12-31)
+
+  Which models are listed: each provider's curated picker list, plus every
+  other model that has a price row and is not retired. The picker itself is
+  filled from each provider's live listing at startup, so it can show a
+  model that is newer than this file (it would run with a "no pricing row"
+  warning until a row is added).
+
+
+================================================================================
+  ANTHROPIC
+================================================================================
+
+  Thinking box values:
+    Off       thinking switched off
+    Adaptive  thinking on, no effort sent - the model's own default effort
+    Low / Medium / High / Xhigh / Max   thinking on at that effort
+  Cache write = 5-minute write. Server-side web search adds $10 per 1,000
+  searches on any model.
+
+claude-fable-5-2                                  (the Model upgrade default)
+  Thinking = Adaptive | Low | Medium | High | Xhigh | Max   (no Off: always on)
+  Temp     = not sent
+  Fast     = checkbox offered
+  Standard : Input $8.00/mio, Out $40.00/mio, cache write $10.00, cache read $0.20
+  Fast=on  : Input $16.00/mio, Out $80.00/mio, cache write $20.00, cache read $0.40
+
+claude-fable-5-1
+  Thinking = Adaptive | Low | Medium | High | Xhigh | Max   (no Off: always on)
+  Temp     = not sent
+  Standard : Input $10.00/mio, Out $50.00/mio, cache write $12.50, cache read $0.25
+
+claude-fable-5
+  Thinking = Adaptive | Low | Medium | High | Xhigh | Max   (no Off: always on)
+  Temp     = not sent
+  Standard : Input $10.00/mio, Out $50.00/mio, cache write $12.50, cache read $1.00
+
+claude-opus-5-5
+  Thinking = Adaptive | Low | Medium | High | Xhigh | Max   (no Off: always on;
+             Adaptive runs at medium)
+  Temp     = not sent
+  Fast     = checkbox offered
+  Standard : Input $4.00/mio, Out $20.00/mio, cache write $5.00, cache read $0.20
+  Fast=on  : Input $8.00/mio, Out $40.00/mio, cache write $10.00, cache read $0.40
+
+claude-opus-5                                     (the picker default)
+  Thinking = Off | Adaptive | Low | Medium | High | Xhigh | Max
+             (Adaptive runs at high)
+  Temp     = not sent
+  Fast     = checkbox offered (a research preview: this key's fast limit on
+             it is 0, so a run goes on at standard speed and price)
+  Standard : Input $5.00/mio, Out $25.00/mio, cache write $6.25, cache read $0.50
+  Fast=on  : Input $10.00/mio, Out $50.00/mio, cache write $12.50, cache read $1.00
+
+claude-opus-4-8
+  Thinking = Off | Adaptive | Low | Medium | High | Xhigh | Max
+  Temp     = not sent
+  Standard : Input $5.00/mio, Out $25.00/mio, cache write $6.25, cache read $0.50
+  (fast mode was removed from this model on 2026-11-30)
+
+claude-opus-4-7                                   (priced; not in the curated list)
+  Thinking = Off | Adaptive | Low | Medium | High | Xhigh | Max
+  Temp     = not sent
+  Standard : Input $5.00/mio, Out $25.00/mio, cache write $6.25, cache read $0.50
+
+claude-opus-4-6                                   (priced; not in the curated list)
+  Thinking = Off | Adaptive | Low | Medium | High | Max   (no Xhigh)
+  Temp     = 0.0 - 1.0 at Thinking=Off only; not sent while thinking
+  Standard : Input $5.00/mio, Out $25.00/mio, cache write $6.25, cache read $0.50
+
+claude-sonnet-5-5
+  Thinking = Off | Adaptive | Low | Medium | High | Xhigh | Max
+             (Off keeps short notes between tool calls)
+  Temp     = not sent
+  Standard : Input $2.00/mio, Out $10.00/mio, cache write $2.50, cache read $0.10
+
+claude-sonnet-5
+  Thinking = Off | Adaptive | Low | Medium | High | Xhigh | Max
+  Temp     = not sent
+  Standard : Input $2.00/mio, Out $10.00/mio, cache write $2.50, cache read $0.20
+
+claude-sonnet-4-6
+  Thinking = Off | Adaptive | Low | Medium | High | Max   (no Xhigh)
+  Temp     = 0.0 - 1.0 at Thinking=Off only; not sent while thinking
+  Standard : Input $3.00/mio, Out $15.00/mio, cache write $3.75, cache read $0.30
+
+claude-haiku-5-5
+  Thinking = Off | Adaptive | Low | Medium | High | Xhigh | Max
+             (Adaptive runs at medium)
+  Temp     = not sent
+  Prompt up to 100K tokens : Input $0.10/mio, Out $0.50/mio, cache write $0.125, cache read $0.01
+  Prompt over 100K tokens  : Input $0.50/mio, Out $2.50/mio, cache write $0.625, cache read $0.05
+  (the whole call moves to the second card; an ordinary agent run passes
+   100K within about a dozen calls)
+
+claude-haiku-4-5-20251001
+  Thinking = checkbox Off / On, with a budget of 1K | 4K | 8K | 16K | 32K tokens
+  Temp     = 0.0 - 1.0 with Thinking off only; not sent while thinking
+  Standard : Input $1.00/mio, Out $5.00/mio, cache write $1.25, cache read $0.10
+
+claude-mythos-5-2 / -5-1 / -5      (approved organisations only; priced like the
+                                    Fable model of the same number, the same
+                                    settings; Mythos 5.2 has the Fast rates too)
+
+
+================================================================================
+  OPENAI
+================================================================================
+
+  Reasoning box values: None | Low | Medium | High | Xhigh | Max, per model
+  as listed. Every model here also has Verbosity = Low | Medium | High, which
+  does not change the rates. Reasoning tokens are billed as output.
+  "Cached" = cached input (automatic). "Write" = 30-minute cache write, on
+  the models that bill one. Above 272K prompt tokens the whole call moves to
+  the long-prompt card.
+
+gpt-5.6-terra                                     (the picker default)
+  Reasoning = None | Low | Medium | High | Xhigh | Max
+  Temp      = 0.0 - 1.0 at Reasoning=None only
+  Standard     : Input $2.00/mio, Out $12.00/mio, cached $0.20, write $2.50
+  Prompt >272K : Input $4.00/mio, Out $18.00/mio, cached $0.40, write $5.00
+
+gpt-5.6-sol
+  Reasoning = None | Low | Medium | High | Xhigh | Max
+  Temp      = 0.0 - 1.0 at Reasoning=None only
+  Standard     : Input $5.00/mio, Out $30.00/mio, cached $0.50, write $6.25
+  Prompt >272K : Input $10.00/mio, Out $45.00/mio, cached $1.00, write $12.50
+
+gpt-5.6-luna
+  Reasoning = None | Low | Medium | High | Xhigh | Max
+  Temp      = 0.0 - 1.0 at Reasoning=None only
+  Standard     : Input $0.20/mio, Out $1.20/mio, cached $0.02, write $0.25
+  Prompt >272K : Input $0.40/mio, Out $1.80/mio, cached $0.04, write $0.50
+
+gpt-6.2-astra
+  Reasoning = Low | Medium | High | Xhigh | Max   (no None: always reasoning)
+  Temp      = not sent
+  Standard     : Input $8.00/mio, Out $40.00/mio, cached $0.40, write $10.00
+  Prompt >272K : Input $16.00/mio, Out $60.00/mio, cached $0.80, write $20.00
+
+gpt-6.2-sol
+  Reasoning = Low | Medium | High | Xhigh | Max   (no None: always reasoning)
+  Temp      = not sent
+  Standard     : Input $2.00/mio, Out $10.00/mio, cached $0.10, write $2.50
+  Prompt >272K : Input $4.00/mio, Out $15.00/mio, cached $0.20, write $5.00
+
+gpt-6-astra                                       (the Model upgrade default)
+  Reasoning = Low | Medium | High | Xhigh | Max   (no None: always reasoning)
+  Temp      = not sent
+  Standard     : Input $10.00/mio, Out $50.00/mio, cached $1.00, write $12.50
+  Prompt >272K : Input $20.00/mio, Out $75.00/mio, cached $2.00, write $25.00
+
+gpt-6.1-sol
+  Reasoning = Low | Medium | High | Xhigh | Max   (no None: always reasoning)
+  Temp      = not sent
+  Standard     : Input $2.00/mio, Out $10.00/mio, cached $0.10, write $2.50
+  Prompt >272K : Input $4.00/mio, Out $15.00/mio, cached $0.20, write $5.00
+
+gpt-6.1-terra
+  Reasoning = None | Low | Medium | High | Xhigh | Max
+  Temp      = 0.0 - 1.0 at Reasoning=None only
+  Standard     : Input $1.00/mio, Out $5.00/mio, cached $0.05, write $1.25
+  Prompt >272K : Input $2.00/mio, Out $7.50/mio, cached $0.10, write $2.50
+
+gpt-6-sol
+  Reasoning = None | Low | Medium | High | Xhigh | Max
+  Temp      = 0.0 - 1.0 at Reasoning=None only
+  Standard     : Input $2.00/mio, Out $10.00/mio, cached $0.20, write $2.50
+  Prompt >272K : Input $4.00/mio, Out $15.00/mio, cached $0.40, write $5.00
+
+gpt-6-luna
+  Reasoning = None | Low | Medium | High | Xhigh | Max
+  Temp      = 0.0 - 1.0 at Reasoning=None only
+  Standard     : Input $0.10/mio, Out $0.50/mio, cached $0.01, write $0.125
+  Prompt >272K : Input $0.20/mio, Out $0.75/mio, cached $0.02, write $0.25
+
+gpt-5.5
+  Reasoning = None | Low | Medium | High | Xhigh
+  Temp      = 0.0 - 1.0 at Reasoning=None only
+  Standard     : Input $5.00/mio, Out $30.00/mio, cached $0.50   (no write rate)
+  Prompt >272K : Input $10.00/mio, Out $45.00/mio, cached $1.00
+
+gpt-5.4
+  Reasoning = None | Low | Medium | High | Xhigh
+  Temp      = 0.0 - 1.0 at Reasoning=None only
+  Standard     : Input $2.50/mio, Out $15.00/mio, cached $0.25   (no write rate)
+  Prompt >272K : Input $5.00/mio, Out $22.50/mio, cached $0.50
+
+  --- priced, but not in the curated list (the live listing may offer them) ---
+
+gpt-5.5-pro
+  Reasoning = Medium | High | Xhigh
+  Temp      = not sent
+  Standard     : Input $30.00/mio, Out $180.00/mio   (no cached rate)
+  Prompt >272K : Input $60.00/mio, Out $270.00/mio
+
+gpt-5.4-pro
+  Reasoning = Medium | High | Xhigh
+  Temp      = not sent
+  Standard     : Input $30.00/mio, Out $180.00/mio   (no cached rate)
+  Prompt >272K : Input $60.00/mio, Out $270.00/mio
+
+gpt-5.4-mini
+  Reasoning = None | Low | Medium | High
+  Temp      = 0.0 - 1.0 at Reasoning=None only
+  Standard : Input $0.75/mio, Out $4.50/mio, cached $0.075   (one rate at any length)
+
+gpt-5.2
+  Reasoning = None | Low | Medium | High | Xhigh
+  Temp      = not offered (1.0 is sent at None)
+  Standard : Input $1.75/mio, Out $14.00/mio, cached $0.175
+
+gpt-5.2-pro
+  Reasoning = Medium | High | Xhigh
+  Temp      = not sent
+  Standard : Input $21.00/mio, Out $168.00/mio   (no cached rate)
+
+Healthcare configurations (promotional pricing at least through 2026-12-31;
+settings as their base model: Low..Max, no temperature)
+  gpt-6.2-astra-healthcare : as gpt-6.2-astra
+  gpt-6.2-sol-healthcare   : as gpt-6.2-sol
+  gpt-6-astra-healthcare   : Input $10.00/mio, Out $50.00/mio, cached $1.00 (no write rate)
+                             Prompt >272K: $20.00 / $75.00 / $2.00
+  gpt-6.1-sol-healthcare   : Input $2.00/mio, Out $10.00/mio, cached $0.10 (no write rate)
+                             Prompt >272K: $4.00 / $15.00 / $0.20
+
+
+================================================================================
+  GOOGLE (GEMINI)
+================================================================================
+
+  Thinking = checkbox Off / On, with a level of low | medium | high.
+  Temp     = 0.0 - 1.0 on every model, with thinking on or off.
+  Thinking tokens are billed at the output rate. "Off" sends the model's
+  quietest setting, and some models still think a little there - noted per
+  model. "Cached" = cached input (automatic). These are paid-tier prices.
+
+gemini-3.8-flash                                  (the picker default)
+  Thinking = Off | low | medium | high   (Off leaves a floor of about 50
+             thinking tokens a call)
+  Temp     = 0.0 - 1.0
+  Through 2026-12-31 (promotion) : Input $0.75/mio, Out $3.75/mio, cached $0.075
+  From 2027-01-01                : Input $1.50/mio, Out $7.50/mio, cached $0.15
+
+gemini-4-carbon                                   (the Model upgrade default)
+  Thinking = Off | low | medium | high   (Off = no thinking tokens)
+  Temp     = 0.0 - 1.0
+  Standard : Input $4.00/mio, Out $20.00/mio, cached $0.20
+
+gemini-4-neon
+  Thinking = Off | low | medium | high   (Off leaves a floor of thinking tokens)
+  Temp     = 0.0 - 1.0
+  Standard : Input $3.00/mio, Out $15.00/mio, cached $0.15
+
+gemini-4-hydrogen
+  Thinking = Off | low | medium | high   (Off leaves a floor of thinking tokens)
+  Temp     = 0.0 - 1.0
+  Standard : Input $1.50/mio, Out $7.50/mio, cached $0.075
+
+gemini-3.1-pro-preview
+  Thinking = Off | low | medium | high   (cannot stop thinking: Off runs at low)
+  Temp     = 0.0 - 1.0
+  Prompt up to 200K tokens : Input $2.00/mio, Out $12.00/mio, cached $0.20
+  Prompt over 200K tokens  : Input $4.00/mio, Out $18.00/mio, cached $0.40
+
+gemini-3.6-flash
+  Thinking = Off | low | medium | high   (Off = no thinking tokens)
+  Temp     = 0.0 - 1.0
+  Through 2026-12-31 (promotion) : Input $0.75/mio, Out $3.75/mio, cached $0.075
+  From 2027-01-01                : Input $1.50/mio, Out $7.50/mio, cached $0.15
+
+gemini-3.5-flash-lite
+  Thinking = Off | low | medium | high   (Off = no thinking tokens)
+  Temp     = 0.0 - 1.0
+  Standard : Input $0.30/mio, Out $2.50/mio, cached $0.03
+
+Floating aliases (same settings and price as the model each points to today)
+  gemini-pro-latest        -> gemini-3.1-pro-preview
+  gemini-flash-latest      -> gemini-3.8-flash
+  gemini-flash-lite-latest -> gemini-3.5-flash-lite
+
+
+================================================================================
+  xAI (GROK)
+================================================================================
+
+  Reasoning box values per model as listed. Temp = 0.0 - 1.0 on every model,
+  beside any reasoning level. Reasoning tokens are billed as output.
+  The rates below are the table's; MyAgent's cost line uses the exact cost
+  xAI reports per call, which also includes the cached-input discount
+  (cached input $0.20/mio; $0.30 on grok-4.5; $0.50 on grok-4.6 / 4.7) and
+  $0.005 per server-side tool call. A prompt above 200K tokens is billed at
+  double the input rate.
+
+grok-4.3                                          (the picker default)
+  Reasoning = None | Low | Medium | High | Xhigh
+  Temp      = 0.0 - 1.0
+  Standard : Input $1.25/mio, Out $2.50/mio
+
+grok-4.5
+  Reasoning = Low | Medium | High | Xhigh   (no None: always reasoning; xAI
+              runs Xhigh as High on this model)
+  Temp      = 0.0 - 1.0
+  Standard : Input $2.00/mio, Out $6.00/mio
+
+grok-4.6
+  Reasoning = Low | Medium | High | Xhigh   (no None: always reasoning)
+  Temp      = 0.0 - 1.0
+  Standard : Input $2.00/mio, Out $6.00/mio
+
+grok-4.7
+  Reasoning = Low | Medium | High | Xhigh   (no None: always reasoning)
+  Temp      = 0.0 - 1.0
+  Standard : Input $2.00/mio, Out $6.00/mio
+
+grok-4.20-0309-reasoning
+  Reasoning = no setting (it reasons at its own fixed level)
+  Temp      = 0.0 - 1.0
+  Standard : Input $1.25/mio, Out $2.50/mio
+
+Floating aliases (no reasoning setting: the target's default level runs)
+  grok-latest       -> grok-4.7 : Input $2.00/mio, Out $6.00/mio
+  grok-build-latest -> grok-4.5 : Input $2.00/mio, Out $6.00/mio
+
+
+================================================================================
+  MOONSHOT (KIMI)
+================================================================================
+
+  Reasoning = None | Low | High | Max on each model (there is no Medium).
+  Temp      = not sent on any Kimi model (fixed by the provider).
+  Reasoning tokens are billed as output. "Cache hit" = cached input.
+  A 5-minute cache write costs the same as plain input.
+
+kimi-k3.1-pro                                     (the picker default)
+  Reasoning = None | Low | High | Max
+  Temp      = not sent
+  Standard : Input $2.00/mio, Out $10.00/mio, cache hit $0.20
+
+kimi-k3
+  Reasoning = None | Low | High | Max
+  Temp      = not sent
+  Standard : Input $3.00/mio, Out $15.00/mio, cache hit $0.30
+
+kimi-k3.1-pro-highspeed                           (the same model, 2-3x faster)
+  Reasoning = None | Low | High | Max
+  Temp      = not sent
+  Standard : Input $4.00/mio, Out $20.00/mio, cache hit $0.20
+
+
+================================================================================
+  OLLAMA (LOCAL)
+================================================================================
+
+  Free: local inference, no price rows and no cost line.
+  Temp = 0.0 - 1.0 on every model.
+
+muse-glimmer:30b-mlx                              (the picker default)
+  Thinking = checkbox Off / On
+gemma4:26b-a4b-it-q4_K_M
+  Thinking = checkbox Off / On
+qwen3:32b-q4_K_M
+  Thinking = checkbox Off / On
+gpt-oss models (if installed)
+  Thinking = checkbox with a level of low | medium | high (cannot stop
+             thinking: Off runs at low)
+
+
+================================================================================
+  NOT LISTED
+================================================================================
+
+  Retired or retiring models are hidden from the picker and have no price
+  row: Claude Opus 4.5 and Sonnet 4.5, Gemini 4 Argon and Gemini 2.5, the
+  Kimi K2 line, grok-build-0.1, GPT-5.1 / 5.3 / 4.1 and the o-series. An
+  instruction pinned to one still runs while the provider serves it, with an
+  "unpriced" warning and no cost-log line.
+
+  The speech-to-text models behind the Mike button are priced per minute of
+  audio, not per token: see the VOICE INPUT section of MyAgent_Pricing.txt.
+
+  Source of truth: myagent/constants.py. The longer history of every rate is
+  in MyAgent_Pricing.txt.
+================================================================================

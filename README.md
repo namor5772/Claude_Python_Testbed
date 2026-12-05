@@ -1172,6 +1172,7 @@ Everything the apps share between machines lives in two OneDrive trees, both **o
 | `requirements.txt` | Core dependencies |
 | `Gemma3-tools.Modelfile` | The one Ollama tool-template graft left — Gemma 3 27B with tool calling (the Llama 3.2 Vision and Qwen2.5-VL grafts were retired 2026-10-18) |
 | `MyAgent_Pricing.txt` | The human-readable reference for the pricing tables in `myagent/constants.py` |
+| `MyAgent_Models_Settings_Costs.txt` | A snapshot report (2026-12-05): each model's offered thinking / reasoning and temperature settings beside its prices, per provider — hand-written from `myagent/constants.py` and the settings helpers, not regenerated automatically |
 | `MyAgent_Keyboard_Reference.txt` | Every keypress needed to operate MyAgent with the keyboard alone (2026-10-31): the three rules, the keys that work everywhere, Windows' own window keys, every window's Tab order and Alt+letter set, the Agent Request end words, how each window closes, fifteen walkthroughs, what only a mouse can do, the Mac caveats — the plain-text twin of the [Keyboard operation](#keyboard-operation-no-mouse-needed) tables, kept in step with them by hand |
 | `mcp_servers.example.json` | Tracked template for the gitignored `mcp_servers.json` |
 | `docs/selfbot-tool-audit.html` | An HTML audit of SelfBot's tool system — every tool call traced schema → dispatch → handler |
