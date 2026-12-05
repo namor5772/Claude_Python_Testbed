@@ -5509,8 +5509,18 @@ class App(MCPMixin, GmailMixin, ProtonMailMixin, OutlookMixin, DocumentMixin, Fi
             tools.extend(outlook_tools)
         if self.exit_enabled.get():
             tools.extend(copy.deepcopy(EXIT_TOOLS))
-        # Add get_skill tool if any on-demand skills exist
-        od_names = [n for n, s in self.skills.items() if s.get("mode") == "on_demand"]
+        # Add get_skill tool if any on-demand skills exist. The names it
+        # offers are fixed for the length of a reply (2026-12-05), like the
+        # system prompt that lists them: the tool list heads the cached
+        # prefix, so a skill whose mode a manage_skills call changed
+        # mid-reply re-wrote the whole prompt cache on the next call and
+        # dropped every earlier thinking block. get_skill itself reads the
+        # live skills, so a skill made on demand mid-reply is still returned.
+        frozen_names = getattr(self, "_run_get_skill_names", None)
+        if frozen_names is not None:
+            od_names = list(frozen_names)
+        else:
+            od_names = [n for n, s in self.skills.items() if s.get("mode") == "on_demand"]
         if od_names:
             tools.append({
                 "name": "get_skill",
@@ -6560,6 +6570,10 @@ class App(MCPMixin, GmailMixin, ProtonMailMixin, OutlookMixin, DocumentMixin, Fi
             # does (_build_system_prompt says why) — a skill or prompt changed
             # by a tool mid-reply reaches the next message. Let go in finally.
             self._freeze_system_prompt()
+            # ...and the names get_skill offers, which the tool list carries
+            # ahead of that prompt (_get_tools says why).
+            self._run_get_skill_names = [n for n, s in self.skills.items()
+                                         if s.get("mode") == "on_demand"]
 
             # Only emit label upfront if thinking is disabled
             label_emitted = False
@@ -7090,6 +7104,7 @@ class App(MCPMixin, GmailMixin, ProtonMailMixin, OutlookMixin, DocumentMixin, Fi
             self.queue.put({"type": "error", "content": str(e)})
         finally:
             self._thaw_system_prompt()
+            self._run_get_skill_names = None
             # This reply's working time joins the session's (the cost log's
             # TIME field): wall-clock minus the dialog waits, as in MyAgent.
             if self._reply_started is not None:

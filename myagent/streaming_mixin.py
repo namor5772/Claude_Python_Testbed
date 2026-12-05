@@ -635,7 +635,21 @@ class StreamingMixin(PaneNotesMixin):
         # bearing layer for anything that slips through). Applied to the fully
         # assembled list so MCP/mail tools are coverable by name too.
         tools = self._filter_blocked_tools(tools, getattr(self, "_blocked_tools", None))
-        od_names = [n for n, s in self.skills.items() if s.get("mode") == "on_demand"]
+        # The names get_skill offers are fixed for the length of a run
+        # (2026-12-05), like the system prompt that lists them: the tool list
+        # heads the cached prefix, so a skill whose mode a manage_skills call
+        # changed mid-run re-wrote the whole prompt cache on the next call
+        # and, on the models that bind thinking blocks to the prefix, dropped
+        # every earlier thinking block (JustChat_NOTALK_2026-12-05_133419:
+        # five mode changes, four rewrites of 380-580K tokens, about $19.50).
+        # Only this list is fixed: manage_skills writes the live skills as
+        # ever, and get_skill itself reads them (_execute_tool), so a skill
+        # made on demand mid-run is returned when asked for by name.
+        frozen_names = getattr(self, "_run_get_skill_names", None)
+        if frozen_names is not None:
+            od_names = list(frozen_names)
+        else:
+            od_names = self._on_demand_skill_names()
         if od_names:
             tools.append({
                 "name": "get_skill",
@@ -655,6 +669,13 @@ class StreamingMixin(PaneNotesMixin):
                 },
             })
         return tools
+
+    def _on_demand_skill_names(self):
+        """The on-demand skills' names as the live skills have them now —
+        what get_skill offers outside a run, and what a run fixes at its
+        start (`_run_get_skill_names`, set and cleared by stream_worker)."""
+        skills = getattr(self, "skills", None) or {}
+        return [n for n, s in skills.items() if s.get("mode") == "on_demand"]
 
     def _run_tool(self, block):
         """_execute_tool with a crash INSIDE a tool turned into an error
@@ -1934,6 +1955,7 @@ class StreamingMixin(PaneNotesMixin):
             thaw_prompt = getattr(self, "_thaw_system_prompt", None)
             if thaw_prompt is not None:
                 thaw_prompt()
+            self._run_get_skill_names = None
 
         def _close_if_due():
             # The one close decision for both loop-end paths. A result file
@@ -2018,6 +2040,9 @@ class StreamingMixin(PaneNotesMixin):
             freeze_prompt = getattr(self, "_freeze_system_prompt", None)
             if freeze_prompt is not None:
                 freeze_prompt()
+            # ...and the names get_skill offers, which the tool list carries
+            # ahead of that prompt (_get_tools says why). Let go in _end_run.
+            self._run_get_skill_names = self._on_demand_skill_names()
 
             # A run of an instruction with a memory wakes up (memory_mixin,
             # 2026-11-29): runs that were cut off are remembered first, then
