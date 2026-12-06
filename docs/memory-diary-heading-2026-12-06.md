@@ -101,7 +101,8 @@ shown, the counts, the `manage_memories` tool and the Memories window. No other 
   `diary_body`, the tolerant `Store.diary`, the three sentences in its keeper's prompt, and 16
   tests. Its Raspberry Pi could not be reached at first. That evening the fix was deployed there
   and the robot's whole suite passed on the Pi (1,804 tests, 2 skipped). The Pi's own diaries
-  hold four entries with two headings; they read correctly with the fix and were not changed.
+  held four entries with two headings; those four lines were taken out the same evening, also
+  at the owner's request and by hand, with a backup kept on the Pi.
 
 ## Open
 
