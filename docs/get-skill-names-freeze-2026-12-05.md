@@ -87,12 +87,46 @@ editing, `get_skill` still reading the live skills, the real `stream_worker` sen
 on both calls of a run whose tool call changes a mode, the list let go at the end of a run and of a
 failed run, and SelfBot's three. The suite is 140 modules / 3,163 tests; ruff is at its baseline.
 
+## Looked at since
+
+**2026-12-06: a Fable run with the fix loaded, which does not test it.** The user asked whether
+an expensive run showed the problem again. The chat
+`Reconcile_Banking_Transactions_2026-12-06_084811` is 174 calls and US$21.45:
+
+| Part of the run | Model | Calls | Cost |
+|---|---|---|---|
+| The reconciliation | Haiku 5.5, High | 1 to 107 | $0.84 |
+| A follow-up asked in the same run: to update the skills from what the run had learned | Fable 5.2, Max, after the model upgrade | 108 to 174 | $20.45 |
+| Remembering the conversation | Sonnet 5.5 | 1 | $0.16 |
+
+- **The problem did not occur.** The transcript has no "API dropped …" line. Only two calls
+  wrote the whole prompt to the cache: call 1, and call 108, the upgrade. Each of the 66 calls
+  after the upgrade read the previous call's cache. The MyAgent that ran it had been started
+  after the fix was written.
+- **That is not a confirmation.** The run made seven `manage_skills: update` calls on Fable, and
+  each changed a skill's text only. None changed a mode, so the tool list never changed, and the
+  code as it was before the fix would have behaved the same.
+- **Where the money went.** Of Fable's $20.45, $9.50 was output and thinking (237,523 tokens),
+  $5.58 cache reads (every call reads the whole conversation again, which grew from about 200K
+  to 537K tokens) and $5.37 cache writes, $2.02 of them call 108 writing the 201,635 tokens of
+  history into the new model's cache. The expense was the follow-up itself, asked of a long run
+  on the upgrade model at Max. Nothing was at fault.
+- **A model upgrade showed no "API dropped …" line** in either run (Sonnet 5.5 to Fable 5.2 on
+  2026-12-05, Haiku 5.5 to Fable 5.2 on 2026-12-06). What it cost each time was one write of
+  the whole prompt, the new model being unable to read the earlier model's cache.
+- **How to read a run for this fault:** a healthy call's cost line shows a small `cache_write`
+  beside a large `cache_read`; the fault shows the whole prompt under `cache_write` and nothing
+  read. A model upgrade gives that shape once.
+
 ## Open
 
-- No live run on a Fable model was made after the fix. The first skill-building run is the
-  confirmation: no "API dropped …" line after a `manage_skills: update`.
-- Two other causes of the same line are unchanged: the context-overflow trim (earlier history
-  cut) and a model upgrade or refusal fallback (blocks written by another model).
+- No live run on a Fable model has changed a skill's mode since the fix: the run above changed
+  none. The first that does is the confirmation: no "API dropped …" line after a
+  `manage_skills: update` that changes a mode.
+- Two other causes of the same line are unchanged in the code: the context-overflow trim
+  (earlier history cut) and a model upgrade or refusal fallback (blocks written by another
+  model). Neither of the two upgrades looked at showed the line (above); why not was not looked
+  into.
 - Anything else that makes `_get_tools` depend on something a run can change would bring this
   back. The mail tools' `account` lists are read per call; nothing in a run changes them today.
 - macOS unrun.

@@ -102,7 +102,11 @@ shown, the counts, the `manage_memories` tool and the Memories window. No other 
   tests. Its Raspberry Pi could not be reached at first. That evening the fix was deployed there
   and the robot's whole suite passed on the Pi (1,804 tests, 2 skipped). The Pi's own diaries
   held four entries with two headings; those four lines were taken out the same evening, also
-  at the owner's request and by hand, with a backup kept on the Pi.
+  at the owner's request and by hand, with a backup kept on the Pi. The interface running on the
+  Pi had started before the fix arrived and so still had the earlier code; it was started again
+  twelve minutes after the deploy, by hand, and has the fix since. That was read from the
+  program's start time against the checkout's log when the owner asked for a restart, which was
+  therefore not needed: no session restarted anything there.
 
 ## Open
 
