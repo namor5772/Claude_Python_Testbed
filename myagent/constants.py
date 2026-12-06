@@ -4984,9 +4984,14 @@ AGENT_PROMPTS_DIR = resolve_agent_prompts_dir()
 # run's own model, the one the run has just proved it can call. The memory
 # folder's settings.json overrides a row ({"models": {"<Provider>": "<id>"}}).
 MEMORY_KEEPER_MODELS = {"Anthropic": "claude-sonnet-5-5"}
-# The most the remembering call may write: a 3,000-word memory and a diary
-# entry are some 5,000 tokens, the rest is room for a little thinking.
-MEMORY_KEEPER_MAX_TOKENS = 16000
+# The most the remembering call may write: a 6,000-word memory and a diary
+# entry are some 10,000 tokens, the rest is room for a little thinking — and
+# for a memory that stands at memory.MAX_MEMORY_CHARS (80,000 characters, some
+# 20,000 tokens), which must still be rewritable whole: a reply cut off here is
+# refused, so a memory too large for this ceiling could never be brought back
+# under its budget. Doubled with the memory's two budgets on 2026-12-06
+# (16,000 until then).
+MEMORY_KEEPER_MAX_TOKENS = 32000
 AGENT_STATE_FILE = os.path.join(_BASE_DIR, "agent_state.json")  # instance 1 default
 AGENT_LOCK_PREFIX = os.path.join(_BASE_DIR, "agent_lock_")
 # The in-progress cost record of a running instance (streaming_mixin

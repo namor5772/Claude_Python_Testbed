@@ -58,8 +58,12 @@ import time
 from myagent.datapaths import machine_label, resolve_memory_dir
 from myagent.handsfree import HEARD_MARK    # in front of a reply that was spoken, not typed
 
-MAX_WORDS = 3000            # asked of the model for the memory text
-MAX_MEMORY_CHARS = 40_000   # and where a memory that ignores that is cut
+# The two budgets were doubled on 2026-12-06 at the user's request (3,000 words
+# and 40,000 characters until then). The remembering call writes the memory
+# whole, so constants.MEMORY_KEEPER_MAX_TOKENS goes with them: change the three
+# together (tests/test_memory_mixin.py pins the proportion).
+MAX_WORDS = 6000            # asked of the model for the memory text
+MAX_MEMORY_CHARS = 80_000   # and where a memory that ignores that is cut
 DIARY_SHOWN = 7             # diary entries a run is told
 DIARY_READ = 20             # diary entries the tool's read shows
 MAX_TRANSCRIPT_CHARS = 300_000

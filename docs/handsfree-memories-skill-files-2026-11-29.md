@@ -56,7 +56,7 @@ in a folder inside it:
 
 | File | What it holds |
 |---|---|
-| `memory.md` | the memory: plain text, rewritten whole each time, cut at 40,000 characters (the model is asked for under 3,000 words) |
+| `memory.md` | the memory: plain text, rewritten whole each time, cut at 40,000 characters (the model is asked for under 3,000 words); 80,000 and 6,000 since 2026-12-06 |
 | `diary.md` | one entry per conversation under a `## start to end` line; only ever added to |
 | `state.json` | `last_awake` |
 | `versions/memory_<stamp>.md` | the text as it was before each change — the newest 30 |
@@ -415,7 +415,8 @@ The user's instructions, memories, chats, cost log and running MyAgent were not 
    (`speaking_seconds` was measured on SAPI only).
 4. **The wording** — the two added rules and the adaptations — has been read by its author only.
 5. **A long-lived memory.** The 3,000-word budget and what the remembering model lets go of first
-   were not exercised beyond two short runs.
+   were not exercised beyond two short runs. (The budget is 6,000 words since 2026-12-06, the cut
+   80,000 characters; still not exercised.)
 6. **Two machines ending runs on one memory at the same moment** are not protected from each other
    (the lock is per machine). OneDrive would keep both files as a conflict fork; nothing here heals
    a forked `memory.md`.

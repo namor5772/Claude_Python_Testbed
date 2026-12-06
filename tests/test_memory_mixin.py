@@ -621,6 +621,28 @@ class AnthropicCallTests(_Case):
         for absent in ("tools", "temperature", "speed", "betas"):
             self.assertNotIn(absent, sent)
 
+    def test_the_ceiling_holds_a_memory_that_stands_at_its_cut(self):
+        # 2026-12-06: the memory's two budgets were doubled, and the call's
+        # ceiling with them. The call writes the memory WHOLE and a reply cut
+        # off at the ceiling is refused (a test further down), so a memory the
+        # ceiling cannot hold could never be rewritten, and never brought back
+        # under its budget. 2.5 characters a token is the proportion the three
+        # values have had from the start; prose runs to about four.
+        self.assertEqual(constants.MEMORY_KEEPER_MAX_TOKENS, 32_000)
+        self.assertEqual((memory.MAX_WORDS, memory.MAX_MEMORY_CHARS), (6000, 80_000))
+        self.assertGreaterEqual(constants.MEMORY_KEEPER_MAX_TOKENS * 2.5, memory.MAX_MEMORY_CHARS)
+        host = _AnthropicHost(self.root, "claude-opus-5", _final())
+        host._memory_ask("KEEPER", "MATERIAL")
+        self.assertEqual(host.messages_api.calls[0]["max_tokens"], 32_000)
+
+    def test_a_model_with_a_lower_ceiling_of_its_own_sends_that(self):
+        # The doubled figure is a most, not a demand: a remembering model
+        # whose own output maximum is lower is asked for no more than it has.
+        host = _AnthropicHost(self.root, "claude-opus-5", _final())
+        host._anthropic_output_caps = {"claude-sonnet-5-5": 20_000}
+        host._memory_ask("KEEPER", "MATERIAL")
+        self.assertEqual(host.messages_api.calls[0]["max_tokens"], 20_000)
+
     def test_a_shape_the_api_refuses_is_tried_again_bare(self):
         host = _AnthropicHost(self.root, "claude-opus-5", _bad_request("effort not supported"), _final())
         text, _usage, model = host._memory_ask("K", "M")

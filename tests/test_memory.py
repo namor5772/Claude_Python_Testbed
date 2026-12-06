@@ -135,7 +135,18 @@ class StoreFilesTests(_Temp):
         store = self.store()
         store.set_memory("x" * (M.MAX_MEMORY_CHARS + 500))
         self.assertEqual(len(store.memory()), M.MAX_MEMORY_CHARS)
-        self.assertEqual((M.MAX_WORDS, M.MAX_MEMORY_CHARS), (3000, 40_000))
+        # Doubled on 2026-12-06 at the user's request (3,000 and 40,000 until then).
+        self.assertEqual((M.MAX_WORDS, M.MAX_MEMORY_CHARS), (6000, 80_000))
+
+    def test_a_memory_the_old_limit_would_have_cut_is_kept_whole(self):
+        # 60,000 characters: over the 40,000 a memory was cut at until
+        # 2026-12-06, under the 80,000 it is cut at since.
+        store = self.store()
+        text = ("word " * 12_000).strip()
+        self.assertEqual(len(text), 59_999)
+        store.set_memory(text)
+        self.assertEqual(store.memory(), text)
+        self.assertEqual(store.words(), 12_000)
 
     def test_write_rewrites_the_text_and_adds_to_the_diary(self):
         store = self.store("Banking")
@@ -414,13 +425,25 @@ class KeeperTextTests(_Temp):
                                        WHEN + datetime.timedelta(minutes=5),
                                        told="Chat with me about my garden.")
         self.assertIn("Chat with me about my garden.", system)
-        self.assertIn("Stay under 3000 words", system)
+        self.assertIn("Stay under 6000 words", system)      # MAX_WORDS, doubled 2026-12-06
+        self.assertNotIn("3000", system)
         self.assertIn("<memory>", system)
         self.assertIn("<old_memory>\nold memory\n</old_memory>", user)
         self.assertIn("old entry", user)
         self.assertIn("ran from Sunday 29 November 2026, 16:40 to "
                       "Sunday 29 November 2026, 16:45", user)
         self.assertIn("<transcript>\nyou> hello\n</transcript>", user)
+
+    def test_a_large_memory_reaches_the_run_and_the_remembering_call_whole(self):
+        # Nothing between the file and the two requests shortens the memory:
+        # what the budgets allow (doubled 2026-12-06) is what a run is told
+        # and what the remembering model is given to rewrite.
+        store = self.store()
+        text = ("word " * 12_000).strip()                   # 59,999 characters
+        store.set_memory(text)
+        self.assertIn(text, store.prompt_block(now=WHEN))
+        _system, user = M.request_texts(store, "you> hello", WHEN, WHEN)
+        self.assertIn(f"<old_memory>\n{text}\n</old_memory>", user)
 
     def test_an_empty_memory_and_no_instruction_are_said_in_words(self):
         system, user = M.request_texts(self.store(), "t", WHEN, WHEN)
@@ -875,13 +898,29 @@ class ToolTests(_Temp):
         self.assertIn("An empty memory is not written", self.call(own="", action="edit"))
         self.assertIn("An empty memory is not written",
                       self.call(own="", action="edit", content="  \n "))
-        self.assertIn("a memory holds 40,000 at most",
-                      self.call(own="", action="edit", content="x" * 40_001))
+        self.assertIn("'content' is 80,001 characters; a memory holds 80,000 at most",
+                      self.call(own="", action="edit", content="x" * 80_001))
         for bad in ("text\n## 2026-11-29 16:20 to 2026-11-29 16:40\nan entry",
                     "----- the text starts -----\ntext", "text\n----- the text ends -----"):
             self.assertIn("holds diary entries or the marks", self.call(
                 own="", action="edit", content=bad), bad)
         self.assertEqual(self.store().memory(), "kept")
+
+    def test_edit_takes_a_text_the_old_limit_refused(self):
+        # 2026-12-06: a memory holds 80,000 characters, twice what it held. A
+        # text of 60,000 was refused until then; the limit itself is still
+        # taken whole, and one character more is not.
+        text = ("word " * 12_000).strip()                   # 59,999 characters
+        reply = self.call(own="", action="edit", content=text)
+        self.assertIn("The memory 'shared' now reads as you gave it (12000 words)", reply)
+        self.assertEqual(self.store().memory(), text)
+        at_the_limit = "y" * M.MAX_MEMORY_CHARS
+        self.assertIn("now reads as you gave it",
+                      self.call(own="", action="edit", content=at_the_limit))
+        self.assertEqual(self.store().memory(), at_the_limit)
+        self.assertIn("a memory holds 80,000 at most",
+                      self.call(own="", action="edit", content=at_the_limit + "y"))
+        self.assertEqual(self.store().memory(), at_the_limit)
 
     def test_copy_makes_a_second_memory_under_a_new_name(self):
         self.store("Banking").write("known", "entry", WHEN, WHEN)
