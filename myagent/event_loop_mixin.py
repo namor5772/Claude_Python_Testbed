@@ -279,6 +279,16 @@ class EventLoopMixin:
                     self._start_button.config(state="normal")
                     self._stop_button.config(state="disabled")
                     self.instruction_button.config(state="normal")
+                elif msg["type"] == "save_chat":
+                    # The last message of a run that leaves MyAgent open
+                    # (stream_worker's _close_or_save_chat): everything the
+                    # run printed came through this queue ahead of it and is
+                    # drawn, so the chat files written now end where the run
+                    # did (chat_mixin._save_run_chat). A bare host without
+                    # the chat mixin has nothing to save.
+                    save = getattr(self, "_save_run_chat", None)
+                    if save is not None:
+                        save()
         except queue.Empty:
             pass
         except Exception:

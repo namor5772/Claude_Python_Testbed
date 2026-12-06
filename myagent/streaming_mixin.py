@@ -1975,6 +1975,24 @@ class StreamingMixin(PaneNotesMixin):
                 # finish: the process's exit would cut it off mid-word.
                 wait = max(0.0, getattr(self, "_farewell_until", 0.0) - time.monotonic())
                 self.root.after(500 + int(wait * 1000), self._on_close)
+                return True
+            return False
+
+        def _close_or_save_chat():
+            # The last thing a run does, on both loop-end paths (2026-12-06).
+            # A run that closes MyAgent has its chat written by the close
+            # (_finish_close). One that leaves it open asks the Tk thread for
+            # that save here: the chat files were rewritten only when the
+            # message COUNT changed (the periodic save) or the window closed,
+            # and nothing a run prints as it ends is a message — the reply
+            # that ended a Convo-mode run, the remembering, the last cost
+            # line, the log line, the model restored — so the saved transcript
+            # stopped short of them (15 of the 36 newest chats on the machine
+            # that found it). Posted LAST: the queue is first in, first out,
+            # so when check_queue reaches it every one of those lines is in
+            # the pane the .txt is copied from.
+            if not _close_if_due():
+                self.queue.put({"type": "save_chat"})
 
         try:
             # Sync temperature from spinbox
@@ -2434,7 +2452,7 @@ class StreamingMixin(PaneNotesMixin):
             else:
                 self._write_result_file("completed", messages)
             self.queue.put({"type": "complete"})
-            _close_if_due()
+            _close_or_save_chat()
 
         except Exception as e:
             self.queue.put({"type": "error", "content": str(e)})
@@ -2443,4 +2461,4 @@ class StreamingMixin(PaneNotesMixin):
             # unattended error should exit (the auto-saved transcript records it).
             _end_run()
             self._write_result_file("error", messages, error=str(e))
-            _close_if_due()
+            _close_or_save_chat()

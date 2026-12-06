@@ -60,6 +60,11 @@ class SafetyMixin(PaneNotesMixin):
             messagebox.showwarning("No instruction", "Set an Agent Instruction before starting.")
             return
 
+        # The conversation on screen is about to be cleared and the box given
+        # a new name: whatever of it its chat files do not hold yet is written
+        # first, under the name still in the box (chat_mixin, 2026-12-06).
+        self._save_chat_before_reset()
+
         # The run's chat name (chat_mixin._name_run_chat): the "Save Chat as"
         # text, or a fresh "<Instruction>_<timestamp>" when the box is empty
         # or still holds the previous run's auto name — every run leaves a

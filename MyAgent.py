@@ -454,6 +454,9 @@ class App(UIMixin, StateMixin, InstructionsMixin, SkillsMixin,
         # The empty chat file an auto name was claimed with, until the run's
         # first save replaces it (chat_mixin._claim_chat_name, 2026-12-03).
         self._chat_claim = None
+        # The pane text the chat's .txt was last written with (chat_mixin:
+        # START writes the conversation on screen again only if it differs).
+        self._chat_saved_text = None
 
         self.setup_ui()
         self._bind_geometry_tracking()

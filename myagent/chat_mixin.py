@@ -281,6 +281,9 @@ class ChatMixin:
         name = self.chat_name_entry.get().strip()
         if not name:
             return
+        # Counted before the files are written: a message the worker appends
+        # meanwhile must still look unsaved to the next periodic save.
+        saved_count = len(self.messages)
         self._save_chat_file(name, {
             "messages": self._serialize_messages(),
             "tools": self._get_tools(),
@@ -304,6 +307,49 @@ class ChatMixin:
             output_text = self.chat_display.get("1.0", tk.END).rstrip()
             with open(txt_path, "w", encoding="utf-8") as f:
                 f.write(output_text)
+        except Exception:
+            return
+        # What the two files now hold: the message count the periodic save
+        # compares (state_mixin._periodic_save — a save made at a run's end
+        # must not be made again ten seconds later) and the pane's text, which
+        # START compares before it clears the pane (_save_chat_before_reset).
+        self._last_autosaved_msg_count = saved_count
+        self._chat_saved_text = output_text
+
+    def _save_run_chat(self):
+        """Write the chat files as a run ends and MyAgent stays open
+        (2026-12-06) — check_queue's answer to the `save_chat` message, the
+        last thing stream_worker posts, so every line the run printed is in
+        the pane by now. Until then the files were rewritten only when the
+        number of messages changed (the periodic save) or the window closed,
+        and nothing a run prints as it ends adds a message: the saved .txt
+        stopped at the last Agent Request of a Convo-mode run, or part-way
+        through the remembering, unless MyAgent was closed with that chat
+        still on screen — and the next START cleared the pane for good. A
+        save that fails (the share unreachable) is left to the next one, as
+        the periodic save leaves it."""
+        try:
+            self._auto_save_on_close()
+        except Exception:
+            pass
+
+    def _save_chat_before_reset(self):
+        """START is about to clear the pane and give the box a new chat name
+        (_start_agent): the conversation on screen is written first when its
+        files do not hold all of it — lines printed after the run's own save
+        (a failed run's closing lines arrive after START is enabled again, a
+        warning posted while idle), or a save that failed. Nothing is written
+        when the pane and the message count are what the last save recorded,
+        so a run's files keep the time the run ended; nothing when there is
+        no conversation, or no name in the box (`_auto_save_on_close`)."""
+        try:
+            if not self.messages:
+                return
+            shown = self.chat_display.get("1.0", tk.END).rstrip()
+            if (shown == getattr(self, "_chat_saved_text", None)
+                    and len(self.messages) == getattr(self, "_last_autosaved_msg_count", 0)):
+                return
+            self._auto_save_on_close()
         except Exception:
             pass
 

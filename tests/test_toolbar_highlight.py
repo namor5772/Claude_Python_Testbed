@@ -180,6 +180,7 @@ class StopLifecycleTests(unittest.TestCase):
             pending_images=[], _start_button=mock.Mock(), _stop_button=mock.Mock(),
             instruction_button=mock.Mock(), stream_worker=lambda *args: None,
             _name_run_chat=lambda: None,   # chat_mixin's, on the real App
+            _save_chat_before_reset=lambda: None,   # chat_mixin's too
         )
         with mock.patch.object(safety_mixin.threading, "Thread") as thread:
             app._start_agent()

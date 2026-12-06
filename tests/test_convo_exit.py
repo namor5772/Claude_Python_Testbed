@@ -292,8 +292,13 @@ class WiringTests(unittest.TestCase):
 
     def test_both_loop_end_tails_make_the_one_close_decision(self):
         loop = inspect.getsource(sm.StreamingMixin.stream_worker)
-        calls = loop.count("_close_if_due()") - loop.count("def _close_if_due()")
+        # Since 2026-12-06 each tail ends with _close_or_save_chat: the one
+        # close decision, and — where no close is due — the request for the
+        # chat save (tests/test_chat_save_at_run_end.py).
+        calls = loop.count("_close_or_save_chat()") - loop.count("def _close_or_save_chat()")
         self.assertEqual(calls, 2)                                # success + exception tail
+        decisions = loop.count("_close_if_due()") - loop.count("def _close_if_due()")
+        self.assertEqual(decisions, 1)                            # made in that helper alone
         # The close itself lives in the helper alone, and reads the flag. Since
         # 2026-11-29 it waits for a goodbye that is being said aloud (a spoken
         # end word to a Hands-free dialog): half a second, plus what is left

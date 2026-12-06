@@ -1058,12 +1058,14 @@ class WiringTests(unittest.TestCase):
         # Both loop-end tails go through _end_run: the cost log line first
         # (the run under the model it ended on), then the restore, then the
         # result file, then the one close decision (_close_if_due, which owns
-        # the root.after(_on_close) since 2026-10-01).
+        # the root.after(_on_close) since 2026-10-01 — reached through
+        # _close_or_save_chat since 2026-12-06, which asks for the chat save
+        # where no close is due).
         end_run = worker[worker.index("def _end_run("):worker.index("def _close_if_due(")]
         self.assertLess(end_run.index("_log_run()"), end_run.index("_upgrade_end_run"))
         self.assertEqual(worker.count("            _end_run()\n"), 2)
         for tail in worker.split("            _end_run()\n")[1:]:
-            self.assertLess(tail.index("_write_result_file("), tail.index("_close_if_due()"))
+            self.assertLess(tail.index("_write_result_file("), tail.index("_close_or_save_chat()"))
         # Never logged without the restore: _end_run is the only caller.
         self.assertEqual(worker.replace(end_run, "").count("_log_run()"), 1)   # its def alone
 
