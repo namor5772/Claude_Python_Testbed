@@ -226,6 +226,31 @@ class SleepTests(_Case):
         self.assertEqual(host.said("tool_info"), ["Remembering this conversation...\n",
                                                   "Remembered, by claude-sonnet-5-5.\n"])
 
+    def test_a_heading_the_model_puts_on_its_diary_entry_is_not_written_twice(self):
+        # 2026-12-06: shown the earlier entries under their "## start to end"
+        # line, the model opened its own the same way, and the file took it
+        # under the program's heading — two "conversations" for one.
+        self.store().write("Sam has a cat called Miso.", "We met.", datetime.datetime(2026, 11, 28, 9),
+                           datetime.datetime(2026, 11, 28, 9, 30))
+        host = self.woken()
+        host.reply = ("<memory>\nThe people I know\nSam has a cat called Miso.\n</memory>\n"
+                      "<diary>\n## 2026-11-29 10:15 to 10:20\nWe talked about Sam's cat.\n</diary>")
+        host._memory_sleep(list(CHAT))
+        store = self.store()
+        with open(store.diary_file, encoding="utf-8") as f:
+            headings = [line for line in f.read().splitlines() if line.startswith("## ")]
+        self.assertEqual(len(headings), 2)                  # one a conversation, the program's
+        self.assertNotIn("## 2026-11-29 10:15 to 10:20", headings)
+        self.assertEqual(len(store.diary()), 2)
+        self.assertTrue(store.diary()[1].endswith("\nWe talked about Sam's cat."))
+        self.assertEqual(store.diary()[1].count("\n"), 1)   # its heading, then the sentence
+        # ...and the model had been asked to leave the heading to the program.
+        system, user = host.asked[-1]
+        self.assertIn("Put no heading and no line of dates or times in front of it", system)
+        again = _Host(self.root)
+        again._memory_wake("Chat_2027", "Chat")
+        self.assertIn("2 conversations in the diary", again.said("tool_info")[0])
+
     def test_the_remembering_model_reads_the_instruction_and_the_transcript(self):
         host = self.woken()
         host._heard_replies = ["My cat is called Miso."]

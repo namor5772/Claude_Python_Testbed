@@ -155,6 +155,50 @@ class StoreFilesTests(_Temp):
         self.assertEqual(store.diary(), [])
         self.assertFalse(os.path.exists(store.diary_file))
 
+    # 2026-12-06: the remembering model is shown the earlier entries under
+    # their "## start to end" line and opened its own the same way; written
+    # under the program's heading, its line read back as a second entry.
+
+    def test_a_heading_the_model_put_on_its_entry_is_not_written_under_the_programs(self):
+        ended = WHEN + datetime.timedelta(minutes=5)
+        tops = ("## 2026-11-29 16:40 to 2026-11-29 16:45",        # the program's line copied whole
+                "## 2026-11-29 16:40 to 16:45",                   # its end shortened
+                "## 2026-11-29 16:40",                            # one time for both
+                "# Diary\n\n## 2026-11-29 16:40 to 16:45\n",      # two of them, a blank line between
+                "2026-11-29 16:40 to 2026-11-29 16:45",           # the times without the mark
+                "**2026-11-29 16:40 to 16:45**",                  # ...in bold
+                "### Sunday's conversation")                       # a heading of its own wording
+        for number, top in enumerate(tops):
+            with self.subTest(top=top):
+                store = self.store(f"M{number}")
+                store.write("m", f"{top}\nIt went well. Sam was pleased.", WHEN, ended)
+                self.assertEqual(self.read(f"M{number}", "diary.md"),
+                                 "## 2026-11-29 16:40 to 2026-11-29 16:45\n"
+                                 "It went well. Sam was pleased.\n")
+                self.assertEqual(len(store.diary()), 1)
+
+    def test_a_heading_inside_an_entry_cannot_start_another(self):
+        store = self.store()
+        store.write("m", "We talked.\n## What I learned\nMiso is a cat.\n#\nThat is all.", WHEN, WHEN)
+        self.assertEqual(store.diary(), ["## 2026-11-29 16:40 to 2026-11-29 16:40\n"
+                                         "We talked.\nWhat I learned\nMiso is a cat.\n\nThat is all."])
+
+    def test_an_entry_that_is_only_a_heading_adds_nothing(self):
+        store = self.store()
+        store.write("memory", "## 2026-11-29 16:40 to 16:45\n\n2026-11-29 16:40\n", WHEN, WHEN)
+        self.assertFalse(os.path.exists(store.diary_file))
+        self.assertEqual(store.memory(), "memory")          # the memory text is written all the same
+
+    def test_what_only_looks_like_a_heading_or_a_date_line_is_kept(self):
+        for text in ("2026-11-29 16:40: we began late. It went well.",   # a sentence that starts with a time
+                     "#1 on Sam's list was the cat.",                    # a hash that marks no heading
+                     "On 2026-11-29 16:40 to 16:45 we talked.",
+                     "It went well.\n2026-11-29 16:45 was when Sam left."):
+            with self.subTest(text=text):
+                self.assertEqual(M.diary_body(text), text)
+        self.assertEqual(M.diary_body(None), "")
+        self.assertEqual(M.diary_body("  \n It went well. \n\n"), "It went well.")
+
     def test_roll_back_makes_an_earlier_state_the_memory_and_keeps_the_present_one(self):
         store = self.store()
         store.set_memory("first")
@@ -397,6 +441,14 @@ class KeeperTextTests(_Temp):
                      "do not remark that it was spoken"):
             self.assertIn(rule, M.KEEPER)
 
+    def test_the_keeper_is_told_that_the_program_heads_each_entry(self):
+        # 2026-12-06: without it the model headed its entry as the entries
+        # it is shown are headed.
+        self.assertIn("Put no heading and no line of dates or times in front of it", M.KEEPER)
+        self.assertIn("Begin with the first sentence.", M.KEEPER)
+        # The text is a str.format template: the new sentences add no field.
+        self.assertIn('the "## ..." line', M.KEEPER.format(told="t", words=1))
+
     def test_a_reply_is_read_by_its_two_marks(self):
         self.assertEqual(M.parse_reply("x<memory>\n the text \n</memory>\n<diary>\nd\n</diary>y"),
                          ("the text", "d"))
@@ -406,6 +458,96 @@ class KeeperTextTests(_Temp):
         for reply in ("", None, "no marks at all", "<memory>   </memory>", "<diary>d</diary>"):
             with self.assertRaisesRegex(M.MemoryFailed, "held no memory"):
                 M.parse_reply(reply)
+
+
+class DoubledHeadingTests(_Temp):
+    """Diaries written before 2026-12-06 — and by a machine still on the
+    earlier code, the folder being shared — hold the model's own heading
+    under the program's. Read back, each is the one conversation it is."""
+
+    # The four shapes found in the memory folder that day, and a clean entry.
+    ON_DISK = ("## 2026-12-01 22:13 to 2026-12-01 22:20\n"
+               "First.\n\n"
+               "## 2026-12-02 06:30 to 2026-12-02 06:30\n"
+               "## 2026-12-02 06:30\n"
+               "Second.\n\n"
+               "## 2026-12-02 11:42 to 2026-12-02 11:43\n"
+               "## 2026-12-02 11:42 to 11:43\n"
+               "Third.\n\n"
+               "## 2026-12-03 08:04 to 2026-12-03 08:06\n"
+               "## 2026-12-03 08:04 to 2026-12-03 08:06\n"
+               "Fourth, in two lines.\nIt went well.\n")
+
+    def doubled(self, name="Old", text=None):
+        store = self.store(name)
+        os.makedirs(store.folder)
+        with open(store.diary_file, "w", encoding="utf-8", newline="") as f:
+            f.write(self.ON_DISK if text is None else text)
+        return store
+
+    def test_each_conversation_is_one_entry_under_the_programs_heading(self):
+        store = self.doubled()
+        self.assertEqual(store.diary(), [
+            "## 2026-12-01 22:13 to 2026-12-01 22:20\nFirst.",
+            "## 2026-12-02 06:30 to 2026-12-02 06:30\nSecond.",
+            "## 2026-12-02 11:42 to 2026-12-02 11:43\nThird.",
+            "## 2026-12-03 08:04 to 2026-12-03 08:06\nFourth, in two lines.\nIt went well."])
+
+    def test_reading_leaves_the_file_as_it_is(self):
+        store = self.doubled()
+        store.diary()
+        store.prompt_block(now=WHEN)
+        self.assertEqual(self.read("Old", "diary.md"), self.ON_DISK)
+
+    def test_a_blank_line_between_the_two_headings_changes_nothing(self):
+        store = self.doubled(text="## 2026-12-02 06:30 to 2026-12-02 06:30\n\n## 2026-12-02 06:30\nSecond.\n")
+        self.assertEqual(store.diary(), ["## 2026-12-02 06:30 to 2026-12-02 06:30\n\nSecond."])
+
+    def test_a_run_is_told_seven_conversations_again_and_each_heading_once(self):
+        entries = "".join(f"## 2026-11-{day:02d} 09:00 to 2026-11-{day:02d} 09:05\n"
+                          f"## 2026-11-{day:02d} 09:00 to 09:05\nentry {day}.\n\n"
+                          for day in range(1, 11))
+        store = self.doubled(text=entries)
+        self.assertEqual(len(store.diary()), 10)
+        block = store.prompt_block(now=WHEN)
+        for day in range(4, 11):                    # the seven newest, whole
+            self.assertIn(f"## 2026-11-{day:02d} 09:00 to 2026-11-{day:02d} 09:05\nentry {day}.", block)
+        self.assertNotIn("entry 3.", block)
+        self.assertNotIn("09:00 to 09:05", block)       # the model's shortened line is in none
+        self.assertEqual(block.count("## 2026-11-"), 7)
+
+    def test_the_remembering_model_is_no_longer_shown_the_doubled_lines(self):
+        _, user = M.request_texts(self.doubled(), "you> hello", WHEN, WHEN)
+        shown = user[user.index("<recent_diary>"):user.index("</recent_diary>")]
+        self.assertEqual(shown.count("## "), 4)
+        self.assertNotIn("## 2026-12-02 06:30\n", shown)
+        self.assertNotIn("to 11:43", shown)
+
+    def test_the_tool_counts_conversations(self):
+        self.doubled()
+        listed = M.manage_memories(self.root, {}, "Old", {"action": "list"})
+        self.assertIn("- Old: 0 words, 4 conversations in the diary", listed)
+        read = M.manage_memories(self.root, {}, "Old", {"action": "read"})
+        self.assertEqual(read.count("## 2026-12-"), 4)
+
+    def test_the_next_entry_is_added_clean_and_the_earlier_lines_stay(self):
+        store = self.doubled()
+        store.write("m", "## 2026-11-29 16:40\nFifth.", WHEN, WHEN)
+        self.assertEqual(self.read("Old", "diary.md"),
+                         self.ON_DISK + "\n## 2026-11-29 16:40 to 2026-11-29 16:40\nFifth.\n")
+        self.assertEqual(len(store.diary()), 5)
+
+    def test_a_copy_reads_the_same(self):
+        store = self.doubled()
+        target = self.store("Copy")
+        store.copy_to(target)
+        self.assertEqual(target.diary(), store.diary())
+        self.assertEqual(len(target.diary()), 4)
+
+    def test_text_before_any_heading_is_still_an_entry_of_its_own(self):
+        store = self.doubled(text="a note written by hand\n\n## 2026-12-01 22:13 to 2026-12-01 22:20\nFirst.\n")
+        self.assertEqual(store.diary(), ["a note written by hand",
+                                         "## 2026-12-01 22:13 to 2026-12-01 22:20\nFirst."])
 
 
 def _obj(**fields):

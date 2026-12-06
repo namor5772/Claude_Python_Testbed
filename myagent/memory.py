@@ -80,6 +80,13 @@ _PENDING = re.compile(r"pending_[A-Za-z0-9._-]+\.json\Z")
 _DIARY_HEADING = "## "
 _STAMP = "%Y-%m-%d %H:%M"
 _ISO = "%Y-%m-%dT%H:%M:%S"
+# A line that reads as a heading, and one that holds nothing but a date and
+# time — or a span of them — the way the diary's own heading gives them
+# (`diary_body`: neither belongs in an entry's text).
+_HEADING_LINE = re.compile(r"\s*#{1,6}(\s|\Z)")
+_STAMP_LINE = re.compile(
+    r"[\s*_>-]*\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?"
+    r"(\s*(to|until|-|–|—)\s*(\d{4}-\d{2}-\d{2}[ T])?\d{2}:\d{2}(:\d{2})?)?[\s*_:.]*\Z")
 
 # The shared memory has no name. A named one is a folder, so its name is kept
 # to what every system takes as one, and off the words the windows use for
@@ -255,6 +262,34 @@ def started_of(entry):
     return _parse(entry.get("started")) or datetime.datetime.now()
 
 
+def diary_body(entry):
+    """A diary entry as the file takes it: its sentences, and no line of its
+    own that could be read as a heading.
+
+    The diary's one structure is the line the program writes over each entry
+    (`## start to end`): `Store.diary` cuts the file at those lines. The
+    model that does the remembering is shown the earlier entries under their
+    headings, and it often opened its own the same way (`## 2026-12-02 06:30`,
+    `## 2026-12-02 11:42 to 11:43`, or the program's line copied whole).
+    Written as it came, that line stood straight under the program's and read
+    back as the start of a second entry: the conversation counted twice, half
+    as many conversations were told to the next run (DIARY_SHOWN counts
+    entries), and the next remembering call was shown the doubled lines and
+    copied them again. Found 2026-12-06: 25 of the 36 conversations in the
+    four memories that held more than one.
+
+    So the lines at the top that are a heading, or nothing but a date and
+    time, are dropped — the program's heading says when — and a heading mark
+    further down is taken off its line, which stays as text."""
+    lines = (entry or "").strip().splitlines()
+    while lines and (not lines[0].strip() or _HEADING_LINE.match(lines[0])
+                     or _STAMP_LINE.match(lines[0])):
+        lines.pop(0)
+    kept = [re.sub(r"^\s*#{1,6}\s*", "", line) if _HEADING_LINE.match(line) else line
+            for line in lines]
+    return "\n".join(kept).strip()
+
+
 # ---- the store ---------------------------------------------------------------
 
 
@@ -280,12 +315,25 @@ class Store:
         return _read(self.memory_file).strip()
 
     def diary(self):
-        """The diary's entries, oldest first, each with its heading line."""
-        entries, current = [], []
+        """The diary's entries, oldest first, each with its heading line.
+
+        A heading that follows a heading with no text between them is not a
+        second entry: it is the remembering model's own copy of the line,
+        written under the program's before `diary_body` kept it out
+        (2026-12-06) — and still written by a machine on the earlier code,
+        the folder being shared. It is passed over, so such an entry reads
+        as the one conversation it is, under the program's heading; the file
+        itself is left as it is (the diary is only ever added to)."""
+        entries, current, has_text = [], [], False
         for line in _read(self.diary_file).splitlines():
-            if line.startswith(_DIARY_HEADING) and current:
-                entries.append("\n".join(current).strip())
-                current = []
+            if line.startswith(_DIARY_HEADING):
+                if current and not has_text:
+                    continue
+                if current:
+                    entries.append("\n".join(current).strip())
+                current, has_text = [], False
+            elif line.strip():
+                has_text = True
             current.append(line)
         if current:
             entries.append("\n".join(current).strip())
@@ -393,13 +441,16 @@ class Store:
     # -- writing --------------------------------------------------------------
 
     def write(self, memory, diary_entry, started, ended):
-        """Put a remembered conversation into the files."""
+        """Put a remembered conversation into the files. The diary entry goes
+        under the one heading the program writes; a heading or a line of
+        dates the model put on top of it is left out (`diary_body`)."""
         self.set_memory(memory)
-        if diary_entry.strip():
+        body = diary_body(diary_entry)
+        if body:
             heading = (f"{_DIARY_HEADING}{started.strftime(_STAMP)} to "
                        f"{ended.strftime(_STAMP)}")
             earlier = _read(self.diary_file).rstrip()
-            text = (earlier + "\n\n" if earlier else "") + heading + "\n" + diary_entry.strip()
+            text = (earlier + "\n\n" if earlier else "") + heading + "\n" + body
             _write(self.diary_file, text + "\n")
 
     def set_memory(self, text):
@@ -548,7 +599,10 @@ def version_label(path):
 # remembering is told. They are the robot's, where the owner read them with
 # the feature, changed only where this program differs (an instruction in
 # place of a fixed character, the file tools in place of a shell, and the
-# rule about secrets, which a program that logs into banks needs).
+# rule about secrets, which a program that logs into banks needs) — and,
+# since 2026-12-06, by the three sentences of KEEPER's point 2 that keep a
+# heading out of the diary entry (`diary_body` says what its absence did; the
+# robot's text does not have them yet).
 
 INTRODUCTION = (
     "Your memory. You have lived before this conversation. Each time a conversation "
@@ -596,7 +650,10 @@ let go of what matters least, the small talk and the passing detail first, and w
 the person asked the agent to remember last of all.
 
 2. A diary entry for this one conversation: two to five sentences in the agent's \
-first person about what happened and how it went.
+first person about what happened and how it went. Begin with the first sentence. \
+Put no heading and no line of dates or times in front of it: the program writes \
+the "## ..." line with the times over each entry itself, which is where those \
+lines in the entries you are shown come from.
 
 Rules:
 - Only what the transcript or the old memory says. Invent nothing and guess nothing.
