@@ -99,8 +99,9 @@ shown, the counts, the `manage_memories` tool and the Memories window. No other 
   a diary: this was a one-off by hand, not something the code does.
 - **The `robot` repository was given the same fix** (its commit `36b12bd`, pushed to its `main`):
   `diary_body`, the tolerant `Store.diary`, the three sentences in its keeper's prompt, and 16
-  tests. Its Raspberry Pi could not be reached that day, so the fix is not deployed and not run
-  there; that repository's own notes say what is owed.
+  tests. Its Raspberry Pi could not be reached at first. That evening the fix was deployed there
+  and the robot's whole suite passed on the Pi (1,804 tests, 2 skipped). The Pi's own diaries
+  hold four entries with two headings; they read correctly with the fix and were not changed.
 
 ## Open
 
