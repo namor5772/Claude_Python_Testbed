@@ -1004,7 +1004,8 @@ META_TOOLS = [
 # edit_image's operations (2026-12-11): the schema's enum and the guard in
 # myagent/image_edit.py (which imports this tuple) are this one list.
 IMAGE_EDIT_OPERATIONS = ("rotate", "flip", "crop", "resize", "grayscale", "brightness",
-                         "contrast", "saturation", "sharpness", "blur", "auto_contrast")
+                         "contrast", "saturation", "sharpness", "blur", "auto_contrast",
+                         "text")   # 2026-12-11, the same day: text drawn on the picture
 
 # Desktop automation tool definitions (pyautogui-based)
 DESKTOP_TOOLS = [
@@ -1344,14 +1345,16 @@ DESKTOP_TOOLS = [
         "name": "edit_image",
         "description": (
             "Edit an image FILE on this computer: rotate, flip, crop, resize, grayscale, "
-            "brightness / contrast / saturation / sharpness, blur, auto contrast. Steps run "
+            "brightness / contrast / saturation / sharpness, blur, auto contrast, and text "
+            "(a caption, label, date or watermark drawn on the picture). Steps run "
             "in the order given. Use this instead of driving an image editor (Paint, Paint 3D, "
             "Photos) with clicks. By default the result is saved beside the source as "
             "<name>_edited.<ext> and the source is left unchanged; give save_path for "
             "another name or format (the extension decides: .jpg .png .webp .bmp .gif .tif), "
             "or overwrite true to replace a file. The result is returned as a picture, "
             "with its full size, so you can check it; it is NOT the screen. Crop and "
-            "resize numbers are pixels of the FULL-size image as it stands at that step, "
+            "resize numbers, and a text step's x / y and size, are pixels of the FULL-size "
+            "image as it stands at that step, "
             "not of a smaller preview you were shown: scale them up if needed. A phone "
             "photo's EXIF orientation is applied first; its other details (camera, date, GPS) and "
             "colour profile are kept."
@@ -1395,6 +1398,44 @@ DESKTOP_TOOLS = [
                                        "0 = grey). 0 to 10."},
                             "radius": {"type": "number", "description":
                                        "blur: Gaussian radius in pixels, 0.1 to 100."},
+                            "text": {"type": "string", "description":
+                                     "text: the words to draw; \\n starts a new line."},
+                            "position": {"type": "string",
+                                         "enum": ["top-left", "top", "top-right", "left",
+                                                  "center", "right", "bottom-left",
+                                                  "bottom", "bottom-right"],
+                                         "description": "text: where to place it, set in "
+                                         "from the edges by 'margin'. Use this, or x and y."},
+                            "x": {"type": "integer", "description":
+                                  "text: left edge of the text, pixels (with y; instead "
+                                  "of position)."},
+                            "y": {"type": "integer", "description":
+                                  "text: top edge of the text, pixels (with x)."},
+                            "margin": {"type": "integer", "description":
+                                       "text with position: distance from the edges, pixels. "
+                                       "Default 3% of the shorter side."},
+                            "size": {"type": "integer", "description":
+                                     "text: letter height in pixels, 4 to 2000. Default 1/15 "
+                                     "of the image's shorter side."},
+                            "color": {"type": "string", "description":
+                                      "text: colour, a name (white, black, yellow) or hex "
+                                      "(#ff8800; #ffffff80 = half transparent). Default white."},
+                            "outline": {"type": "string", "description":
+                                        "text: colour of an edge around the letters, so they "
+                                        "read on any background. Default black; 'none' for "
+                                        "no edge."},
+                            "outline_width": {"type": "integer", "description":
+                                              "text: the edge's width, pixels. Default about "
+                                              "1/18 of the size."},
+                            "background": {"type": "string", "description":
+                                           "text: colour of a box behind the text (e.g. "
+                                           "#00000099 for a dark see-through band). Default "
+                                           "none."},
+                            "font": {"type": "string", "description":
+                                     "text: a font file name from the system's font folder "
+                                     "(arial, arialbd for bold, segoeui, times) or a full path. "
+                                     "Default: a built-in font for Latin letters; name one for "
+                                     "other scripts."},
                         },
                         "required": ["op"],
                     },

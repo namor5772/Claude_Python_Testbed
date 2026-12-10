@@ -29,8 +29,17 @@ The rules this module keeps:
   before anything is written: a bad step means no file at all.
 - Crop and resize numbers are pixels of the image AS IT STANDS at that step,
   at FULL size — not of a downscaled preview the model may have been shown.
+- Text (added the same day, at the user's request) is drawn on a transparent
+  layer laid over the picture, so a colour with transparency blends; it is
+  placed by a named position (set in by a margin) or by x / y, the top-left
+  of the text's visible box. The default font is Pillow's own scalable one,
+  the same on every machine; `font` names a system font file or a path, and
+  a missing one refuses the edit before the file is opened. Text wholly
+  outside the picture is refused; text partly outside is drawn and the note
+  says it is cut off.
 """
 
+import math
 import os
 import tempfile
 
@@ -53,6 +62,18 @@ JPEG_QUALITY = 92          # camera_capture's saved-file quality
 #: brightness / contrast / saturation / sharpness: 1 = unchanged.
 FACTOR_RANGE = (0.0, 10.0)
 BLUR_RANGE = (0.1, 100.0)
+#: text: the most characters, the font size range in pixels, the outline range.
+MAX_TEXT_CHARS = 1000
+TEXT_SIZE_RANGE = (4, 2000)
+OUTLINE_RANGE = (0, 200)
+#: Where a text step can be placed without coordinates: (horizontal, vertical).
+TEXT_POSITIONS = {
+    "top-left": ("left", "top"), "top": ("center", "top"),
+    "top-right": ("right", "top"), "left": ("left", "middle"),
+    "center": ("center", "middle"), "right": ("right", "middle"),
+    "bottom-left": ("left", "bottom"), "bottom": ("center", "bottom"),
+    "bottom-right": ("right", "bottom"),
+}
 
 
 class EditError(ValueError):
@@ -139,9 +160,97 @@ def parse_operations(operations):
                 raise EditError(f"step {index} (blur): 'radius' must be {low:g} to {high:g} "
                                 f"pixels (got {radius:g}).")
             steps.append({"op": op, "radius": radius})
+        elif op == "text":
+            steps.append(_parse_text(step, index))
         else:                                   # grayscale, auto_contrast
             steps.append({"op": op})
     return steps
+
+
+def _colour(step, key, index, default=None):
+    """An RGBA tuple from a colour name or hex (#rgb, #rrggbb, #rrggbbaa);
+    None for an absent key with no default, or for "none"."""
+    from PIL import ImageColor
+    raw = step.get(key)
+    if raw in (None, ""):
+        raw = default
+    if raw is None or str(raw).strip().lower() in ("none", "transparent"):
+        return None
+    try:
+        rgb = ImageColor.getrgb(str(raw).strip())
+    except (ValueError, AttributeError):
+        raise EditError(f"step {index} (text): '{key}' {raw!r} is not a colour - use a "
+                        "name (white, black, yellow, ...) or hex (#ff8800, #ff880080 with "
+                        "transparency).") from None
+    return tuple(rgb) + ((255,) if len(rgb) == 3 else ())
+
+
+def load_font(spec, size):
+    """Pillow's own scalable font (the same on every machine) when `spec` is
+    empty, else a font file: a full path, or a file name Pillow finds in the
+    system's font folders (arial, arialbd.ttf, segoeui.ttf; on a Mac e.g.
+    Helvetica.ttc). Raises EditError."""
+    from PIL import ImageFont
+    if not spec:
+        return ImageFont.load_default(size=size)
+    tries = [spec] if "." in os.path.basename(spec) else [spec, spec + ".ttf", spec + ".otf",
+                                                            spec + ".ttc"]
+    for name in tries:
+        try:
+            return ImageFont.truetype(os.path.expanduser(name), size)
+        except OSError:
+            continue
+    raise EditError(f"font {spec!r} was not found - give a font file's full path or "
+                    "a file name from the system's font folder (e.g. arial, arialbd, "
+                    "segoeui), or leave 'font' out for the built-in font.")
+
+
+def _parse_text(step, index):
+    text = step.get("text")
+    if not isinstance(text, str) or not text.strip():
+        raise EditError(f"step {index} (text): 'text' must be the words to draw "
+                        "(\\n starts a new line).")
+    text = text.replace("\r\n", "\n")
+    if len(text) > MAX_TEXT_CHARS:
+        raise EditError(f"step {index} (text): at most {MAX_TEXT_CHARS} characters "
+                        f"({len(text)} given).")
+    position = str(step.get("position") or "").strip().lower().replace("_", "-")
+    position = {"centre": "center", "middle": "center"}.get(position, position)
+    has_xy = step.get("x") not in (None, "") or step.get("y") not in (None, "")
+    if position and has_xy:
+        raise EditError(f"step {index} (text): give 'position' or 'x' and 'y', not both.")
+    x = y = None
+    if has_xy:
+        x, y = _whole(step, "x", index), _whole(step, "y", index)
+    elif not position:
+        raise EditError(f"step {index} (text): give 'position' (one of "
+                        f"{', '.join(TEXT_POSITIONS)}) or 'x' and 'y'.")
+    elif position not in TEXT_POSITIONS:
+        raise EditError(f"step {index} (text): unknown position {step.get('position')!r} "
+                        f"- one of {', '.join(TEXT_POSITIONS)}.")
+    size = _whole(step, "size", index, required=False)
+    low, high = TEXT_SIZE_RANGE
+    if size is not None and not low <= size <= high:
+        raise EditError(f"step {index} (text): 'size' must be {low} to {high} pixels "
+                        f"(got {size}).")
+    margin = _whole(step, "margin", index, required=False)
+    if margin is not None and margin < 0:
+        raise EditError(f"step {index} (text): 'margin' cannot be negative.")
+    outline_width = _whole(step, "outline_width", index, required=False)
+    low, high = OUTLINE_RANGE
+    if outline_width is not None and not low <= outline_width <= high:
+        raise EditError(f"step {index} (text): 'outline_width' must be {low} to {high} "
+                        f"pixels (got {outline_width}).")
+    font = str(step.get("font") or "").strip()
+    if font:
+        load_font(font, 12)         # a missing font refuses the edit before anything is opened
+    return {"op": "text", "text": text, "position": position or None, "x": x, "y": y,
+            "size": size, "margin": margin,
+            "color": _colour(step, "color", index, "white"),
+            "outline": _colour(step, "outline", index, "black"),
+            "outline_width": outline_width,
+            "background": _colour(step, "background", index),
+            "font": font}
 
 
 def _fill_for(im):
@@ -236,6 +345,9 @@ def apply_operations(im, steps):
         elif op == "blur":
             im = im.filter(ImageFilter.GaussianBlur(step["radius"]))
             notes.append(f"blurred, radius {step['radius']:g}")
+        elif op == "text":
+            im, note = draw_text(im, step, index)
+            notes.append(note)
         elif op == "auto_contrast":
             if im.mode == "RGBA":
                 alpha = im.getchannel("A")
@@ -245,6 +357,63 @@ def apply_operations(im, steps):
                 im = ImageOps.autocontrast(im)
             notes.append("auto contrast")
     return im, notes
+
+
+def draw_text(im, step, index):
+    """Draw a checked text step on `im`. Returns (image, note). The text is
+    drawn on a transparent layer laid over the picture, so a colour with
+    transparency blends; the picture keeps its mode (a grey picture gets
+    grey text)."""
+    from PIL import Image, ImageDraw
+    w, h = im.size
+    short = min(w, h)
+    size = step["size"] or max(12, round(short / 15))
+    font = load_font(step["font"], size)
+    outline = step["outline"]
+    stroke = 0 if outline is None else (step["outline_width"]
+                                        if step["outline_width"] is not None
+                                        else max(1, round(size / 18)))
+    horizontal, vertical = TEXT_POSITIONS.get(step["position"] or "", ("left", "top"))
+    layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    kw = {"font": font, "stroke_width": stroke, "align": horizontal}
+    # Centred lines give a fractional box: whole pixels, rounded outwards.
+    bx0, by0, bx1, by1 = draw.multiline_textbbox((0, 0), step["text"], **kw)
+    bx0, by0, bx1, by1 = math.floor(bx0), math.floor(by0), math.ceil(bx1), math.ceil(by1)
+    tw, th = bx1 - bx0, by1 - by0
+    pad = max(2, round(size / 4)) if step["background"] else 0
+    if step["position"]:
+        margin = step["margin"] if step["margin"] is not None else round(short * 0.03)
+        edge = margin + pad
+        left = {"left": edge, "center": (w - tw) // 2, "right": w - edge - tw}[horizontal]
+        top = {"top": edge, "middle": (h - th) // 2, "bottom": h - edge - th}[vertical]
+    else:
+        left, top = step["x"], step["y"]
+    box = (left - pad, top - pad, left + tw + pad, top + th + pad)
+    if box[2] <= 0 or box[3] <= 0 or box[0] >= w or box[1] >= h:
+        raise EditError(f"step {index} (text): the text ({tw}x{th} pixels at size {size}) "
+                        f"would lie wholly outside the image, which is {w}x{h} pixels at "
+                        "that step.")
+    if step["background"]:
+        draw.rectangle(box, fill=step["background"])
+    draw.multiline_text((left - bx0, top - by0), step["text"], fill=step["color"],
+                        stroke_fill=outline, **kw)
+    mode = im.mode
+    out = Image.alpha_composite(im.convert("RGBA"), layer)
+    if mode in ("RGB", "L", "LA"):
+        out = out.convert(mode)
+    elif mode != "RGBA":
+        out = out.convert("RGBA" if "A" in mode or "transparency" in im.info else "RGB")
+    # The note is echoed into the tool result, where "(WxH)" is a screenshot's
+    # size to the translators' regex: brackets, not parentheses, in the echo.
+    shown = step["text"].replace("\n", " / ").replace("(", "[").replace(")", "]")
+    if len(shown) > 40:
+        shown = shown[:37] + "..."
+    where = step["position"] or f"x={left}, y={top}"
+    note = f"text {shown!r} at {where}, size {size}, box {tw}x{th}"
+    if box[0] < 0 or box[1] < 0 or box[2] > w or box[3] > h:
+        note += " - PARTLY OUTSIDE the picture, cut off"
+    return out, note
 
 
 def _free_name(path):

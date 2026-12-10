@@ -83,8 +83,9 @@ class SurfaceTests(unittest.TestCase):
         self.assertIn('"view_image", "edit_image"):', src)
         self.assertIn('if block.name == "edit_image":', src)
         self.assertIn("return self.do_edit_image(inp)", src)
-        selfbot = open(os.path.join(os.path.dirname(__file__), "..", "SelfBot.py"),
-                       encoding="utf-8").read()
+        with open(os.path.join(os.path.dirname(__file__), "..", "SelfBot.py"),
+                  encoding="utf-8") as fh:
+            selfbot = fh.read()
         self.assertIn('"view_image", "edit_image"):', selfbot)
         self.assertIn("return self.do_edit_image(inp)", selfbot)
 
@@ -400,6 +401,169 @@ class ToolTests(unittest.TestCase):
         host._blocked_tools = set()
         result = host._execute_tool(_Block())
         self.assertIn("Desktop checkbox", result)
+
+
+@unittest.skipIf(Image is None, "Pillow not installed")
+class TextTests(unittest.TestCase):
+    """The text step (2026-12-11, the same day, at the user's request)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = self.tmp.name
+        self.src = os.path.join(self.dir, "black.png")
+        Image.new("RGB", (600, 400), (0, 0, 0)).save(self.src)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _ink(self, ops, src=None):
+        """(the drawn picture, the box of everything that is not black)."""
+        done = image_edit.edit_file(src or self.src, ops)
+        out = Image.open(done["path"])
+        self.addCleanup(out.close)
+        return done, out, out.convert("L").point(lambda v: 255 if v > 20 else 0).getbbox()
+
+    def test_positions_land_in_their_part_of_the_picture(self):
+        expect = {"top-left": lambda b: b[0] < 60 and b[1] < 60,
+                  "top-right": lambda b: b[2] > 540 and b[1] < 60,
+                  "bottom-left": lambda b: b[0] < 60 and b[3] > 340,
+                  "bottom-right": lambda b: b[2] > 540 and b[3] > 340,
+                  "center": lambda b: abs((b[0] + b[2]) / 2 - 300) < 6
+                  and abs((b[1] + b[3]) / 2 - 200) < 6}
+        for position, ok in expect.items():
+            with self.subTest(position=position):
+                _, _, box = self._ink([{"op": "text", "text": "Hello", "position": position,
+                                        "outline": "none"}])
+                self.assertTrue(ok(box), box)
+
+    def test_margin_sets_the_distance_from_the_edge(self):
+        _, _, box = self._ink([{"op": "text", "text": "Hello", "position": "top-left",
+                                "margin": 100, "outline": "none"}])
+        self.assertTrue(98 <= box[0] <= 104 and 98 <= box[1] <= 104, box)
+
+    def test_x_y_is_the_top_left_of_the_visible_text(self):
+        _, _, box = self._ink([{"op": "text", "text": "Hello", "x": 250, "y": 150,
+                                "outline": "none"}])
+        # The font's side bearing puts the ink a few pixels inside the box.
+        self.assertTrue(0 <= box[0] - 250 <= 5 and 0 <= box[1] - 150 <= 3, box)
+
+    def test_default_size_colour_and_outline(self):
+        done, out, _ = self._ink([{"op": "text", "text": "HHHH", "position": "center"}])
+        self.assertIn("size 27", done["notes"][0])          # 400 / 15
+        colours = {c for _, c in out.getcolors(1_000_000)}
+        self.assertIn((255, 255, 255), colours)             # white letters...
+        grey = Image.new("RGB", (600, 400), (128, 128, 128))
+        grey_src = os.path.join(self.dir, "grey.png")
+        grey.save(grey_src)
+        done, out, _ = self._ink([{"op": "text", "text": "HHHH", "position": "center"}],
+                                 src=grey_src)
+        colours = {c for _, c in out.getcolors(1_000_000)}
+        self.assertIn((0, 0, 0), colours)                   # ...with a black edge
+
+    def test_transparent_colour_blends(self):
+        _, out, box = self._ink([{"op": "text", "text": "IIII", "position": "center",
+                                  "size": 120, "color": "#ffffff80", "outline": "none"}])
+        brightest = max(v for _, v in out.convert("L").getcolors(1_000_000))
+        self.assertTrue(110 <= brightest <= 145, brightest)  # half of white over black
+
+    def test_background_box(self):
+        _, out, box = self._ink([{"op": "text", "text": "Hi", "position": "top-left",
+                                  "background": "red", "outline": "none", "size": 40}])
+        self.assertEqual(out.getpixel((box[0] + 1, box[1] + 1)), (255, 0, 0))
+
+    def test_multiline_centred_box_is_whole_pixels(self):
+        done, _, _ = self._ink([{"op": "text", "text": "one\nthree three",
+                                 "position": "center"}])
+        self.assertNotIn(".0x", done["notes"][0])
+
+    def test_modes_are_kept(self):
+        grey_src = os.path.join(self.dir, "l.png")
+        Image.new("L", (100, 100), 0).save(grey_src)
+        done = image_edit.edit_file(grey_src, [{"op": "text", "text": "A", "x": 10, "y": 10,
+                                                "color": "red"}])
+        with Image.open(done["path"]) as out:
+            self.assertEqual(out.mode, "L")
+        alpha_src = os.path.join(self.dir, "a.png")
+        Image.new("RGBA", (100, 100), (0, 0, 0, 0)).save(alpha_src)
+        done = image_edit.edit_file(alpha_src, [{"op": "text", "text": "A", "x": 10,
+                                                 "y": 10}])
+        with Image.open(done["path"]) as out:
+            self.assertEqual(out.mode, "RGBA")
+            self.assertEqual(out.getpixel((95, 95))[3], 0)   # untouched stays clear
+
+    def test_wholly_outside_refused_partly_outside_noted(self):
+        before = sorted(os.listdir(self.dir))
+        with self.assertRaises(image_edit.EditError) as cm:
+            image_edit.edit_file(self.src, [{"op": "text", "text": "gone", "x": 900, "y": 10}])
+        self.assertIn("wholly outside", str(cm.exception))
+        self.assertEqual(sorted(os.listdir(self.dir)), before)
+        done, _, _ = self._ink([{"op": "text", "text": "cut off here", "x": 560, "y": 10}])
+        self.assertIn("PARTLY OUTSIDE", done["notes"][0])
+
+    def test_text_follows_the_previous_step(self):
+        # After a 90-degree turn the picture is 400x600: y=500 is inside it.
+        done = image_edit.edit_file(self.src, [{"op": "rotate", "degrees": 90},
+                                               {"op": "text", "text": "low", "x": 10,
+                                                "y": 500}])
+        self.assertEqual(done["size"], (400, 600))
+        self.assertNotIn("OUTSIDE", done["notes"][1])
+
+    def test_a_system_font_by_name(self):
+        try:
+            image_edit.load_font("arial", 20)
+        except image_edit.EditError:
+            self.skipTest("no Arial on this machine")
+        done, _, _ = self._ink([{"op": "text", "text": "Arial", "position": "center",
+                                 "font": "arial"}])
+        self.assertIn("text 'Arial'", done["notes"][0])
+
+    def test_bad_text_steps_are_sentences_and_write_nothing(self):
+        cases = [
+            ({"op": "text", "position": "top"}, "'text' must be"),
+            ({"op": "text", "text": "  ", "position": "top"}, "'text' must be"),
+            ({"op": "text", "text": "a"}, "give 'position'"),
+            ({"op": "text", "text": "a", "position": "top", "x": 1, "y": 1}, "not both"),
+            ({"op": "text", "text": "a", "x": 1}, "'y' is required"),
+            ({"op": "text", "text": "a", "position": "upper"}, "unknown position"),
+            ({"op": "text", "text": "a", "position": "top", "color": "blurple"}, "not a colour"),
+            ({"op": "text", "text": "a", "position": "top", "font": "NoSuchFont_xyz"},
+             "was not found"),
+            ({"op": "text", "text": "a", "position": "top", "size": 3}, "'size' must be"),
+            ({"op": "text", "text": "a", "position": "top", "outline_width": 500},
+             "'outline_width'"),
+            ({"op": "text", "text": "a", "position": "top", "margin": -1}, "negative"),
+            ({"op": "text", "text": "a" * (image_edit.MAX_TEXT_CHARS + 1), "position": "top"},
+             "at most"),
+        ]
+        before = sorted(os.listdir(self.dir))
+        for step, words in cases:
+            with self.subTest(step=str(step)[:70]):
+                with self.assertRaises(image_edit.EditError) as cm:
+                    image_edit.edit_file(self.src, [step])
+                self.assertIn(words, str(cm.exception))
+        self.assertEqual(sorted(os.listdir(self.dir)), before)
+
+    def test_a_caption_never_echoes_a_screenshot_size(self):
+        from myagent.helpers import _SCREENSHOT_DIMS_RE
+        result = _host().do_edit_image({"path": self.src, "operations": [
+            {"op": "text", "text": "(1920x1080)", "position": "center"}]})
+        self.assertIsNone(_SCREENSHOT_DIMS_RE.search(result[0]["text"]))
+        self.assertIn("[1920x1080]", result[0]["text"])
+
+    def test_position_spellings(self):
+        for spelling in ("Bottom_Right", "centre", "middle"):
+            step = image_edit.parse_operations([{"op": "text", "text": "a",
+                                                 "position": spelling}])[0]
+            self.assertIn(step["position"], image_edit.TEXT_POSITIONS)
+
+    def test_schema_has_the_text_fields(self):
+        tool = next(t for t in C.DESKTOP_TOOLS if t["name"] == "edit_image")
+        props = tool["input_schema"]["properties"]["operations"]["items"]["properties"]
+        for key in ("text", "position", "x", "y", "margin", "size", "color", "outline",
+                    "outline_width", "background", "font"):
+            self.assertIn(key, props)
+        self.assertEqual(set(props["position"]["enum"]), set(image_edit.TEXT_POSITIONS))
+        self.assertIn("text", tool["description"])
 
 
 if __name__ == "__main__":

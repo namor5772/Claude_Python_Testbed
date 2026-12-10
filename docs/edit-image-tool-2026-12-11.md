@@ -76,12 +76,26 @@ Wiring: the schema in `constants.DESKTOP_TOOLS` after `view_image`, its op enum 
 tuple of `_execute_tool` in MyAgent and in SelfBot, with a branch beside `view_image`'s. The MCP
 server needed no change: its catalogue is `_get_tools()`, now 105 tools.
 
+## The text step (later the same day)
+
+Asked for once the user had read the list of what the tool can do; I had left text out at first because fonts differ between machines. Pillow 12 carries a scalable font of its own (Aileron), so the default looks the same on Windows and on the Mac, and `font` reaches a system font when one is wanted.
+
+- **text** — a caption, label, date or watermark drawn on the picture: placed by a named position (nine: corners, edges, centre; set in by `margin`) or by `x` / `y`; `size` (default 1/15 of the shorter side), `color` (names or hex, `#ffffff80` half transparent; default white), `outline` (default a black edge, `none` for none) and `outline_width`, an optional `background` box, `font` (a system font file by name — `arial`, `arialbd`, `segoeui` — or a path; default Pillow's own scalable font, the same on every machine), `\n` for more lines.
+- Drawn on a transparent layer laid over the picture: a transparent colour blends, a grey picture stays grey (with grey text), a transparent picture keeps its clear parts.
+- `x` / `y` are the top-left of the text's box, in full-size pixels at that step; the letters' ink starts a few pixels inside it (the font's side bearing).
+- Checked before the file is opened: the text (1 to 1,000 characters), position or x / y (not both), the colours, the font (a name that does not load refuses the edit), the size (4 to 2,000), the outline width, the margin.
+- Text wholly outside the picture is refused; partly outside is drawn, cut off, and the note says `PARTLY OUTSIDE`.
+- The note echoes the caption with its parentheses as brackets: a caption `(1920x1080)` would otherwise read as a screenshot's size to the translators.
+- The default font covers Latin letters; another script needs a font named (e.g. `segoeui` on Windows). Emoji are not drawn in colour.
+
+Verified: 15 tests (`TextTests`: the positions, the margin, x / y, the defaults, transparency, the band, whole-pixel boxes, modes kept, outside refused or noted, a step after a rotation, a system font, twelve refusals that write nothing, the echoed caption, the schema), a look at a rendered sample of every option, and a live `claude-haiku-5-5` run that turned a plain request (a yellow caption on a dark see-through band, a small white watermark top-right) into one call that drew exactly that — US$0.0009, checked by eye.
+
 ## Verified (Windows, 2026-12-11)
 
-- `tests/test_edit_image.py` (29 tests), a real dispatch through SelfBot in
+- `tests/test_edit_image.py` (44 tests with the text step), a real dispatch through SelfBot in
   `tests/test_selfbot_tool_parity.py`, `tests/test_surface.py`'s Desktop list,
-  `tests/test_view_image.py` (the pair at the list's end); the whole suite, 142 modules / 3,242
-  tests, OK; ruff: the 44 baseline findings, none new.
+  `tests/test_view_image.py` (the pair at the list's end); the whole suite, 142 modules / 3,257
+  tests with the text step, OK; ruff: the 44 baseline findings, none new.
 - A real headless run through a scratch share: `claude-haiku-5-5` (thinking off), asked to turn a
   landscape JPEG to portrait and make it grey, keeping the original, called `edit_image` once
   with both steps. It read the preview and correctly reported a 400x800 result with the marker
