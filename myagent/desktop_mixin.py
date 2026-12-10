@@ -823,6 +823,45 @@ class DesktopMixin(PaneNotesMixin):
                                          "data": b64_data}},
         ]
 
+    def do_edit_image(self, inp):
+        """Edit an image FILE with Pillow (myagent/image_edit.py) and return
+        the result as view_image returns a file — so its text still opens with
+        FILE_IMAGE_MARKER, and the edit's summary follows. The source is kept
+        unless `overwrite`; the screenshot pipeline's state is never touched.
+        2026-12-11: the user found Paint 3D has no API, and an edit done on
+        the file is exact where one done by clicking an editor is not."""
+        from myagent import image_edit
+        from myagent.helpers import normalize_save_path
+        inp = inp if isinstance(inp, dict) else {}
+        save_path = str(inp.get("save_path") or "").strip()
+        redirect = ""
+        if save_path:
+            save_path, redirect = normalize_save_path(save_path, param="save_path")
+        try:
+            done = image_edit.edit_file(inp.get("path"), inp.get("operations"),
+                                        save_path=save_path,
+                                        overwrite=bool(inp.get("overwrite", False)))
+        except image_edit.EditError as e:
+            return f"edit_image error: {e} Nothing was written."
+        except Exception as e:
+            return f"edit_image error: {e}. Nothing may have been written; check the target."
+        w, h = done["size"]
+        sw, sh = done["source_size"]
+        what = "Replaced" if done["replaced"] else "Saved"
+        summary = (f"edit_image: {what} {done['path']} — {done['format']} {w}x{h} pixels "
+                   f"(the source was {sw}x{sh}), {done['bytes']:,} bytes. Steps: "
+                   + "; ".join(done["notes"]) + ".")
+        if redirect:
+            summary += f" ({redirect})"
+        if not done["replaced"]:
+            summary += " The source file is unchanged."
+        preview = self.do_view_image(done["path"])
+        if isinstance(preview, list) and preview and preview[0].get("type") == "text":
+            # The marker must stay first: the hoisting translators read it there.
+            preview[0] = {"type": "text", "text": preview[0]["text"] + "\n" + summary}
+            return preview
+        return f"{summary} (No preview: {preview})"
+
     def do_mouse_drag(self, start_x, start_y, end_x, end_y, duration=0.5, button="left", display=None):
         try:
             scale, (ox, oy), (iw, ih) = self._resolve_coord_state(display)

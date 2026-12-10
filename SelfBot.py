@@ -5732,7 +5732,7 @@ class App(MCPMixin, GmailMixin, ProtonMailMixin, OutlookMixin, DocumentMixin, Fi
                              "find_window", "clipboard_read", "clipboard_write",
                              "wait_for_window", "read_screen_text",
                              "find_image_on_screen", "mouse_drag", "find_element",
-                             "view_image"):
+                             "view_image", "edit_image"):
             if not self.desktop_enabled.get():
                 return "Desktop control is disabled. Enable the Desktop checkbox to use this tool."
             click_display = inp.get("display")
@@ -5742,6 +5742,10 @@ class App(MCPMixin, GmailMixin, ProtonMailMixin, OutlookMixin, DocumentMixin, Fi
                 path = str(inp.get("path", "") or "")
                 self._tool_info(f"Viewing image: {os.path.basename(path)}\n")
                 return self.do_view_image(path)
+            if block.name == "edit_image":
+                path = str(inp.get("path", "") or "")
+                self._tool_info(f"Editing image: {os.path.basename(path)}\n")
+                return self.do_edit_image(inp)
             if block.name == "screenshot":
                 display = click_display  # alias for clarity in screenshot path
                 disp_label = f"display {display}" if display is not None else "all displays"

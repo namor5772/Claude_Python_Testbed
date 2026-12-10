@@ -60,7 +60,8 @@ class SurfaceTests(unittest.TestCase):
     def test_in_the_desktop_group_and_parallel_safe(self):
         names = [t["name"] for t in C.DESKTOP_TOOLS]
         self.assertIn("view_image", names)
-        self.assertEqual(names[-1], "view_image")
+        # Last until 2026-12-11, when edit_image (its other half) followed it.
+        self.assertEqual(names[-2:], ["view_image", "edit_image"])
         tool = next(t for t in C.DESKTOP_TOOLS if t["name"] == "view_image")
         self.assertEqual(tool["input_schema"]["required"], ["path"])
         self.assertIn("NOT the screen", tool["description"])

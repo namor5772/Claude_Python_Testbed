@@ -1001,6 +1001,11 @@ META_TOOLS = [
     },
 ]
 
+# edit_image's operations (2026-12-11): the schema's enum and the guard in
+# myagent/image_edit.py (which imports this tuple) are this one list.
+IMAGE_EDIT_OPERATIONS = ("rotate", "flip", "crop", "resize", "grayscale", "brightness",
+                         "contrast", "saturation", "sharpness", "blur", "auto_contrast")
+
 # Desktop automation tool definitions (pyautogui-based)
 DESKTOP_TOOLS = [
     {
@@ -1330,6 +1335,82 @@ DESKTOP_TOOLS = [
                 },
             },
             "required": ["path"],
+        },
+    },
+    {
+        # 2026-12-11: the user found Paint 3D has no API. An edit done on the
+        # FILE (Pillow, myagent/image_edit.py) is exact where one done by
+        # clicking an editor through screenshots is not.
+        "name": "edit_image",
+        "description": (
+            "Edit an image FILE on this computer: rotate, flip, crop, resize, grayscale, "
+            "brightness / contrast / saturation / sharpness, blur, auto contrast. Steps run "
+            "in the order given. Use this instead of driving an image editor (Paint, Paint 3D, "
+            "Photos) with clicks. By default the result is saved beside the source as "
+            "<name>_edited.<ext> and the source is left unchanged; give save_path for "
+            "another name or format (the extension decides: .jpg .png .webp .bmp .gif .tif), "
+            "or overwrite true to replace a file. The result is returned as a picture, "
+            "with its full size, so you can check it; it is NOT the screen. Crop and "
+            "resize numbers are pixels of the FULL-size image as it stands at that step, "
+            "not of a smaller preview you were shown: scale them up if needed. A phone "
+            "photo's EXIF orientation is applied first."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "Path of the source image file (~ is expanded).",
+                },
+                "operations": {
+                    "type": "array",
+                    "description": "The steps, applied in order. Each is an object with "
+                                   "'op' and the fields that op uses.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "op": {"type": "string", "enum": list(IMAGE_EDIT_OPERATIONS)},
+                            "degrees": {"type": "number", "description":
+                                        "rotate: CLOCKWISE degrees (90 = turn right, -90 or "
+                                        "270 = turn left, 180). Multiples of 90 are exact and "
+                                        "swap width and height; other angles grow the canvas "
+                                        "to fit (corners transparent, or white in a JPEG)."},
+                            "direction": {"type": "string", "enum": ["horizontal", "vertical"],
+                                          "description": "flip: horizontal mirrors left-right, "
+                                                         "vertical turns upside down."},
+                            "left": {"type": "integer", "description": "crop: left edge, pixels."},
+                            "top": {"type": "integer", "description": "crop: top edge, pixels."},
+                            "right": {"type": "integer", "description":
+                                      "crop: right edge, pixels (exclusive)."},
+                            "bottom": {"type": "integer", "description":
+                                       "crop: bottom edge, pixels (exclusive)."},
+                            "width": {"type": "integer", "description":
+                                      "resize: new width; alone keeps the proportions."},
+                            "height": {"type": "integer", "description":
+                                       "resize: new height; alone keeps the proportions."},
+                            "factor": {"type": "number", "description":
+                                       "brightness / contrast / saturation / sharpness: 1 = "
+                                       "unchanged, 1.3 = 30% more, 0.7 = 30% less (saturation "
+                                       "0 = grey). 0 to 10."},
+                            "radius": {"type": "number", "description":
+                                       "blur: Gaussian radius in pixels, 0.1 to 100."},
+                        },
+                        "required": ["op"],
+                    },
+                },
+                "save_path": {
+                    "type": "string",
+                    "description": "Optional file to write the result to. Refused if it "
+                                   "exists, unless overwrite is true. No extension = the "
+                                   "source's.",
+                },
+                "overwrite": {
+                    "type": "boolean",
+                    "description": "Replace an existing file: the source when there is no "
+                                   "save_path, else save_path. Default false.",
+                },
+            },
+            "required": ["path", "operations"],
         },
     },
 ]

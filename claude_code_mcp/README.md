@@ -14,7 +14,8 @@ From the repository root, once per machine:
 
     claude mcp add --scope user myagent -- "$PWD/.venv/bin/python" "$PWD/claude_code_mcp/server.py"
 
-Tools appear in Claude Code as `mcp__myagent__<name>` (104 since 2026-11-30,
+Tools appear in Claude Code as `mcp__myagent__<name>` (105 since 2026-12-11,
+when `edit_image` joined — an image file edited with Pillow; 104 from 2026-11-30,
 when `manage_system_prompts` joined — the named system prompts MyAgent's
 instructions can use: list, read, create, update, copy, delete; 103 from
 2026-11-29, when `manage_memories` joined; 102 from 2026-11-18, when `excel_table`,
