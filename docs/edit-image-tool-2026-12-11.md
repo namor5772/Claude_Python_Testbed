@@ -9,7 +9,7 @@ screenshots and clicks (or the accessibility tree), slow and fragile, and Micros
 discontinued the app. An edit made on the FILE is exact. The user asked for such a tool, fully
 integrated, and for an argued decision on where it belongs.
 
-## Where it belongs — the Desktop group (my decision, unreviewed)
+## Where it belongs — the Desktop group (argued by me; the user confirmed it the same day: "leave it in Desktop")
 
 Considered: a new group with its own checkbox, the always-on File tools, the Desktop group.
 
@@ -105,4 +105,3 @@ server needed no change: its catalogue is `_get_tools()`, now 105 tools.
   the hint's point, "a file, not the screen", is right.
 - This session's MCP server, started before the change, offers the old catalogue until Claude
   Code restarts it.
-- The placement is my decision, unreviewed by the user.
