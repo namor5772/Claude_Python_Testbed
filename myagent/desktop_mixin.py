@@ -849,7 +849,7 @@ class DesktopMixin(PaneNotesMixin):
         sw, sh = done["source_size"]
         what = "Replaced" if done["replaced"] else "Saved"
         summary = (f"edit_image: {what} {done['path']} — {done['format']} {w}x{h} pixels "
-                   f"(the source was {sw}x{sh}), {done['bytes']:,} bytes. Steps: "
+                   f"from a {sw}x{sh} source, {done['bytes']:,} bytes. Steps: "
                    + "; ".join(done["notes"]) + ".")
         if redirect:
             summary += f" ({redirect})"

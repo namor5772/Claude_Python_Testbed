@@ -261,6 +261,25 @@ class DispatchTests(unittest.TestCase):
                 self.assertIn("Desktop checkbox", _call(app, "view_image", {"path": path}))
                 self.assertIn("Desktop checkbox", _call(app, "screenshot", {}))
 
+    def test_edit_image_runs_through_selfbots_dispatch_behind_the_desktop_gate(self):
+        # 2026-12-11: edit_image, view_image's other half, in the same branch.
+        app = _app(desktop=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            from PIL import Image
+            path = os.path.join(tmp, "wide.png")
+            Image.new("RGB", (40, 20), (10, 200, 30)).save(path, format="PNG")
+            ops = [{"op": "rotate", "degrees": 90}]
+            with _flags():
+                result = _call(app, "edit_image", {"path": path, "operations": ops})
+                self.assertEqual([b["type"] for b in result], ["text", "image"])
+                self.assertTrue(result[0]["text"].startswith("Image file"))
+                with Image.open(os.path.join(tmp, "wide_edited.png")) as out:
+                    self.assertEqual(out.size, (20, 40))
+                app.desktop_enabled.set(False)
+                self.assertIn("Desktop checkbox",
+                              _call(app, "edit_image", {"path": path, "operations": ops}))
+            self.assertFalse(os.path.exists(os.path.join(tmp, "wide_edited_2.png")))
+
     def test_browser_download_routes_with_its_arguments(self):
         app = _app(browser=True)
         app.do_browser_download = lambda **kw: kw

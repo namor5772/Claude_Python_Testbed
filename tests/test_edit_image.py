@@ -12,7 +12,8 @@ every operation on real temp files (clockwise rotation with the canvas
 turning, other angles growing it, flip, crop, resize, the enhancements); the
 saving rules (the source kept, the numbered default name, a taken save_path
 refused, overwrite through a temporary file, JPEG from a transparent image on
-white); EXIF orientation applied and not written back; a multi-frame file
+white); EXIF orientation applied, the rest of the EXIF and a fitting colour
+profile kept; a multi-frame file
 refused; a bad step writing nothing; and the result's text opening with
 FILE_IMAGE_MARKER, with no "(WxH pixels)" and the coordinate state untouched.
 """
@@ -26,7 +27,7 @@ import unittest
 from myagent import constants as C
 from myagent import image_edit
 from myagent.desktop_mixin import DesktopMixin
-from myagent.helpers import FILE_IMAGE_MARKER, is_camera_result
+from myagent.helpers import _SCREENSHOT_DIMS_RE, FILE_IMAGE_MARKER, is_camera_result
 from myagent.streaming_mixin import StreamingMixin
 
 try:
@@ -270,19 +271,53 @@ class SavingTests(unittest.TestCase):
         with Image.open(done["path"]) as out:
             self.assertTrue(_near(out.getpixel((10, 10)), (255, 255, 255), tol=5))
 
-    def test_exif_orientation_applied_and_not_written_back(self):
-        src = os.path.join(self.dir, "phone.jpg")
+    def _phone_photo(self, name="phone.jpg"):
+        from PIL import ImageCms
+        src = os.path.join(self.dir, name)
         im = Image.new("RGB", (400, 200), RED)
         im.paste(BLUE, (0, 0, 50, 50))
         exif = Image.Exif()
         exif[0x0112] = 6            # "rotate 90 CW to display"
-        im.save(src, format="JPEG", exif=exif.tobytes())
-        done = image_edit.edit_file(src, [{"op": "grayscale"}])
-        self.assertEqual(done["size"], (200, 400))
+        exif[0x010F] = "TestCam"    # Make
+        sub = exif.get_ifd(0x8769)
+        sub[0x9003] = "2026:12:11 09:00:00"   # DateTimeOriginal
+        sub[0xA002], sub[0xA003] = 400, 200   # PixelXDimension / PixelYDimension
+        icc = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+        im.save(src, format="JPEG", exif=exif.tobytes(), icc_profile=icc)
+        return src, icc
+
+    def test_exif_orientation_applied_and_the_rest_kept(self):
+        src, icc = self._phone_photo()
+        done = image_edit.edit_file(src, [{"op": "crop", "left": 0, "top": 0,
+                                           "right": 100, "bottom": 100}])
+        self.assertEqual(done["size"], (100, 100))
         self.assertIn("EXIF orientation", done["notes"][0])
         with Image.open(done["path"]) as out:
+            exif = out.getexif()
+            self.assertIn(exif.get(0x0112, 1), (None, 1))       # not turned twice
+            self.assertEqual(exif.get(0x010F), "TestCam")
+            sub = exif.get_ifd(0x8769)
+            self.assertEqual(sub.get(0x9003), "2026:12:11 09:00:00")
+            self.assertNotIn(0xA002, sub)                       # stale after the crop
+            self.assertNotIn(0xA003, sub)
+            self.assertEqual(out.info.get("icc_profile"), icc)  # the colours stay right
+
+    def test_a_grey_result_drops_the_colour_profile_and_bmp_drops_all(self):
+        src, _ = self._phone_photo()
+        done = image_edit.edit_file(src, [{"op": "grayscale"}])
+        with Image.open(done["path"]) as out:
+            self.assertEqual(out.mode, "L")
+            self.assertNotIn("icc_profile", out.info)
+            self.assertEqual(out.getexif().get(0x010F), "TestCam")
+        done = image_edit.edit_file(src, [{"op": "flip", "direction": "vertical"}],
+                                    save_path=os.path.join(self.dir, "flat.bmp"))
+        with Image.open(done["path"]) as out:
             self.assertEqual(out.size, (200, 400))
-            self.assertIn(out.getexif().get(0x0112, 1), (None, 1))
+
+    def test_no_exif_no_profile_is_fine(self):
+        done = image_edit.edit_file(self.src, [{"op": "grayscale"}])
+        with Image.open(done["path"]) as out:
+            self.assertEqual(len(out.getexif()), 0)
 
     def test_multi_frame_refused(self):
         src = os.path.join(self.dir, "anim.gif")
@@ -326,9 +361,11 @@ class ToolTests(unittest.TestCase):
         self.assertTrue(text.startswith(FILE_IMAGE_MARKER))
         self.assertEqual(is_camera_result(result), "file")
         self.assertIn("200x400", text)
-        self.assertIn("source was 400x200", text)
+        self.assertIn("from a 400x200 source", text)
         self.assertIn("source file is unchanged", text)
-        self.assertIsNone(re.search(r"\(\d+x\d+ pixels\)", text))   # the screenshot shape
+        # The translators read a SCREENSHOT's size with this very regex.
+        self.assertIsNone(_SCREENSHOT_DIMS_RE.search(text))
+        self.assertIsNone(re.search(r"\(\d+x\d+", text))
         self.assertEqual(result[1]["type"], "image")
 
     def test_error_is_a_sentence_and_says_nothing_written(self):

@@ -1353,7 +1353,8 @@ DESKTOP_TOOLS = [
             "with its full size, so you can check it; it is NOT the screen. Crop and "
             "resize numbers are pixels of the FULL-size image as it stands at that step, "
             "not of a smaller preview you were shown: scale them up if needed. A phone "
-            "photo's EXIF orientation is applied first."
+            "photo's EXIF orientation is applied first; its other details (camera, date, GPS) and "
+            "colour profile are kept."
         ),
         "input_schema": {
             "type": "object",

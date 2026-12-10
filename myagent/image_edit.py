@@ -14,9 +14,13 @@ The rules this module keeps:
   so one appearing meanwhile is not overwritten either; a replaced file is
   written to a temporary name and moved over it, so a failed save leaves the
   original whole.
-- EXIF orientation is applied FIRST (a phone photo's "up" lives in EXIF), and
-  the original EXIF block is not written back — a viewer would rotate the
-  already-turned pixels a second time.
+- EXIF orientation is applied FIRST (a phone photo's "up" lives in EXIF). The
+  rest of the EXIF (camera, date taken, GPS) is written back WITHOUT the
+  orientation tag — a viewer would turn the already-turned pixels again — and
+  without the stored pixel dimensions, stale after a crop or resize. The colour
+  profile (a phone's Display P3) is kept while the picture stays in its colour
+  family; a grey result of a colour photo drops it (an RGB profile on grey
+  pixels is invalid). Formats that cannot hold them (BMP, GIF) drop both.
 - A rotation by a multiple of 90 degrees is an exact transpose and the canvas
   turns with the picture (a 4000x3000 photo becomes 3000x4000 — the clipping
   the user met in Paint 3D cannot happen); any other angle grows the canvas to
@@ -310,11 +314,57 @@ def _ready_for(im, fmt):
     return im
 
 
-def write_image(im, target, fmt, replaces):
+#: Formats that store an EXIF block / an ICC profile when Pillow saves them.
+EXIF_FORMATS = ("JPEG", "PNG", "WEBP", "TIFF")
+ICC_FORMATS = ("JPEG", "PNG", "WEBP", "TIFF")
+#: EXIF tags not written back: orientation (already applied to the pixels),
+#: and the Exif IFD's stored width and height (stale after a crop or resize).
+_ORIENTATION = 0x0112
+_EXIF_IFD = 0x8769
+_STALE_EXIF_DIMS = (0xA002, 0xA003)
+
+
+def _colour_family(mode):
+    if mode in ("1", "L", "LA", "I", "I;16", "F"):
+        return "grey"
+    if mode == "CMYK":
+        return "cmyk"
+    return "rgb"
+
+
+def kept_metadata(source_im):
+    """(exif bytes or None, icc bytes or None, the source's colour family) to
+    write back — read from the image AFTER exif_transpose, the orientation
+    tag removed either way."""
+    exif_bytes = None
+    try:
+        exif = source_im.getexif()
+        exif.pop(_ORIENTATION, None)
+        try:
+            sub = exif.get_ifd(_EXIF_IFD)
+            for tag in _STALE_EXIF_DIMS:
+                sub.pop(tag, None)
+        except Exception:
+            pass
+        if len(exif):
+            exif_bytes = exif.tobytes()
+    except Exception:
+        exif_bytes = None          # an unreadable block is dropped, not fatal
+    return exif_bytes, source_im.info.get("icc_profile"), _colour_family(source_im.mode)
+
+
+def write_image(im, target, fmt, replaces, metadata=None):
     """Save `im` to `target`: a new file exclusively, a replaced one through a
-    temporary file moved over it. Returns the bytes written."""
+    temporary file moved over it. `metadata` is kept_metadata()'s triple.
+    Returns the bytes written."""
     im = _ready_for(im, fmt)
     kwargs = {"quality": JPEG_QUALITY} if fmt in ("JPEG", "WEBP") else {}
+    if metadata:
+        exif_bytes, icc, family = metadata
+        if exif_bytes and fmt in EXIF_FORMATS:
+            kwargs["exif"] = exif_bytes
+        if icc and fmt in ICC_FORMATS and _colour_family(im.mode) == family:
+            kwargs["icc_profile"] = icc
     if replaces:
         folder = os.path.dirname(target) or "."
         fd, tmp = tempfile.mkstemp(prefix=".edit_image_", suffix=os.path.splitext(target)[1],
@@ -380,15 +430,17 @@ def edit_file(source, operations, save_path="", overwrite=False):
                 orientation = 1
             turned = orientation not in (None, 1)
             im = ImageOps.exif_transpose(opened)
+            metadata = kept_metadata(im)
     except EditError:
         raise
     except Exception as e:
         raise EditError(f"could not read {source} as an image ({e}).") from None
     im, notes = apply_operations(im, steps)
-    # The source's EXIF block is never written back: its orientation tag would
-    # turn the already-turned pixels again in a viewer.
+    # Only what kept_metadata() chose goes back, passed explicitly on save
+    # (never the image's own info, which a plugin may write on its own).
     im.info.pop("exif", None)
-    written = write_image(im, target, fmt, replaces)
+    im.info.pop("icc_profile", None)
+    written = write_image(im, target, fmt, replaces, metadata)
     if turned:
         notes.insert(0, "EXIF orientation applied first")
     return {"path": target, "format": fmt, "size": im.size, "source_size": src_size,

@@ -55,13 +55,19 @@ The rules (all in `myagent/image_edit.py`, pure; `desktop_mixin.do_edit_image` i
 - **Full-size pixels.** Crop and resize numbers refer to the image as it stands at that step, at
   full size, not to the downscaled preview the model may have seen (1568 px long edge on
   Anthropic). The description says so and every result states both sizes.
-- **EXIF orientation** is applied first, and the source's EXIF block is not written back (a
-  viewer would turn the picture a second time).
+- **EXIF orientation** is applied first. The rest of the EXIF (camera, date taken, GPS) is
+  written back without the orientation tag (a viewer would turn the picture a second time) and
+  without the stored pixel width and height (stale after a crop). The colour profile (a phone's
+  Display P3) is kept while the result stays in its colour family; a grey result of a colour
+  photo drops it, because an RGB profile on grey pixels is invalid. BMP and GIF keep neither.
+  (The first commit of the day dropped the whole EXIF block and the profile; a review asked what
+  a JPEG round trip loses, and a wide-gamut photo would have shifted colour.)
 - A transparent picture saved as JPEG lies on white; a multi-frame file (an animated GIF, a
   multi-page TIFF) is refused; the format follows the extension (`.jpg .jpeg .png .bmp .gif
   .webp .tif .tiff`; none = the source's).
 - **Not a click surface**: the result's text opens with `FILE_IMAGE_MARKER` (the edit's summary
-  follows the preview's own text) and holds no parenthesised `(WxH pixels)`, and the screenshot
+  follows the preview's own text) and holds no parenthesised size (pinned against the
+  translators' own `_SCREENSHOT_DIMS_RE`), and the screenshot
   pipeline's state is never touched.
 - No confirmation (as `write_file`); not parallel-safe (it writes).
 
@@ -72,18 +78,31 @@ server needed no change: its catalogue is `_get_tools()`, now 105 tools.
 
 ## Verified (Windows, 2026-12-11)
 
-- `tests/test_edit_image.py` (27 tests), `tests/test_surface.py`'s Desktop list,
-  `tests/test_view_image.py` (the pair at the list's end); the whole suite, 142 modules / 3,239
+- `tests/test_edit_image.py` (29 tests), a real dispatch through SelfBot in
+  `tests/test_selfbot_tool_parity.py`, `tests/test_surface.py`'s Desktop list,
+  `tests/test_view_image.py` (the pair at the list's end); the whole suite, 142 modules / 3,242
   tests, OK; ruff: the 44 baseline findings, none new.
 - A real headless run through a scratch share: `claude-haiku-5-5` (thinking off), asked to turn a
   landscape JPEG to portrait and make it grey, keeping the original, called `edit_image` once
   with both steps. It read the preview and correctly reported a 400x800 result with the marker
   square now in the top-right corner (the pixels agree). Two calls, US$0.0024; the original was
   untouched.
+- The same run on `gpt-5.6-luna` (reasoning low; US$0.0030) and `gemini-3.8-flash` (thinking low;
+  US$0.0113): both accepted the nested schema, made the same edit and read the preview, which
+  those providers carry in a follow-up message, correctly. Gemini looked at the original with
+  `view_image` first.
 - The MCP server's catalogue lists `edit_image` (105 tools).
 
 ## Open
 
 - macOS unrun (nothing platform-specific is expected: Pillow only).
-- SelfBot has not been run with it live; its dispatch and its tool list are pinned by the tests.
+- SelfBot has not been run with it live; its dispatch is tested on a real file through its own
+  `_execute_tool`.
+- xAI, Moonshot and Ollama unrun (the text-only families among them cannot see the preview; the
+  edit itself does not depend on it).
+- Known, left: on the hoisting providers the hint above the preview names its tool as
+  `view_image` (`camera_aware_hint` knows the kind "file", not which tool made it). Harmless:
+  the hint's point, "a file, not the screen", is right.
+- This session's MCP server, started before the change, offers the old catalogue until Claude
+  Code restarts it.
 - The placement is my decision, unreviewed by the user.
