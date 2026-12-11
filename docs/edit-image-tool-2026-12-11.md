@@ -155,13 +155,13 @@ Found by the same measuring and LEFT — not asked for:
 
 - YCbCr and LAB pictures (a rare TIFF) get coloured corners, pink and orange, from the same RGB
   triple (seen on pictures made in memory); `(255, 128, 128)` is white in both. FIXED later
-  the same day: the last section.
+  the same day: "The three things that had been left", below.
 - 16- and 32-bit grey pictures (modes I;16, I and F — a scan, a depth map) are refused off the
   right angles with Pillow's own sentence ("color must be int or single-element tuple"; for F,
   "must be real number, not tuple"), nothing written. A fill that fits would not be enough:
   Pillow's bicubic rotation returned 65322 at the centre of an I;16 picture that was 20000
   throughout, so the refusal is the safer of the two. FIXED later the same day, by turning a
-  32-bit copy: the last section.
+  32-bit copy: "The three things that had been left", below.
 - A transparent GIF saved as GIF lost ALL its transparency, not only the corners', after a
   step that makes it RGBA: a rotation off the right angles, a resize, an enhancement or a text
   step (2,000 clear pixels before, none after; a flip, a crop and a 90-degree turn kept them,
@@ -225,7 +225,8 @@ clear pixels, saved as `.gif`: 1,200.
 Found by that measuring and LEFT, not asked for: a picture with clear pixels saved as BMP
 shows the colour that lay under them (a BMP has no transparency and, unlike a JPEG, the
 picture is not laid on white). The new corners of a turn are white there only because the
-colour under them is white. FIXED later the same day: the last section.
+colour under them is white. FIXED later the same day: "The three things that had been left",
+below.
 
 Verified: `tests/test_edit_image.py`, 56 tests. The seven new ones are `GifTransparencyTests`
 (every clear pixel kept after brightness and text; the patch after a resize and a turn by 30
@@ -277,7 +278,8 @@ channel, grey with alpha, a palette colour, a grey level, an RGB colour) are whi
 were clear, as BMP and as JPEG.
 
 Found by this measuring and LEFT — none of it was asked for, and the first is the largest
-thing this tool does wrong:
+thing this tool does wrong. (All four FIXED later the same day at the user's word: the next
+section.)
 
 - **A 16- or 32-bit grey picture is turned WHITE by every step that makes it 8-bit**:
   `grayscale`, the four enhancements, `blur`, `auto_contrast` and `text` — and by saving it as
@@ -309,6 +311,68 @@ modules / 3,277 tests, OK (12 skipped, the YCbCr TIFF among them); ruff at its 4
 The robot's twin was given the same three fixes (robot commit `a91e4d3`), measured in its
 own venv first. There the YCbCr TIFF does reach the tool (Pillow 13.0.0), and its corners are
 white. On the Pi, `overwrite` of a 16-bit TIFF replaced the file: that fault is Windows'.
+
+## What that last measuring found, fixed (2026-12-12, the day's last)
+
+The user, on the list above: "fix the found and left items in both repos".
+
+- **A deep grey picture is scaled to 8 bits, never clipped.** Pillow's own conversion of a 16-
+  or 32-bit grey picture to 8 bits cuts every value over 255 off at white. `grey8` scales
+  instead, the picture's white becoming 255 (16 bits through a 32-bit copy, in both byte
+  orders). It serves three places:
+  - the steps that work on 8-bit pixels — brightness, contrast, sharpness, blur, auto contrast
+    and text — which make the picture 8-bit grey and say so in their note: "brightness x1.1
+    (the 16-bit picture made 8-bit for it)";
+  - the 8-bit formats: JPEG, BMP, GIF and WebP;
+  - the PREVIEW (`do_view_image`): `view_image` of a 16-bit scan, and `edit_image`'s picture
+    of one, show the picture and not a white sheet.
+
+  `grayscale` and `saturation` have nothing to do on a grey picture and leave it, and its
+  depth, alone ("grayscale: the picture is grey already, nothing to do"). TIFF keeps the
+  depth and PNG keeps 16 bits; a 32-bit whole-number picture is written as a 16-bit PNG, cut
+  off at 65535, which Pillow 12.1.1 did by itself and Pillow 13 refuses to do.
+- **A 32-bit picture's white is read once.** It has none of its own, so it is the lightest
+  value the picture holds (the decision of the section above) — WHEN IT IS OPENED. A turn or a
+  resize rings past that value (60000 became 71177); read again after one, the white would
+  have moved and the whole picture gone darker. `edit_file` reads it and hands it to the steps
+  and to the save. MY decision, unreviewed.
+- **`overwrite` of a grey TIFF works on Windows.** `edit_file` drops the opened image's name
+  before the steps, which releases Pillow's mapping of the file.
+- **LAB.** `"A" in im.mode`, the module's test for an alpha channel in four places, is true of
+  "LAB"; `_has_alpha` names the three modes that have one. `grayscale` goes by way of RGB
+  (Pillow has no other way from LAB to grey), an adjustment and text make the picture RGB with
+  no alpha channel, and a PNG or WebP result is made RGB, a YCbCr picture's too.
+- **A transparent COLOUR survives.** A grey or RGB PNG can be clear by a colour (its tRNS)
+  with no alpha channel. The item on the list was brightness dropping it. Measured, text and
+  auto contrast dropped it too, and a resize, a turn off the right angles and a blur smeared
+  it — so I WIDENED the fix to all of them: before any step that changes or resamples the
+  pixels the picture gets a real alpha channel (`_alpha_for_key`), and the result is grey
+  with alpha, or RGBA. A flip, a crop and a right angle keep the colour as it was.
+
+Measured on files after the change (Pillow 12.1.1). A 16-bit PNG of 20000 with a square of
+60000 is 77 and 233 after brightness, contrast and sharpness at 1, a blur and text, and as
+JPEG, BMP, GIF and WebP; a 32-bit picture of 20000 and 60000 (or 0.25 and 0.75) is 85 and
+255. Turned by 30 degrees and then brightened, or saved as JPEG, a 32-bit picture's corners
+are 255 and its middle 85. The tool's preview of a turned 16-bit PNG is 77 in the middle and
+255 in the corners, where it was 255 throughout. The two PNGs clear by a colour keep all
+1,200 clear pixels through brightness, auto contrast and text, keep the block's area through
+a resize (300 pixels less than half opaque) and a blur, and get clear corners from a turn. A
+LAB TIFF is grey 74 after `grayscale`, RGB after brightness and text, and RGB as PNG.
+
+LEFT, and never on a list: a 32-bit FLOAT picture cannot be saved as PNG (Pillow's "cannot
+write mode F as PNG", as always); TIFF holds it.
+
+Verified: `tests/test_edit_image.py`, 78 tests, 14 of them new — six in `DeepGreyTests`,
+`ReplaceTiffTests`, three in `LabTests`, three in `KeyedTransparencyTests` and the preview in
+`ToolTests` — and one new in `tests/test_view_image.py`. Thirteen tests failed before the
+change. The whole suite, 142 modules / 3,292 tests, OK (12 skipped); ruff at its 44.
+
+The robot's twin was given the same fixes (robot commit `94d8734`), with comments of its own.
+It has no preview to mend: its `edit_image` answers in words, and its `view_image` sends a
+file's own bytes. On the Pi the tool gave the figures above on made-up pictures: 77 and 233
+for a 16-bit PNG after brightness and as JPEG, 85 and 255 for a 32-bit picture turned and
+saved as JPEG, all 1,200 clear pixels of a PNG clear by a colour after brightness, grey 74
+for a LAB TIFF.
 
 ## Open
 

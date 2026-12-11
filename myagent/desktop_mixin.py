@@ -797,6 +797,13 @@ class DesktopMixin(PaneNotesMixin):
                                     max(1, round(im.size[1] * ratio))), Image.LANCZOS)
                 shown_w, shown_h = im.size
                 buf = io.BytesIO()
+                from myagent import image_edit
+                if image_edit.is_deep_grey(im):
+                    # A 16- or 32-bit grey picture is SCALED to 8 bits. The
+                    # conversion below CLIPS it, every value over 255 turning
+                    # white: a 16-bit scan was shown as a blank white sheet
+                    # (2026-12-12), and so was edit_image's preview of one.
+                    im = image_edit.grey8(im)
                 if im.mode not in ("RGB", "RGBA", "L", "LA", "P"):
                     im = im.convert("RGB")
                 im.save(buf, format="PNG", optimize=True)

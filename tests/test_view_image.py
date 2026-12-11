@@ -125,6 +125,20 @@ class ViewImageTests(unittest.TestCase):
         self.assertIn("mouse_click", text)
         self.assertNotRegex(text, r"\(\d+x\d+ pixels\)")      # the translators' regex trap
 
+    def test_a_16_bit_grey_picture_is_shown_scaled_not_as_a_white_sheet(self):
+        # 2026-12-12: its conversion to RGB CLIPPED every value over 255 to
+        # white, so a 16-bit scan was shown as a blank picture. It is scaled
+        # now, 65535 becoming 255 (myagent/image_edit.grey8).
+        deep = Image.new("I", (200, 100), 20000)
+        deep.paste(60000, (0, 0, 50, 50))
+        p = self._path("scan.png")
+        deep.convert("I;16").save(p)
+        text, media, im = self._decode(_host().do_view_image(p))
+        self.assertEqual((media, im.mode, im.size), ("image/png", "L", (200, 100)))
+        self.assertAlmostEqual(im.getpixel((100, 50)), 77, delta=1)      # 20000 of 65535
+        self.assertAlmostEqual(im.getpixel((10, 10)), 233, delta=1)      # 60000 of 65535
+        self.assertIn("200x100 pixels", text)
+
     def test_a_large_photo_is_resized_to_the_providers_cap_and_sent_as_jpeg(self):
         import random
         p = self._path("IMAG0001.jpg")
