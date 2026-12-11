@@ -161,9 +161,11 @@ Found by the same measuring and LEFT — not asked for:
   and so does saving the result as PNG). The GIF save drops the alpha it is handed.
 - CORRECTED later the same day: this list first said that `grayscale` drops a palette
   picture's transparent colour. It does not. Counted on saved files, all 2,000 clear pixels
-  are there as PNG, GIF and WebP (kept as a transparent grey level, not an alpha channel) and
-  are lost only as TIFF. The first note had read the mode and a white corner and had not
-  counted the clear pixels; the count was made when the robot's twin was measured.
+  are there as PNG, GIF and WebP (in the PNG and the GIF with no alpha channel, as a
+  transparent grey level or palette entry; the WebP comes out RGBA). They are gone as TIFF
+  and, as in any JPEG, as JPEG; BMP was not measured. The first note had read the mode and a
+  white corner and had not counted the clear pixels; the count was made when the robot's twin
+  was measured.
 - The robot's twin held both faults (`_corner_fill` in `robot/image_edit.py`, the `degrees`
   line of `robot/tools.py`, `docs/claude/pictures.md`). Left at first, because that
   repository's model-facing text is shown to its owner before it is changed; fixed there later
