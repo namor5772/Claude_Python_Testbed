@@ -64,8 +64,9 @@ The rules (all in `myagent/image_edit.py`, pure; `desktop_mixin.do_edit_image` i
   photo drops it, because an RGB profile on grey pixels is invalid. BMP and GIF keep neither.
   (The first commit of the day dropped the whole EXIF block and the profile; a review asked what
   a JPEG round trip loses, and a wide-gamut photo would have shifted colour.)
-- A transparent picture saved as JPEG lies on white, and one saved as GIF keeps its
-  transparency in one clear palette entry (since 2026-12-12, below); a multi-frame file (an
+- A transparent picture saved as JPEG or BMP lies on white (a BMP since 2026-12-12, below),
+  and one saved as GIF keeps its transparency in one clear palette entry (since that day,
+  below); a multi-frame file (an
   animated GIF, a multi-page TIFF) is refused; the format follows the extension (`.jpg .jpeg
   .png .bmp .gif .webp .tif .tiff`; none = the source's).
 - **Not a click surface**: the result's text opens with `FILE_IMAGE_MARKER` (the edit's summary
@@ -153,12 +154,14 @@ leave it a palette image), and `grayscale` makes any palette image plain grey.
 Found by the same measuring and LEFT — not asked for:
 
 - YCbCr and LAB pictures (a rare TIFF) get coloured corners, pink and orange, from the same RGB
-  triple (seen on pictures made in memory); `(255, 128, 128)` is white in both.
+  triple (seen on pictures made in memory); `(255, 128, 128)` is white in both. FIXED later
+  the same day: the last section.
 - 16- and 32-bit grey pictures (modes I;16, I and F — a scan, a depth map) are refused off the
   right angles with Pillow's own sentence ("color must be int or single-element tuple"; for F,
   "must be real number, not tuple"), nothing written. A fill that fits would not be enough:
   Pillow's bicubic rotation returned 65322 at the centre of an I;16 picture that was 20000
-  throughout, so the refusal is the safer of the two.
+  throughout, so the refusal is the safer of the two. FIXED later the same day, by turning a
+  32-bit copy: the last section.
 - A transparent GIF saved as GIF lost ALL its transparency, not only the corners', after a
   step that makes it RGBA: a rotation off the right angles, a resize, an enhancement or a text
   step (2,000 clear pixels before, none after; a flip, a crop and a 90-degree turn kept them,
@@ -222,7 +225,7 @@ clear pixels, saved as `.gif`: 1,200.
 Found by that measuring and LEFT, not asked for: a picture with clear pixels saved as BMP
 shows the colour that lay under them (a BMP has no transparency and, unlike a JPEG, the
 picture is not laid on white). The new corners of a turn are white there only because the
-colour under them is white.
+colour under them is white. FIXED later the same day: the last section.
 
 Verified: `tests/test_edit_image.py`, 56 tests. The seven new ones are `GifTransparencyTests`
 (every clear pixel kept after brightness and text; the patch after a resize and a turn by 30
@@ -236,6 +239,76 @@ modules / 3,269 tests, OK; ruff at its 44.
 The robot's twin was given the same fix the same hour (robot commit `d85b548`: its
 `_gif_keeping_clear`, written afresh there), and measured in that repository's own venv after
 the change (Pillow 13.0.0): the same figure in every cell above.
+
+## The three things that had been left (2026-12-12, later still)
+
+The user, on reading the list of what was found and left: "do the suggested fixes in both
+repos". Each was measured again first, on files, in both repositories' venvs.
+
+- **Clear pixels in a BMP lie on white.** A BMP has no transparency, and the picture was not
+  laid on white as a JPEG is: the colour under the clear pixels showed (blue, in the test
+  picture). The measuring also showed the JPEG's own rule had two holes: a grey or RGB picture
+  whose transparency is a transparent COLOUR, not an alpha channel, kept that colour in a JPEG
+  too. One test now serves both formats — `_may_be_clear`: an alpha channel, or a
+  `transparency` in the picture's info — and one helper lays the picture on white
+  (`_on_white`). A solid palette picture is still a palette BMP, a solid grey one still grey.
+  A JPEG of a grey picture with a transparent grey level is RGB now, as one with an alpha
+  channel always was.
+- **LAB and YCbCr corners are white.** White in both models is full lightness with the two
+  colour axes at rest, `(255, 128, 128)`; RGB's `(255, 255, 255)` there is orange and pink. A
+  LAB TIFF goes through the whole tool. A YCbCr TIFF does only where Pillow opens one as
+  YCbCr: Pillow 13.0.0 (the robot's) does, Pillow 12.1.1 (this repository's) opens the YCbCr
+  TIFF it has itself written as RGB and then cannot read it, which the tool reports as a file
+  it could not read. A JPEG opens as RGB in both.
+- **16- and 32-bit grey pictures turn by any angle.** The refusal came from the fill, an RGB
+  triple. For 16 bits a fill that fits is not enough, as noted above: Pillow's bicubic turn
+  garbles the pixels. A 32-bit copy is turned and brought back, which clips to 16 bits — back
+  to the SAME mode, because a detour through plain `I;16` turned a big-endian picture
+  (`I;16B`, a TIFF written on such a machine) to 255. Its corners are 16-bit white, 65535. The
+  32-bit modes, I and F, have no white of their own: the corners take the picture's own
+  lightest value. That is MY decision, unreviewed; my reason is that the largest number such
+  a format holds would dwarf the picture's own values.
+
+Measured on files after the change: a 16-bit PNG, a 16-bit TIFF and a big-endian 16-bit TIFF
+of 20000 throughout, turned by 30 degrees, are 20000 in the middle and 65535 in the corners,
+in their own mode; a 32-bit integer and a 32-bit float TIFF keep their middle (20000, 0.25)
+and have their lightest value (60000, 0.75) in the corners. The five clear pictures (an alpha
+channel, grey with alpha, a palette colour, a grey level, an RGB colour) are white where they
+were clear, as BMP and as JPEG.
+
+Found by this measuring and LEFT — none of it was asked for, and the first is the largest
+thing this tool does wrong:
+
+- **A 16- or 32-bit grey picture is turned WHITE by every step that makes it 8-bit**:
+  `grayscale`, the four enhancements, `blur`, `auto_contrast` and `text` — and by saving it as
+  JPEG, BMP, WebP or GIF. (A float picture between 0 and 1 turns black.) Pillow clips where it
+  should scale: 20000 of 65535 becomes 255. Only the steps that keep the mode — a flip, a
+  crop, a resize, a turn — and a TIFF result (a PNG too, for 16 bits) keep the picture. **The
+  preview the model is sent is white as well**, `view_image`'s of such a file included: the
+  file is right and the picture shown of it is blank.
+- **`overwrite` of an uncompressed grey TIFF fails on Windows** ("Access is denied", nothing
+  replaced, the temporary file removed): measured for 8-bit and 16-bit grey; an RGB and a
+  float TIFF were replaced. Pillow maps such a file into memory and keeps it mapped while the
+  NAME of the opened image is bound, closed or not; `edit_file` still holds that name when it
+  moves the result over the source. Dropping the name before the move releases the file
+  (tried in a probe, not in the tool).
+- LAB has more faults than its corners: `grayscale` raises, a PNG result raises ("cannot
+  write mode LAB as PNG"), and an enhancement gives the picture an alpha channel, because
+  `"A" in im.mode` is true of "LAB".
+- A grey PNG's transparent grey level is dropped by an enhancement (measured for brightness:
+  the result has no clear pixels); and Pillow 13 refuses to write a 32-bit integer picture as
+  PNG, where 12.1.1 wrote 16 bits.
+
+Verified: `tests/test_edit_image.py`, 64 tests, eight of them new — `OnWhiteTests` (the five
+ways of being clear, as BMP and as JPEG; a solid picture saved as it always was),
+`DeepGreyTests` (the three 16-bit files; the two 32-bit ones; a right angle as it was) and
+three in `CornerTests` (LAB and YCbCr in memory, a LAB TIFF, a YCbCr TIFF, skipped where
+Pillow does not read one back). Five tests failed before the change. The whole suite, 142
+modules / 3,277 tests, OK (12 skipped, the YCbCr TIFF among them); ruff at its 44.
+
+The robot's twin was given the same three fixes (robot commit `a91e4d3`), measured in its
+own venv first. There the YCbCr TIFF does reach the tool (Pillow 13.0.0), and its corners are
+white. On the Pi, `overwrite` of a 16-bit TIFF replaced the file: that fault is Windows'.
 
 ## Open
 

@@ -29,7 +29,11 @@ The rules this module keeps:
   white otherwise — white in the picture's own colour model (`_fill_for`).
 - Transparency is kept where the result's format has it: PNG, WebP and TIFF
   whole, a GIF as its one clear palette entry (every pixel less than half
-  opaque, `_gif_with_clear`). A JPEG has none: the picture is laid on white.
+  opaque, `_gif_with_clear`). A JPEG and a BMP have none: the picture is laid
+  on white (`_on_white`), however it was clear.
+- 16- and 32-bit grey pictures turn by any angle and keep their depth: a
+  16-bit one through a 32-bit copy, since Pillow's own bicubic turn garbles
+  16-bit pixels.
 - Every operation is checked before the file is opened, and the whole list
   before anything is written: a bad step means no file at all.
 - Crop and resize numbers are pixels of the image AS IT STANDS at that step,
@@ -261,14 +265,16 @@ def _parse_text(step, index):
 def _fill_for(im):
     """The colour a non-right-angle rotation fills the new corners with:
     transparent where the image can hold it, white otherwise — white in the
-    image's OWN colour model. CMYK counts ink, so its white is no ink at all;
-    RGB's white there is full cyan, magenta and yellow, which Pillow pads with
-    full black (2026-12-12: a rotated CMYK picture had black corners).
-
-    Known and left that day: the same RGB triple is a colour, not white, in
-    YCbCr and LAB (a rare TIFF), and the 16- and 32-bit grey modes (I;16, I,
-    F) refuse it, so such a picture is turned by right angles only — which is
-    as well for I;16, whose pixels Pillow's bicubic rotation garbles."""
+    image's OWN colour model, all found by measuring on 2026-12-12:
+    - CMYK counts ink, so its white is no ink at all; RGB's white there is
+      full cyan, magenta and yellow, which Pillow pads with full black (a
+      rotated CMYK picture had black corners).
+    - LAB and YCbCr: full lightness with the two colour axes at rest. RGB's
+      white is orange in the one and pink in the other.
+    - 16-bit grey (I;16 and its two byte orders): 65535. The 32-bit greys, I
+      and F, have no white of their own: the picture's own lightest value (a
+      decision of that day). All of them refused an RGB triple, so such a
+      picture could be turned by right angles only."""
     if im.mode in ("RGBA", "LA", "PA"):
         return (255, 255, 255, 0) if im.mode == "RGBA" else (255, 0)
     if im.mode == "L":
@@ -277,6 +283,12 @@ def _fill_for(im):
         return 1
     if im.mode == "CMYK":
         return (0, 0, 0, 0)
+    if im.mode in ("LAB", "YCbCr"):
+        return (255, 128, 128)
+    if im.mode.startswith("I;16"):
+        return 65535
+    if im.mode in ("I", "F"):
+        return im.getextrema()[1]
     return (255, 255, 255)
 
 
@@ -306,8 +318,19 @@ def apply_operations(im, steps):
             else:
                 if im.mode == "P":
                     im = im.convert("RGBA")
-                im = im.rotate(anticlockwise, resample=Image.BICUBIC, expand=True,
-                               fillcolor=_fill_for(im))
+                fill = _fill_for(im)
+                if im.mode.startswith("I;16"):
+                    # Pillow's bicubic turn garbles 16-bit pixels (a picture
+                    # of 20000 came back 65322 in its middle, 2026-12-12): a
+                    # 32-bit copy is turned and brought back, which clips to
+                    # 16 bits. Back to the SAME mode, never through plain
+                    # I;16: a big-endian picture came out 255 that way.
+                    deep = im.mode
+                    im = im.convert("I").rotate(anticlockwise, resample=Image.BICUBIC,
+                                                expand=True, fillcolor=fill).convert(deep)
+                else:
+                    im = im.rotate(anticlockwise, resample=Image.BICUBIC, expand=True,
+                                   fillcolor=fill)
             way = "clockwise" if step["degrees"] > 0 else "anticlockwise"
             notes.append(f"rotated {abs(step['degrees']):g} degrees {way} "
                          f"-> {im.size[0]}x{im.size[1]}")
@@ -506,22 +529,40 @@ def _gif_with_clear(im):
     return out
 
 
-def _ready_for(im, fmt):
-    """The image in a mode the format can store. JPEG has no transparency:
-    a transparent picture is laid on white, not on black. A GIF has one
-    clear palette entry: _gif_with_clear."""
+def _may_be_clear(im):
+    """Whether the picture can have clear pixels: an alpha channel, or a
+    transparent colour (a palette entry, a grey level, an RGB colour) named
+    in its info."""
+    return im.mode in ("RGBA", "LA", "PA") or "transparency" in im.info
+
+
+def _on_white(im):
+    """The picture laid on white, for a format with no transparency: a clear
+    pixel would otherwise show whatever colour lay under it."""
     from PIL import Image
 
+    rgba = im.convert("RGBA")
+    back = Image.new("RGB", rgba.size, (255, 255, 255))
+    back.paste(rgba, mask=rgba.getchannel("A"))
+    return back
+
+
+def _ready_for(im, fmt):
+    """The image in a mode the format can store. JPEG and BMP have no
+    transparency: a picture that can have clear pixels is laid on white, not
+    on black nor on the colour under them (2026-12-12: a BMP showed that
+    colour, and so did a JPEG of a grey or RGB picture with a transparent
+    colour). A GIF has one clear palette entry: _gif_with_clear."""
     if fmt == "JPEG":
-        if im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info):
-            rgba = im.convert("RGBA")
-            back = Image.new("RGB", rgba.size, (255, 255, 255))
-            back.paste(rgba, mask=rgba.getchannel("A"))
-            return back
+        if _may_be_clear(im):
+            return _on_white(im)
         if im.mode not in ("RGB", "L", "CMYK"):
             return im.convert("RGB")
-    elif fmt == "BMP" and im.mode not in ("RGB", "L", "1", "P"):
-        return im.convert("RGB")
+    elif fmt == "BMP":
+        if _may_be_clear(im):
+            return _on_white(im)
+        if im.mode not in ("RGB", "L", "1", "P"):
+            return im.convert("RGB")
     elif fmt == "GIF" and im.mode not in ("P", "L", "1"):
         return _gif_with_clear(im) if "A" in im.mode else im.convert("RGB").quantize()
     elif im.mode == "CMYK" and fmt in ("PNG", "WEBP"):
