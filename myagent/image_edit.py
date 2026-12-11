@@ -27,6 +27,9 @@ The rules this module keeps:
   hold the whole picture and fills the new corners: transparent where the
   picture has an alpha channel (or is still a palette image at that step),
   white otherwise — white in the picture's own colour model (`_fill_for`).
+- Transparency is kept where the result's format has it: PNG, WebP and TIFF
+  whole, a GIF as its one clear palette entry (every pixel less than half
+  opaque, `_gif_with_clear`). A JPEG has none: the picture is laid on white.
 - Every operation is checked before the file is opened, and the whole list
   before anything is written: a bad step means no file at all.
 - Crop and resize numbers are pixels of the image AS IT STANDS at that step,
@@ -473,9 +476,40 @@ def save_format(target):
     return fmt
 
 
+#: A GIF has no partial transparency: ONE palette entry is clear and the rest
+#: are solid. A pixel less opaque than this becomes the clear entry.
+GIF_CLEAR_BELOW = 128
+
+
+def _gif_with_clear(im):
+    """A picture with an alpha channel as the palette image a GIF holds, its
+    transparency kept: up to 255 colours for the picture and one more entry,
+    the clear one, for every pixel less than half opaque. 2026-12-12: the
+    bare quantize() that stood here dropped the alpha, so a GIF with a
+    transparent colour came back SOLID after any step that had made it RGBA
+    (a turn off the right angles, a resize, an enhancement, text), and a PNG
+    with an alpha channel saved as .gif lost it too.
+
+    The clear entry is APPENDED after the picture's own colours, not put at a
+    fixed 255: Pillow's GIF writer tidies the palette of a small picture only,
+    and on a large one of few colours an index past them would lie outside the
+    file's colour table (measured that day, 800x600 in two colours)."""
+    rgba = im.convert("RGBA")
+    clear = rgba.getchannel("A").point(lambda a: 255 if a < GIF_CLEAR_BELOW else 0)
+    out = rgba.convert("RGB").quantize(colors=255)
+    if clear.getbbox():                         # nothing clear: an ordinary solid GIF
+        palette = out.getpalette()
+        index = len(palette) // 3
+        out.putpalette(palette + [255, 255, 255])
+        out.paste(index, mask=clear)
+        out.info["transparency"] = index
+    return out
+
+
 def _ready_for(im, fmt):
     """The image in a mode the format can store. JPEG has no transparency:
-    a transparent picture is laid on white, not on black."""
+    a transparent picture is laid on white, not on black. A GIF has one
+    clear palette entry: _gif_with_clear."""
     from PIL import Image
 
     if fmt == "JPEG":
@@ -489,7 +523,7 @@ def _ready_for(im, fmt):
     elif fmt == "BMP" and im.mode not in ("RGB", "L", "1", "P"):
         return im.convert("RGB")
     elif fmt == "GIF" and im.mode not in ("P", "L", "1"):
-        return im.convert("RGBA").quantize() if "A" in im.mode else im.convert("RGB").quantize()
+        return _gif_with_clear(im) if "A" in im.mode else im.convert("RGB").quantize()
     elif im.mode == "CMYK" and fmt in ("PNG", "WEBP"):
         return im.convert("RGB")
     return im

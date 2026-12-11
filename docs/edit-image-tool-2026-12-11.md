@@ -64,9 +64,10 @@ The rules (all in `myagent/image_edit.py`, pure; `desktop_mixin.do_edit_image` i
   photo drops it, because an RGB profile on grey pixels is invalid. BMP and GIF keep neither.
   (The first commit of the day dropped the whole EXIF block and the profile; a review asked what
   a JPEG round trip loses, and a wide-gamut photo would have shifted colour.)
-- A transparent picture saved as JPEG lies on white; a multi-frame file (an animated GIF, a
-  multi-page TIFF) is refused; the format follows the extension (`.jpg .jpeg .png .bmp .gif
-  .webp .tif .tiff`; none = the source's).
+- A transparent picture saved as JPEG lies on white, and one saved as GIF keeps its
+  transparency in one clear palette entry (since 2026-12-12, below); a multi-frame file (an
+  animated GIF, a multi-page TIFF) is refused; the format follows the extension (`.jpg .jpeg
+  .png .bmp .gif .webp .tif .tiff`; none = the source's).
 - **Not a click surface**: the result's text opens with `FILE_IMAGE_MARKER` (the edit's summary
   follows the preview's own text) and holds no parenthesised size (pinned against the
   translators' own `_SCREENSHOT_DIMS_RE`), and the screenshot
@@ -129,12 +130,15 @@ asked for both to be fixed.
   MODE at that step, not the format it is saved in: a photo turned 30 degrees and saved as PNG
   has white corners. The behaviour is as it was; the description now says what a saved file
   holds — "The new corners are white for an opaque picture (a photo); for one with an alpha
-  channel they are transparent if the result is saved as PNG, WebP or TIFF, and white
-  otherwise. A GIF or 8-bit PNG may get transparent corners too."
+  channel they are transparent if the result is saved as PNG, WebP, TIFF or GIF, and white
+  otherwise. A GIF or 8-bit PNG may get transparent corners too." (GIF joined that list later
+  the same day, when a GIF result began to keep its transparency: the next section.)
 
-Measured on saved files (Pillow 12.1.1), the picture being what it is AT the rotate step:
+Measured on saved files (Pillow 12.1.1), the picture being what it is AT the rotate step —
+the table as it stands after the GIF fix of the next section, every cell measured again;
+until then GIF stood in the right-hand column:
 
-| The picture | Saved as PNG, WebP or TIFF | Saved as JPEG, BMP or GIF |
+| The picture | Saved as PNG, WebP, TIFF or GIF | Saved as JPEG or BMP |
 |---|---|---|
 | Opaque — RGB, grey, 1-bit, CMYK | white | white |
 | With an alpha channel — RGBA, grey with alpha | transparent | white |
@@ -155,10 +159,11 @@ Found by the same measuring and LEFT — not asked for:
   "must be real number, not tuple"), nothing written. A fill that fits would not be enough:
   Pillow's bicubic rotation returned 65322 at the centre of an I;16 picture that was 20000
   throughout, so the refusal is the safer of the two.
-- A transparent GIF saved as GIF loses ALL its transparency, not only the corners', after a
+- A transparent GIF saved as GIF lost ALL its transparency, not only the corners', after a
   step that makes it RGBA: a rotation off the right angles, a resize, an enhancement or a text
-  step (2,000 clear pixels before, none after; a flip, a crop and a 90-degree turn keep them,
-  and so does saving the result as PNG). The GIF save drops the alpha it is handed.
+  step (2,000 clear pixels before, none after; a flip, a crop and a 90-degree turn kept them,
+  and so did saving the result as PNG). The GIF save dropped the alpha it was handed. FIXED
+  later the same day at the user's word: the next section.
 - CORRECTED later the same day: this list first said that `grayscale` drops a palette
   picture's transparent colour. It does not. Counted on saved files, all 2,000 clear pixels
   are there as PNG, GIF and WebP (in the PNG and the GIF with no alpha channel, as a
@@ -179,6 +184,58 @@ opaque picture as PNG, JPEG, BMP, TIFF and WebP, grey and 1-bit too; an alpha ch
 PNG / WebP / TIFF and laid on white in JPEG / BMP / GIF; the palette "may") and the
 description's wording; the two for the faults failed before the fix. The whole suite, 142
 modules / 3,262 tests, OK; ruff at its 44.
+
+## A GIF result keeps its transparency (2026-12-12, later the same day)
+
+Found by the measuring above and fixed at the user's word ("fix the transparent GIF issue in
+both repos").
+
+- **The fault.** A result saved as GIF went through a bare `quantize()`, which drops the
+  alpha. So a GIF with a transparent colour came back SOLID after any step that had made it
+  RGBA — a turn off the right angles, a resize, an enhancement, a blur, text — and a PNG with
+  an alpha channel saved as `.gif` lost its transparency too. The steps that leave a GIF a
+  palette image (a flip, a crop, a 90-degree turn) were never affected.
+- **The fix** (`_gif_with_clear`, the GIF branch of `_ready_for`). A GIF has no partial
+  transparency: one palette entry is clear, the rest are solid. The picture gets up to 255
+  colours and one more entry, the clear one, for every pixel less than half opaque
+  (`GIF_CLEAR_BELOW`, 128). A picture with nothing clear is written as before, with no clear
+  entry.
+- **Why the clear entry is appended, not a fixed 255.** The fixed index was tried first and
+  was wrong on a large picture: Pillow's GIF writer tidies the palette of a small picture
+  only, and at 800x600 in two colours the file's colour table had 4 entries while its
+  transparent index said 255. Pillow read that back; a stricter reader need not. Appended
+  after the picture's own colours, the index is inside the table at every size tried (200x100,
+  800x600, 1600x1200).
+- **Pillow's own way was tried too** (the RGBA picture handed to its GIF writer): it keeps the
+  fully clear pixels and leaves a half-clear one solid, with no rule to state.
+- **What follows from it.** The new corners of a turn are transparent in a GIF result too,
+  for a picture with an alpha channel and for one that is still a palette image at that step:
+  an opaque GIF turned by 30 degrees and saved as GIF now has clear corners where it had white
+  ones. The schema's `degrees` names GIF beside PNG, WebP and TIFF, its other words unchanged.
+
+Measured on saved files after the fix (Pillow 12.1.1), a GIF of 2,000 clear pixels saved as
+GIF again: a flip, a crop and a 90-degree turn 2,000, as before; brightness, auto contrast,
+text and grayscale 2,000; a blur of radius 2 1,997; a resize to half the size 500; a turn by
+30 degrees 24,111, the four corners and the patch. A PNG whose alpha channel holds 1,200
+clear pixels, saved as `.gif`: 1,200.
+
+Found by that measuring and LEFT, not asked for: a picture with clear pixels saved as BMP
+shows the colour that lay under them (a BMP has no transparency and, unlike a JPEG, the
+picture is not laid on white). The new corners of a turn are white there only because the
+colour under them is white.
+
+Verified: `tests/test_edit_image.py`, 56 tests. The seven new ones are `GifTransparencyTests`
+(every clear pixel kept after brightness and text; the patch after a resize and a turn by 30
+degrees; the steps that leave a GIF a palette picture, as before; a PNG with an alpha channel
+saved as `.gif`; the cut at half opaque; a solid picture written with no clear entry; a large
+picture of few colours, its clear entry inside the file's colour table), and the two corner
+tests that had pinned a GIF's corners white now pin them clear. Eight tests failed before the
+fix: five of the seven, the two corner tests and the description's. The whole suite, 142
+modules / 3,269 tests, OK; ruff at its 44.
+
+The robot's twin was given the same fix the same hour (robot commit `d85b548`: its
+`_gif_keeping_clear`, written afresh there), and measured in that repository's own venv after
+the change (Pillow 13.0.0): the same figure in every cell above.
 
 ## Open
 
