@@ -149,20 +149,27 @@ leave it a palette image), and `grayscale` makes any palette image plain grey.
 Found by the same measuring and LEFT — not asked for:
 
 - YCbCr and LAB pictures (a rare TIFF) get coloured corners, pink and orange, from the same RGB
-  triple; `(255, 128, 128)` is white in both.
+  triple (seen on pictures made in memory); `(255, 128, 128)` is white in both.
 - 16- and 32-bit grey pictures (modes I;16, I and F — a scan, a depth map) are refused off the
-  right angles with Pillow's own sentence ("color must be int or single-element tuple"),
-  nothing written. A fill that fits would not be enough: Pillow's bicubic rotation returned
-  65322 at the centre of an I;16 picture that was 20000 throughout, so the refusal is the safer
-  of the two.
+  right angles with Pillow's own sentence ("color must be int or single-element tuple"; for F,
+  "must be real number, not tuple"), nothing written. A fill that fits would not be enough:
+  Pillow's bicubic rotation returned 65322 at the centre of an I;16 picture that was 20000
+  throughout, so the refusal is the safer of the two.
 - A transparent GIF saved as GIF loses ALL its transparency, not only the corners', after a
   step that makes it RGBA: a rotation off the right angles, a resize, an enhancement or a text
   step (2,000 clear pixels before, none after; a flip, a crop and a 90-degree turn keep them,
   and so does saving the result as PNG). The GIF save drops the alpha it is handed.
-- `grayscale` makes a palette picture plain grey, so a transparent colour it had is gone.
-- The robot's twin holds both faults (`_corner_fill` in `robot/image_edit.py`, the `degrees`
-  line of `robot/tools.py`, `docs/claude/pictures.md`). Not changed: that repository's
-  model-facing text is shown to its owner before it is changed.
+- CORRECTED later the same day: this list first said that `grayscale` drops a palette
+  picture's transparent colour. It does not. Counted on saved files, all 2,000 clear pixels
+  are there as PNG, GIF and WebP (kept as a transparent grey level, not an alpha channel) and
+  are lost only as TIFF. The first note had read the mode and a white corner and had not
+  counted the clear pixels; the count was made when the robot's twin was measured.
+- The robot's twin held both faults (`_corner_fill` in `robot/image_edit.py`, the `degrees`
+  line of `robot/tools.py`, `docs/claude/pictures.md`). Left at first, because that
+  repository's model-facing text is shown to its owner before it is changed; fixed there later
+  the same day at the user's word (robot commit `c8a035a`), its `degrees` line in the words
+  the user had been shown. Measured in that repository's own venv before the change (Pillow
+  13.0.0): the same results as here.
 
 Verified: `tests/test_edit_image.py`, 49 tests. The five new ones are `CornerTests` (a CMYK
 picture in memory, as a TIFF whose corner is exactly no ink, as a JPEG, and saved as PNG; an
@@ -173,7 +180,6 @@ modules / 3,262 tests, OK; ruff at its 44.
 
 ## Open
 
-- The robot's twin still holds the two faults of 2026-12-12 (the section above).
 - macOS unrun (nothing platform-specific is expected: Pillow only).
 - SelfBot has not been run with it live; its dispatch is tested on a real file through its own
   `_execute_tool`.
