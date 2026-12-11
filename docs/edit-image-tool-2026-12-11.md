@@ -51,7 +51,9 @@ The rules (all in `myagent/image_edit.py`, pure; `desktop_mixin.do_edit_image` i
 - **Clockwise degrees.** Paint's "rotate right" is +90; Pillow's angles are anticlockwise, and the
   module converts. A multiple of 90 is an exact transpose that turns the canvas with the picture,
   which is the clipping Paint 3D causes. Any other angle grows the canvas to hold the whole
-  picture (corners transparent, or white in a JPEG).
+  picture; its new corners are white for an opaque picture and transparent where the picture
+  has an alpha channel (corrected 2026-12-12 — this line said "corners transparent, or white in
+  a JPEG": the section on the rotation's corners, below).
 - **Full-size pixels.** Crop and resize numbers refer to the image as it stands at that step, at
   full size, not to the downscaled preview the model may have seen (1568 px long edge on
   Anthropic). The description says so and every result states both sizes.
@@ -111,8 +113,67 @@ Verified: 15 tests (`TextTests`: the positions, the margin, x / y, the defaults,
 
 At the user's request the tool was ported to the `robot` repository (commits `7845bed`, `2bb5a29` there): `robot/image_edit.py` with the same steps and rules, offered where Pillow is installed (on the Pi it comes with the YOLOE requirements). It is BLIND by the user's decision (the Pi shows no pictures): it answers in words only and sends no picture back. The Pi has no fonts, so `font` there takes a file path. A fault found in either `image_edit.py` is likely in the other.
 
+## The rotation's new corners: two faults (2026-12-12)
+
+The user asked what the tool does. Rather than repeat this write-up I measured a rotation by 30
+degrees in every image mode and saved format, and two things were not as written here. The user
+asked for both to be fixed.
+
+- **A CMYK picture's new corners were BLACK.** `_fill_for` gave every mode it does not name
+  RGB's white, `(255, 255, 255)`. CMYK counts ink: Pillow reads that as full cyan, magenta and
+  yellow and pads it with full black. CMYK's white is no ink, `(0, 0, 0, 0)`, now a case of its
+  own. It reached a print-ready CMYK JPEG or TIFF turned by an angle that is not a multiple of
+  90, whatever the result was saved as.
+- **The schema promised corners an opaque picture does not get.** `degrees` said "corners
+  transparent, or white in a JPEG", and so did this write-up. The fill follows the picture's
+  MODE at that step, not the format it is saved in: a photo turned 30 degrees and saved as PNG
+  has white corners. The behaviour is as it was; the description now says what a saved file
+  holds — "The new corners are white for an opaque picture (a photo); for one with an alpha
+  channel they are transparent if the result is saved as PNG, WebP or TIFF, and white
+  otherwise. A GIF or 8-bit PNG may get transparent corners too."
+
+Measured on saved files (Pillow 12.1.1), the picture being what it is AT the rotate step:
+
+| The picture | Saved as PNG, WebP or TIFF | Saved as JPEG, BMP or GIF |
+|---|---|---|
+| Opaque — RGB, grey, 1-bit, CMYK | white | white |
+| With an alpha channel — RGBA, grey with alpha | transparent | white |
+| Still a palette image (a GIF, an 8-bit PNG) | transparent | white |
+| A palette image an earlier step made RGB or grey | white | white |
+
+The description's "may" is the two palette rows. A palette image is made RGBA for the turn, so
+its corners are transparent, unless an earlier step converted it first: an opaque one becomes
+RGB at a resize, an enhancement, a blur, an auto contrast or a text step (a flip and a crop
+leave it a palette image), and `grayscale` makes any palette image plain grey.
+
+Found by the same measuring and LEFT — not asked for:
+
+- YCbCr and LAB pictures (a rare TIFF) get coloured corners, pink and orange, from the same RGB
+  triple; `(255, 128, 128)` is white in both.
+- 16- and 32-bit grey pictures (modes I;16, I and F — a scan, a depth map) are refused off the
+  right angles with Pillow's own sentence ("color must be int or single-element tuple"),
+  nothing written. A fill that fits would not be enough: Pillow's bicubic rotation returned
+  65322 at the centre of an I;16 picture that was 20000 throughout, so the refusal is the safer
+  of the two.
+- A transparent GIF saved as GIF loses ALL its transparency, not only the corners', after a
+  step that makes it RGBA: a rotation off the right angles, a resize, an enhancement or a text
+  step (2,000 clear pixels before, none after; a flip, a crop and a 90-degree turn keep them,
+  and so does saving the result as PNG). The GIF save drops the alpha it is handed.
+- `grayscale` makes a palette picture plain grey, so a transparent colour it had is gone.
+- The robot's twin holds both faults (`_corner_fill` in `robot/image_edit.py`, the `degrees`
+  line of `robot/tools.py`, `docs/claude/pictures.md`). Not changed: that repository's
+  model-facing text is shown to its owner before it is changed.
+
+Verified: `tests/test_edit_image.py`, 49 tests. The five new ones are `CornerTests` (a CMYK
+picture in memory, as a TIFF whose corner is exactly no ink, as a JPEG, and saved as PNG; an
+opaque picture as PNG, JPEG, BMP, TIFF and WebP, grey and 1-bit too; an alpha channel kept in
+PNG / WebP / TIFF and laid on white in JPEG / BMP / GIF; the palette "may") and the
+description's wording; the two for the faults failed before the fix. The whole suite, 142
+modules / 3,262 tests, OK; ruff at its 44.
+
 ## Open
 
+- The robot's twin still holds the two faults of 2026-12-12 (the section above).
 - macOS unrun (nothing platform-specific is expected: Pillow only).
 - SelfBot has not been run with it live; its dispatch is tested on a real file through its own
   `_execute_tool`.
@@ -121,5 +182,6 @@ At the user's request the tool was ported to the `robot` repository (commits `78
 - Known, left: on the hoisting providers the hint above the preview names its tool as
   `view_image` (`camera_aware_hint` knows the kind "file", not which tool made it). Harmless:
   the hint's point, "a file, not the screen", is right.
-- This session's MCP server, started before the change, offers the old catalogue until Claude
-  Code restarts it.
+- An MCP server that is already running keeps the catalogue and the descriptions it started
+  with — the 2026-12-12 wording of `degrees` included — until Claude Code reconnects it (`/mcp`)
+  or restarts it.

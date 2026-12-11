@@ -24,7 +24,9 @@ The rules this module keeps:
 - A rotation by a multiple of 90 degrees is an exact transpose and the canvas
   turns with the picture (a 4000x3000 photo becomes 3000x4000 — the clipping
   the user met in Paint 3D cannot happen); any other angle grows the canvas to
-  hold the whole picture and fills the corners.
+  hold the whole picture and fills the new corners: transparent where the
+  picture has an alpha channel (or is still a palette image at that step),
+  white otherwise — white in the picture's own colour model (`_fill_for`).
 - Every operation is checked before the file is opened, and the whole list
   before anything is written: a bad step means no file at all.
 - Crop and resize numbers are pixels of the image AS IT STANDS at that step,
@@ -255,13 +257,23 @@ def _parse_text(step, index):
 
 def _fill_for(im):
     """The colour a non-right-angle rotation fills the new corners with:
-    transparent where the image can hold it, white otherwise."""
+    transparent where the image can hold it, white otherwise — white in the
+    image's OWN colour model. CMYK counts ink, so its white is no ink at all;
+    RGB's white there is full cyan, magenta and yellow, which Pillow pads with
+    full black (2026-12-12: a rotated CMYK picture had black corners).
+
+    Known and left that day: the same RGB triple is a colour, not white, in
+    YCbCr and LAB (a rare TIFF), and the 16- and 32-bit grey modes (I;16, I,
+    F) refuse it, so such a picture is turned by right angles only — which is
+    as well for I;16, whose pixels Pillow's bicubic rotation garbles."""
     if im.mode in ("RGBA", "LA", "PA"):
         return (255, 255, 255, 0) if im.mode == "RGBA" else (255, 0)
     if im.mode == "L":
         return 255
     if im.mode == "1":
         return 1
+    if im.mode == "CMYK":
+        return (0, 0, 0, 0)
     return (255, 255, 255)
 
 

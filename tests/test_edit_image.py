@@ -31,9 +31,9 @@ from myagent.helpers import _SCREENSHOT_DIMS_RE, FILE_IMAGE_MARKER, is_camera_re
 from myagent.streaming_mixin import StreamingMixin
 
 try:
-    from PIL import Image
+    from PIL import Image, features
 except ImportError:          # pragma: no cover - the venv has Pillow
-    Image = None
+    Image = features = None
 
 BLUE = (0, 0, 255)
 RED = (200, 0, 0)
@@ -88,6 +88,15 @@ class SurfaceTests(unittest.TestCase):
             selfbot = fh.read()
         self.assertIn('"view_image", "edit_image"):', selfbot)
         self.assertIn("return self.do_edit_image(inp)", selfbot)
+
+    def test_rotate_description_says_what_the_corners_are(self):
+        # 2026-12-12: it read "corners transparent, or white in a JPEG", and an
+        # opaque picture's corners are white in every format (CornerTests).
+        item = self._schema()["input_schema"]["properties"]["operations"]["items"]
+        text = item["properties"]["degrees"]["description"]
+        self.assertNotIn("corners transparent, or white in a JPEG", text)
+        self.assertIn("white for an opaque picture", text)
+        self.assertIn("alpha channel", text)
 
 
 @unittest.skipIf(Image is None, "Pillow not installed")
@@ -176,6 +185,99 @@ class OperationTests(unittest.TestCase):
         with Image.open(done["path"]) as out:
             self.assertEqual(out.mode, "RGBA")
             self.assertEqual(out.getpixel((0, 0))[3], 0)
+
+
+@unittest.skipIf(Image is None, "Pillow not installed")
+class CornerTests(unittest.TestCase):
+    """The new corners of a rotation off the right angles (2026-12-12). Two
+    faults were found by measuring them: a CMYK picture's came out BLACK (the
+    fill was RGB's white, which is full ink in CMYK), and the schema said
+    "corners transparent, or white in a JPEG" where an opaque picture's are
+    white in every format. Pinned here: what the corner of the SAVED file is."""
+
+    TURN = [{"op": "rotate", "degrees": 30}]
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = self.tmp.name
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _source(self, name, im, **kw):
+        path = os.path.join(self.dir, name)
+        im.save(path, **kw)
+        return path
+
+    def _corner(self, src, target=""):
+        """Rotate `src` by 30 degrees (into `target` when given) and say what
+        the result's top-left corner is: (mode, "white" / "transparent" / the
+        pixel as RGBA)."""
+        done = image_edit.edit_file(
+            src, self.TURN, save_path=os.path.join(self.dir, target) if target else "")
+        with Image.open(done["path"]) as out:
+            mode = out.mode
+            r, g, b, a = out.convert("RGBA").getpixel((0, 0))
+        if a == 0:
+            return mode, "transparent"
+        return mode, "white" if min(r, g, b) >= 245 else (r, g, b, a)
+
+    def test_cmyk_corners_are_white_not_black(self):
+        ink = (0, 255, 255, 0)                              # red, counted in ink
+        steps = image_edit.parse_operations(self.TURN)
+        out, _ = image_edit.apply_operations(Image.new("CMYK", (200, 100), ink), steps)
+        self.assertEqual(out.mode, "CMYK")
+        self.assertEqual(out.getpixel((0, 0)), (0, 0, 0, 0))    # no ink: white paper
+        self.assertEqual(out.getpixel((out.size[0] // 2, out.size[1] // 2)), ink)
+        tif = self._source("print.tif", Image.new("CMYK", (200, 100), ink))
+        jpg = self._source("print.jpg", Image.new("CMYK", (200, 100), ink))
+        self.assertEqual(self._corner(tif), ("CMYK", "white"))
+        with Image.open(os.path.join(self.dir, "print_edited.tif")) as kept:
+            self.assertEqual(kept.getpixel((0, 0)), (0, 0, 0, 0))   # exact: no compression
+        self.assertEqual(self._corner(jpg), ("CMYK", "white"))
+        self.assertEqual(self._corner(jpg, "print.png"), ("RGB", "white"))
+
+    def test_an_opaque_picture_gets_white_corners_in_every_format(self):
+        rgb = Image.new("RGB", (200, 100), RED)
+        cases = [("photo.png", rgb), ("photo.jpg", rgb), ("photo.bmp", rgb), ("photo.tif", rgb),
+                 ("grey.png", Image.new("L", (200, 100), 80)),
+                 ("bit.png", Image.new("1", (200, 100), 0))]
+        if features.check("webp"):
+            cases.append(("photo.webp", rgb))
+        for name, im in cases:
+            with self.subTest(name=name):
+                self.assertEqual(self._corner(self._source(name, im))[1], "white")
+        # What the old wording got wrong: a photo saved as PNG is not transparent there.
+        self.assertEqual(self._corner(os.path.join(self.dir, "photo.jpg"), "photo_as.png"),
+                         ("RGB", "white"))
+
+    def test_an_alpha_channel_gets_transparent_corners_where_the_format_holds_them(self):
+        clear = Image.new("RGBA", (200, 100), RED + (255,))
+        src = self._source("logo.png", clear)
+        self.assertEqual(self._corner(src), ("RGBA", "transparent"))
+        self.assertEqual(self._corner(self._source("logo.tif", clear)), ("RGBA", "transparent"))
+        grey = self._source("greya.png", Image.new("LA", (200, 100), (80, 255)))
+        self.assertEqual(self._corner(grey), ("LA", "transparent"))
+        if features.check("webp"):
+            self.assertEqual(self._corner(src, "logo.webp"), ("RGBA", "transparent"))
+        # JPEG, BMP and GIF hold no such corners: they come out white.
+        for target in ("flat.jpg", "flat.bmp", "flat.gif"):
+            with self.subTest(target=target):
+                self.assertEqual(self._corner(src, target)[1], "white")
+
+    def test_a_palette_picture_may_get_transparent_corners(self):
+        # Rotated while it is still a palette image it becomes RGBA, so a PNG
+        # result is transparent there and a GIF result is not...
+        pal = Image.new("RGB", (200, 100), RED).quantize(8)
+        png = self._source("art.png", pal)
+        self.assertEqual(self._corner(png), ("RGBA", "transparent"))
+        self.assertEqual(self._corner(self._source("art.gif", pal))[1], "white")
+        # ...and a step that made it RGB first leaves the corners white: the
+        # schema's "may".
+        done = image_edit.edit_file(png, [{"op": "resize", "width": 100}] + self.TURN)
+        with Image.open(done["path"]) as out:
+            self.assertEqual(out.mode, "RGB")
+            self.assertTrue(_near(out.getpixel((0, 0)), (255, 255, 255), tol=5))
 
 
 class ParseTests(unittest.TestCase):

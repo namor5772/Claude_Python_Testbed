@@ -1378,7 +1378,11 @@ DESKTOP_TOOLS = [
                                         "rotate: CLOCKWISE degrees (90 = turn right, -90 or "
                                         "270 = turn left, 180). Multiples of 90 are exact and "
                                         "swap width and height; other angles grow the canvas "
-                                        "to fit (corners transparent, or white in a JPEG)."},
+                                        "to fit. The new corners are white for an opaque "
+                                        "picture (a photo); for one with an alpha channel they "
+                                        "are transparent if the result is saved as PNG, WebP "
+                                        "or TIFF, and white otherwise. A GIF or 8-bit PNG may "
+                                        "get transparent corners too."},
                             "direction": {"type": "string", "enum": ["horizontal", "vertical"],
                                           "description": "flip: horizontal mirrors left-right, "
                                                          "vertical turns upside down."},
