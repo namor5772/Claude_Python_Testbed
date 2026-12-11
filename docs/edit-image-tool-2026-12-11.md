@@ -107,6 +107,10 @@ Verified: 15 tests (`TextTests`: the positions, the margin, x / y, the defaults,
   `view_image` first.
 - The MCP server's catalogue lists `edit_image` (105 tools).
 
+## The robot's twin (the same day)
+
+At the user's request the tool was ported to the `robot` repository (commits `7845bed`, `2bb5a29` there): `robot/image_edit.py` with the same steps and rules, offered where Pillow is installed (on the Pi it comes with the YOLOE requirements). It is BLIND by the user's decision (the Pi shows no pictures): it answers in words only and sends no picture back. The Pi has no fonts, so `font` there takes a file path. A fault found in either `image_edit.py` is likely in the other.
+
 ## Open
 
 - macOS unrun (nothing platform-specific is expected: Pillow only).
