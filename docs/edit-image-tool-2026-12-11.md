@@ -359,13 +359,30 @@ are 255 and its middle 85. The tool's preview of a turned 16-bit PNG is 77 in th
 a resize (300 pixels less than half opaque) and a blur, and get clear corners from a turn. A
 LAB TIFF is grey 74 after `grayscale`, RGB after brightness and text, and RGB as PNG.
 
-LEFT, and never on a list: a 32-bit FLOAT picture cannot be saved as PNG (Pillow's "cannot
-write mode F as PNG", as always); TIFF holds it.
+A probe after the commit, on pictures larger than the preview's cap, found the preview of a
+32-bit one a little dark (78 for 85): `do_view_image` resized first and scaled afterwards, and
+the resize had rung past the picture's lightest value. It now scales BEFORE it resizes (a
+second commit the same hour); 16 bits, whose white is fixed, were right either way, in both
+byte orders.
+
+LEFT, measured, none of it on a list:
+
+- A 32-bit FLOAT picture cannot be saved as PNG (Pillow's "cannot write mode F as PNG", as
+  always); TIFF holds it.
+- A 32-bit picture's white is read once per CALL. A file that a turn or a resize has run
+  through holds the overshoot, so the preview of that file, and any later call on it, reads a
+  lighter white from it: `edit_image`'s preview of a 32-bit TIFF turned by 30 degrees is 74
+  in the middle and 223 in the corners, where the same result saved as JPEG is 85 and 255.
+- A 16-BIT grey PNG whose transparency is a transparent grey level loses it in a step that
+  needs 8 bits: the level stays in 16-bit terms on the 8-bit picture and matches nothing. A
+  flip keeps it.
 
 Verified: `tests/test_edit_image.py`, 78 tests, 14 of them new — six in `DeepGreyTests`,
 `ReplaceTiffTests`, three in `LabTests`, three in `KeyedTransparencyTests` and the preview in
-`ToolTests` — and one new in `tests/test_view_image.py`. Thirteen tests failed before the
-change. The whole suite, 142 modules / 3,292 tests, OK (12 skipped); ruff at its 44.
+`ToolTests` — and two new in `tests/test_view_image.py` (a 16-bit picture shown scaled; a
+16-bit and a 32-bit picture over the cap). Thirteen tests failed before the change, and the
+over-cap one before the second commit. The whole suite, 142 modules / 3,293 tests, OK (12
+skipped); ruff at its 44.
 
 The robot's twin was given the same fixes (robot commit `94d8734`), with comments of its own.
 It has no preview to mend: its `edit_image` answers in words, and its `view_image` sends a

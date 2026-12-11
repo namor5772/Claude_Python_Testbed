@@ -789,6 +789,16 @@ class DesktopMixin(PaneNotesMixin):
                 # A phone photo's orientation lives in EXIF; apply it, as the
                 # Attach Images compression does, or the model sees it sideways.
                 im = ImageOps.exif_transpose(im)
+                from myagent import image_edit
+                if image_edit.is_deep_grey(im):
+                    # A 16- or 32-bit grey picture is SCALED to 8 bits. The
+                    # conversion below CLIPS it, every value over 255 turning
+                    # white: a 16-bit scan was shown as a blank white sheet
+                    # (2026-12-12), and so was edit_image's preview of one.
+                    # BEFORE the resize: a 32-bit picture's white is the
+                    # lightest value it holds, and a resize rings past it
+                    # (scaled after, the picture was shown darker).
+                    im = image_edit.grey8(im)
                 max_edge, max_pixels = self._api_image_caps()
                 ratio = min(1.0, max_edge / max(im.size),
                             (max_pixels / (im.size[0] * im.size[1])) ** 0.5)
@@ -797,13 +807,6 @@ class DesktopMixin(PaneNotesMixin):
                                     max(1, round(im.size[1] * ratio))), Image.LANCZOS)
                 shown_w, shown_h = im.size
                 buf = io.BytesIO()
-                from myagent import image_edit
-                if image_edit.is_deep_grey(im):
-                    # A 16- or 32-bit grey picture is SCALED to 8 bits. The
-                    # conversion below CLIPS it, every value over 255 turning
-                    # white: a 16-bit scan was shown as a blank white sheet
-                    # (2026-12-12), and so was edit_image's preview of one.
-                    im = image_edit.grey8(im)
                 if im.mode not in ("RGB", "RGBA", "L", "LA", "P"):
                     im = im.convert("RGB")
                 im.save(buf, format="PNG", optimize=True)

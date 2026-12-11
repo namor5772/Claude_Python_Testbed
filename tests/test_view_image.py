@@ -139,6 +139,24 @@ class ViewImageTests(unittest.TestCase):
         self.assertAlmostEqual(im.getpixel((10, 10)), 233, delta=1)      # 60000 of 65535
         self.assertIn("200x100 pixels", text)
 
+    def test_a_deep_grey_picture_over_the_cap_is_scaled_before_it_is_resized(self):
+        # A 32-bit picture's white is the lightest value it holds, and a resize
+        # rings past that value: scaled AFTER the resize it was shown darker
+        # (78 for 85). 16 bits, whose white is fixed, were right either way.
+        for name, mode, middle, square in (("big16.png", "I;16", 77, 233),
+                                           ("big32.tif", "I", 85, 255)):
+            with self.subTest(name=name):
+                deep = Image.new("I", (3000, 1500), 20000)
+                deep.paste(60000, (0, 0, 600, 600))
+                p = self._path(name)
+                (deep if mode == "I" else deep.convert(mode)).save(p)
+                text, _, im = self._decode(_host().do_view_image(p))
+                self.assertEqual(im.size, (1517, 758))             # the caps, untouched
+                grey = im.convert("L")
+                self.assertAlmostEqual(grey.getpixel((758, 379)), middle, delta=1)
+                self.assertAlmostEqual(grey.getpixel((75, 75)), square, delta=1)
+                self.assertIn("shown at 1517x758", text)
+
     def test_a_large_photo_is_resized_to_the_providers_cap_and_sent_as_jpeg(self):
         import random
         p = self._path("IMAG0001.jpg")
