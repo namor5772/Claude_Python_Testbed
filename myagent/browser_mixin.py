@@ -8,10 +8,62 @@ import json
 
 from PIL import Image
 
-from myagent.constants import IS_WINDOWS
+from myagent.constants import IS_WINDOWS, _BASE_DIR
 
 
 class BrowserMixin:
+
+    @staticmethod
+    def _close_automation_command(debug_profile):
+        """The command that closes the automation browser on `debug_profile`
+        and only it: the repo's close_chrome script, which picks its
+        processes by that path on their command line, so a personal browser
+        window is never among them. "" when the script is not there."""
+        if IS_WINDOWS:
+            script = os.path.join(_BASE_DIR, "close_chrome.ps1")
+            command = (f'powershell -NoProfile -ExecutionPolicy Bypass -File "{script}" '
+                       f'-UserDataDir "{debug_profile}"')
+        else:
+            script = os.path.join(_BASE_DIR, "close_chrome.sh")
+            command = f'bash "{script}" --user-data-dir "{debug_profile}"'
+        return command if os.path.isfile(script) else ""
+
+    @classmethod
+    def _port_not_open_text(cls, browser_exe, debug_profile, waited):
+        """What a model is told when the browser was launched and debug port
+        9222 never opened.
+
+        Until 2026-12-13 it read "Edge launched but debug port 9222 did not
+        open. If Edge was already running without --remote-debugging-port,
+        close all Edge windows and try again." — whatever had been launched,
+        and from the days when the browser ran on the user's own profile.
+        With the launched browser's name in it, that advice would have sent a
+        model to close the user's everyday Chrome.
+
+        Measured that day (Windows, Chrome 159, a scratch profile and port,
+        a personal Chrome running throughout and never touched): a launch
+        with the port opens it in half a second beside the personal browser,
+        which is not involved; with a browser already running on the SAME
+        profile without the port, the new process hands the launch to it and
+        exits with code 0, and the port never opens; once that browser is
+        closed the launch works again. So the text names the browser that was
+        launched, says how long was waited (see _ensure_browser), and points
+        at the one browser that can be the cause, by its profile folder."""
+        name = os.path.splitext(os.path.basename(browser_exe))[0]
+        closer = cls._close_automation_command(debug_profile)
+        # The command goes LAST, on a line of its own, so that no sentence
+        # runs on from it and nothing after it can be taken for part of it.
+        how = f" This command closes only the automation browser:\n{closer}" if closer else ""
+        return (
+            f"The automation browser ({name}) was launched but its debug port 9222 did not "
+            f"open in {round(waited)} seconds. Call browser_open again: the browser may only "
+            "have been slow to start. If that fails too, an automation browser from an earlier "
+            "run is probably still running without the debug port: such a browser takes over "
+            "the launch, and the port never opens. Close that browser, then call browser_open "
+            f"again. It is the one started with --user-data-dir={debug_profile} (the automation "
+            "profile). Do NOT close the user's own browser windows: they run on a different "
+            f"profile and are not the cause.{how}"
+        )
 
     def _ensure_browser(self):
         if self._page is not None:
@@ -69,16 +121,20 @@ class BrowserMixin:
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
+            # Thirty probes, half a second apart. How long that is depends on
+            # the system: about 15 s where a closed local port is refused at
+            # once (the figure the first notes gave; not measured on a Mac),
+            # about 45 s on Windows, where each probe of a closed port sits
+            # out its one-second timeout (1.01 s a probe, measured
+            # 2026-12-13). So the wait is timed, not assumed, for the text.
+            started = time.monotonic()
             for _ in range(30):
                 if _port_open():
                     break
                 time.sleep(0.5)
             else:
-                raise RuntimeError(
-                    "Edge launched but debug port 9222 did not open. "
-                    "If Edge was already running without --remote-debugging-port, "
-                    "close all Edge windows and try again."
-                )
+                raise RuntimeError(self._port_not_open_text(
+                    edge_exe, debug_profile, time.monotonic() - started))
 
         from playwright.sync_api import sync_playwright
         self._playwright = sync_playwright().start()

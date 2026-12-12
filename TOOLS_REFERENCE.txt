@@ -2,7 +2,8 @@
 MyAgent / SelfBot — Complete Tool Reference
 ================================================================================
 
-Updated 2026-12-13 against commit de3ab42. First written 2026-04-11 for the
+Updated 2026-12-13 against commit de3ab42 and the browser launch-failure
+text committed after it that day. First written 2026-04-11 for the
 three-provider version of MyAgent; rewritten on this date for the current
 code. The tool schemas in myagent/constants.py and the dispatch in
 myagent/streaming_mixin.py remain the authority: where this file and the code
@@ -878,9 +879,23 @@ Connection lifecycle (_ensure_browser):
      --remote-debugging-port=9222 and its own persistent --user-data-dir, so
      logins made in the automation browser survive from run to run and the
      user's everyday browser profile is left alone.
-  3. Wait up to 15 seconds for the port to open.
+  3. Wait for the port to open: thirty probes, half a second apart. That is
+     about 45 seconds on Windows, where a probe of a closed port takes its
+     whole one-second timeout (measured 2026-12-13), and about 15 where a
+     closed port is refused at once.
   4. Connect Playwright over CDP and use the first open tab as the page.
   5. If the connection has died between calls, the next call reconnects.
+
+If the port never opens, the error says which browser was launched and how
+long was waited, and tells the model to call browser_open again (the browser
+may only have been slow). Should that fail too, it names the one thing that
+can be in the way — an automation browser from an earlier run, still running
+on the automation profile without the debug port: it takes over the launch,
+and the port never opens — and gives the command that closes that browser
+and no other. It says to leave the user's own browser windows alone: they
+run on a different profile and are not the cause. (Measured on Windows with
+Chrome, on a scratch profile and port, beside a personal Chrome that was
+never touched.)
 
 OS differences:
 
@@ -936,8 +951,8 @@ may be launched and says the profile is the automation browser's own, not
 the user's everyday one — so a site the user is signed in to elsewhere may
 need a login there, and a login made there is kept. (Corrected 2026-12-13;
 until then the descriptions spoke of "Edge" and of "the user's real browser
-profile". The error raised when the debug port does not open still names
-Edge, whichever browser was launched.)
+profile", and the error for a debug port that did not open said to close
+all Edge windows.)
 
 close_chrome.ps1 / close_chrome.sh (repo root) close the automation browser,
 and only it, at the end of a browser instruction.

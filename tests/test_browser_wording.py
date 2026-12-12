@@ -17,18 +17,32 @@ browsers browser_open's description names are tied to the executables
 _ensure_browser looks for, in their order, so a browser added there has to be
 named in the description too.
 
-Not covered, and left as it was: _ensure_browser's "debug port 9222 did not
-open" error, which still names Edge and advises closing all Edge windows.
+The same day, at the user's next word, the fourth place: the error
+_ensure_browser raises when the browser was launched and debug port 9222 never
+opened. It read "Edge launched but debug port 9222 did not open. If Edge was
+already running without --remote-debugging-port, close all Edge windows and
+try again." whatever had been launched, and its advice was the real profile's.
+What it says now was measured first (a scratch profile and port, a personal
+Chrome running beside it and never touched): the personal browser is not
+involved; a browser already running on the SAME profile without the port takes
+the launch over, and the port never opens; closing that one browser cures it.
+LaunchFailureTests drive the real _ensure_browser on a bare host with the
+process launch, the socket, the file test, the folder creation and the sleep
+all replaced, so no browser is ever started by this module.
 """
 
 import inspect
+import os
 import re
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
+from myagent import browser_mixin
 from myagent import constants as c
 from myagent.browser_mixin import BrowserMixin
+from myagent.safety_mixin import SafetyMixin
 from tests._util import stub
 
 _saved_argv = sys.argv
@@ -223,6 +237,168 @@ class CloseResultTests(unittest.TestCase):
         ensured.assert_called_once_with()
         self.assertEqual(page.went, ["https://example.com"])
         self.assertEqual(result, "Navigated to https://example.com — page title: A title")
+
+
+class _ClosedPort:
+    """socket.socket, for a port nothing listens on. Counts the probes."""
+
+    probes = 0
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def settimeout(self, seconds):
+        pass
+
+    def connect_ex(self, address):
+        type(self).probes += 1
+        return 10061        # refused
+
+
+class LaunchFailureTests(unittest.TestCase):
+    """The browser is "launched" and the port never opens. Nothing real is
+    started: Popen, the socket, the file test, makedirs and sleep are all
+    stand-ins, and the browser found is whichever the mixin asks about first."""
+
+    def setUp(self):
+        _ClosedPort.probes = 0
+        self.asked = []
+        real_isfile = os.path.isfile
+
+        def isfile(path):
+            self.asked.append(path)
+            if os.path.basename(path).startswith("close_chrome."):
+                return real_isfile(path)            # the repo's own script
+            return path == self.asked[0]            # the first browser it looks for
+
+        patches = [
+            mock.patch.object(browser_mixin.os.path, "isfile", side_effect=isfile),
+            mock.patch.object(browser_mixin.os, "makedirs"),
+            mock.patch.object(browser_mixin.subprocess, "Popen"),
+            mock.patch.object(browser_mixin.socket, "socket", _ClosedPort),
+            mock.patch.object(browser_mixin.time, "sleep"),
+        ]
+        started = [p.start() for p in patches]
+        for p in patches:
+            self.addCleanup(p.stop)
+        self.makedirs, self.popen, self.sleep = started[1], started[2], started[4]
+        self.host = stub(BrowserMixin, _browser=None, _playwright=None, _page=None)
+
+    def _text(self):
+        with self.assertRaises(RuntimeError) as caught:
+            self.host._ensure_browser()
+        return str(caught.exception)
+
+    def _launched(self):
+        (argv,), _ = self.popen.call_args
+        profile = next(a for a in argv if a.startswith("--user-data-dir="))
+        return argv, profile.split("=", 1)[1]
+
+    def test_nothing_real_was_started(self):
+        self._text()
+        self.popen.assert_called_once()
+        argv, profile = self._launched()
+        self.assertEqual(argv[0], self.asked[0])
+        self.assertIn("--remote-debugging-port=9222", argv)
+        self.makedirs.assert_called_once_with(profile, exist_ok=True)
+        # One look before launching, then the thirty probes, half a second apart.
+        self.assertEqual(_ClosedPort.probes, 31)
+        self.assertEqual(self.sleep.call_count, 30)
+        self.assertEqual({call.args for call in self.sleep.call_args_list}, {(0.5,)})
+
+    def test_it_names_the_browser_that_was_launched(self):
+        text = self._text()
+        name = os.path.splitext(os.path.basename(self.asked[0]))[0]
+        self.assertIn(f"The automation browser ({name}) was launched", text)
+        # Chrome on Windows, Brave on a Mac: never the Edge the old text named.
+        self.assertNotIn("Edge", text)
+        self.assertNotIn("edge", name.lower())
+
+    def test_it_says_how_long_it_waited(self):
+        # The wait is timed, because it is not the same everywhere: thirty
+        # probes are about 45 s on Windows and about 15 s where a closed
+        # port is refused at once.
+        self.assertRegex(self._text(), r"its debug port 9222 did not open in \d+ seconds\.")
+        said = BrowserMixin._port_not_open_text(self.asked[0], "P", 45.3)
+        self.assertIn("did not open in 45 seconds.", said)
+
+    def test_it_points_at_the_automation_browser_alone(self):
+        text = self._text()
+        _, profile = self._launched()
+        self.assertIn(
+            f"It is the one started with --user-data-dir={profile} (the automation profile).", text)
+        self.assertIn("takes over the launch, and the port never opens", text)
+        self.assertIn("Do NOT close the user's own browser windows", text)
+        self.assertIn("they run on a different profile and are not the cause", text)
+        # The old advice, which the launched browser's name would have aimed
+        # at the user's everyday windows.
+        self.assertNotIn("close all", text.lower())
+        self.assertNotIn("already running without --remote-debugging-port", text)
+
+    def test_it_says_to_try_again_first(self):
+        text = self._text()
+        self.assertIn("Call browser_open again: the browser may only have been slow to start.", text)
+        self.assertLess(text.index("Call browser_open again"), text.index("If that fails too"))
+
+    def test_it_gives_the_command_that_closes_only_that_browser(self):
+        text = self._text()
+        _, profile = self._launched()
+        command = BrowserMixin._close_automation_command(profile)
+        script = "close_chrome.ps1" if c.IS_WINDOWS else "close_chrome.sh"
+        self.assertIn(os.path.join(c._BASE_DIR, script), command)
+        self.assertIn(f'"{profile}"', command)
+        self.assertIn("-UserDataDir" if c.IS_WINDOWS else "--user-data-dir", command)
+        # Last, on a line of its own: no sentence runs on from the command.
+        self.assertTrue(
+            text.endswith(f" This command closes only the automation browser:\n{command}"), text)
+
+    def test_the_command_it_gives_needs_no_confirmation(self):
+        # A model that follows the advice in a run nobody is watching must
+        # not meet a confirmation dialog: the command's own words match no
+        # blocked and no confirm pattern (neutral folders, so that only the
+        # command is judged and not this machine's path names).
+        root = os.path.join(os.sep, "repo")
+        profile = os.path.join(os.sep, "tmp", "myagent_browser_debug")
+        with mock.patch.object(browser_mixin, "_BASE_DIR", root), \
+                mock.patch.object(browser_mixin.os.path, "isfile", return_value=True):
+            command = BrowserMixin._close_automation_command(profile)
+        self.assertIn(root, command)
+        host = stub(SafetyMixin, _disabled_confirm_patterns=set())
+        self.assertEqual(host._check_command_safety(command), ("safe", ""))
+
+    def test_without_the_script_it_names_no_command(self):
+        with mock.patch.object(browser_mixin.os.path, "isfile", return_value=False):
+            self.assertEqual(BrowserMixin._close_automation_command("P"), "")
+            said = BrowserMixin._port_not_open_text(os.path.join("x", "chrome.exe"), "P", 45)
+        self.assertNotIn("This command closes only", said)
+        self.assertIn("--user-data-dir=P (the automation profile). Do NOT close", said)
+        self.assertTrue(said.endswith("they run on a different profile and are not the cause."), said)
+
+    def test_the_script_and_the_mixin_mean_the_same_profile(self):
+        # The command names the profile outright, so it does not rest on the
+        # script's default being the mixin's — but that default is the mixin's.
+        self._text()
+        _, profile = self._launched()
+        if c.IS_WINDOWS:
+            self.assertEqual(profile, os.path.join(tempfile.gettempdir(), "myagent_browser_debug"))
+            with open(os.path.join(c._BASE_DIR, "close_chrome.ps1"), encoding="utf-8") as fh:
+                self.assertIn('Join-Path $env:TEMP "myagent_browser_debug"', fh.read())
+        else:
+            self.assertEqual(
+                profile, os.path.expanduser("~/Library/Application Support/MyAgent/browser_profile"))
+            with open(os.path.join(c._BASE_DIR, "close_chrome.sh"), encoding="utf-8") as fh:
+                self.assertIn("Library/Application Support/MyAgent/browser_profile", fh.read())
+
+    def test_browser_open_hands_it_to_the_model(self):
+        result = self.host.do_browser_open("https://example.com")
+        self.assertTrue(result.startswith("Browser open error: The automation browser ("), result)
+        self.assertIn("Do NOT close the user's own browser windows", result)
 
 
 @_needs_selfbot
