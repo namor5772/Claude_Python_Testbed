@@ -2,8 +2,8 @@
 MyAgent / SelfBot — Complete Tool Reference
 ================================================================================
 
-Updated 2026-12-13 against commit d0f87a7 and the 15-second browser launch
-wait committed after it that day. First written 2026-04-11 for the
+Updated 2026-12-13 against commit 473d331 and the browser's first-tab change
+committed after it that day. First written 2026-04-11 for the
 three-provider version of MyAgent; rewritten on this date for the current
 code. The tool schemas in myagent/constants.py and the dispatch in
 myagent/streaming_mixin.py remain the authority: where this file and the code
@@ -878,7 +878,8 @@ Connection lifecycle (_ensure_browser):
   2. Otherwise launch the first browser found (table below) with
      --remote-debugging-port=9222 and its own persistent --user-data-dir, so
      logins made in the automation browser survive from run to run and the
-     user's everyday browser profile is left alone.
+     user's everyday browser profile is left alone. It is started on a blank
+     page (about:blank), not on its own New Tab page.
   3. Wait up to 15 seconds, by the clock, for the port to open: a look at
      the port (a second at most), half a second's rest, another look. On
      Windows a look at a closed port takes its whole second, so that is
@@ -910,8 +911,10 @@ OS differences:
 
 Browser tool inventory:
 
-  browser_open          url — connect or launch, then load the URL. If the
-                        current tab is not blank, a new tab is opened for it.
+  browser_open          url — connect or launch, then load the URL: into the
+                        current tab when that tab is empty (blank, or
+                        Chrome's New Tab page), otherwise into a new tab, so
+                        a page already open is never navigated away.
   browser_navigate      url — load a URL in the current tab.
   browser_click         selector or text — click an element by CSS selector,
                         or the first element containing the visible text.

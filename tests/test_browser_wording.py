@@ -38,6 +38,13 @@ fifteen seconds by the clock now, whatever a look costs (WaitTests), and the
 port opening still ends it at once (LaunchSuccessTests, with Playwright a
 stand-in). The clock those tests move is the mixin's alone, so none of them
 waits a real second.
+
+And the first tab ("fix the new-tab page issue"): Chrome's first tab was its
+New Tab page, chrome://new-tab-page/, which the test for an empty tab did not
+know, so a first browser_open loaded its page into a second tab and left two.
+The browser is launched on about:blank now, and Chrome's New Tab page counts
+as empty for a browser that was already running (FirstTabTests); a tab that
+holds a page is still left alone.
 """
 
 import inspect
@@ -443,22 +450,26 @@ class WaitTests(_BrowserHarness):
                 self.assertTrue(all(s <= 0.5 for s in self.clock.sleeps), self.clock.sleeps)
 
 
-class LaunchSuccessTests(_BrowserHarness):
-    """The other way out of the wait: the port opens, and the browser is
-    connected to. Playwright is a stand-in in sys.modules, so none starts."""
+class _ConnectedHarness(_BrowserHarness):
+    """The harness, with a browser to connect to: Playwright is a stand-in in
+    sys.modules, so none starts, and the browser it "connects" to has one
+    tab, `self.page`, and hands out `self.new_page` when a tab is opened."""
 
     def setUp(self):
         super().setUp()
-        self.page = _Page()
+        self.page = _Page()                     # the tab the browser is found on
+        self.new_page = _Page()                 # what "open a new tab" hands back
+        self.context = mock.Mock()
+        self.context.pages = [self.page]
+        self.context.new_page.return_value = self.new_page
+        self.page.context = self.context
         test = self
 
         class _Chromium:
             def connect_over_cdp(self, address):
                 test.connected_to = address
-                context = mock.Mock()
-                context.pages = [test.page]
                 browser = mock.Mock()
-                browser.contexts = [context]
+                browser.contexts = [test.context]
                 return browser
 
         class _Playwright:
@@ -473,6 +484,11 @@ class LaunchSuccessTests(_BrowserHarness):
         patch.start()
         self.addCleanup(patch.stop)
         self.connected_to = None
+
+
+class LaunchSuccessTests(_ConnectedHarness):
+    """The other way out of the wait: the port opens, and the browser is
+    connected to."""
 
     def test_a_port_that_opens_during_the_wait_ends_it(self):
         # The browser needs 3.2 s after its launch (a look, a rest, a look …).
@@ -500,6 +516,116 @@ class LaunchSuccessTests(_BrowserHarness):
         self.makedirs.assert_not_called()
         self.assertEqual(self.clock.sleeps, [])
         self.assertEqual(_Port.looks, 1)
+
+
+class _LostPage(_Page):
+    """A tab that cannot say where it is."""
+
+    @property
+    def url(self):
+        raise RuntimeError("the target is gone")
+
+    @url.setter
+    def url(self, value):
+        pass
+
+
+class FirstTabTests(_ConnectedHarness):
+    """Which tab a first browser_open uses (2026-12-13, the user's "fix the
+    new-tab page issue"). The browser's first tab was Chrome's New Tab page,
+    chrome://new-tab-page/, which the test for an empty tab did not know
+    (about:blank, chrome://newtab, edge://newtab), so a first browser_open
+    loaded its page into a SECOND tab and left the New Tab page beside it.
+    Measured on real browsers: Chrome 159 starts on chrome://new-tab-page/
+    and Edge 160 on a hosted page, https://ntp.msn.com/edge/ntp?…, with a
+    locale in its query; started with about:blank as the last argument, each
+    opens on one about:blank tab instead. So the browser is launched on a
+    blank page — no vendor's address has to be known for that — and Chrome's
+    New Tab page is known too, for a browser that was already running."""
+
+    URL = "https://example.com/start"
+
+    def _open(self, first_tab_at, already_running=True):
+        self.page.url = first_tab_at
+        _Port.opens_at = self.clock.now if already_running else self.clock.now + 1.2
+        return self.host.do_browser_open(self.URL)
+
+    def test_the_browser_is_launched_on_a_blank_page(self):
+        result = self._open("about:blank", already_running=False)
+        self.assertEqual(result, f"Navigated to {self.URL} — page title: A title")
+        self.popen.assert_called_once()
+        argv, profile = self._launched()
+        self.assertEqual(argv[-1], "about:blank")
+        # ...and with all it was launched with before.
+        self.assertEqual(argv[0], self.asked[0])
+        self.assertIn("--remote-debugging-port=9222", argv)
+        self.assertIn(f"--user-data-dir={profile}", argv)
+        for flag in ("--no-first-run", "--no-default-browser-check",
+                     "--disable-features=Translate", "--disable-popup-blocking"):
+            self.assertIn(flag, argv)
+        self.assertEqual(len(argv), 8)
+
+    def test_a_first_open_loads_into_the_empty_tab(self):
+        for start in ("about:blank",                    # what a launch gives now
+                      "chrome://new-tab-page/",         # Chrome 159's New Tab page
+                      "chrome://new-tab-page-third-party/",
+                      "chrome://newtab/",
+                      "edge://newtab/",
+                      ""):
+            with self.subTest(first_tab_at=start):
+                self._reset(WINDOWS_COST)
+                self.page.went.clear()
+                self.new_page.went.clear()
+                self.context.new_page.reset_mock()
+                result = self._open(start)
+                self.assertEqual(result, f"Navigated to {self.URL} — page title: A title")
+                self.context.new_page.assert_not_called()       # no second tab
+                self.assertEqual(self.page.went, [self.URL])    # the page is in the first one
+                self.assertIs(self.host._page, self.page)
+                self.assertEqual(self.new_page.went, [])
+
+    def test_a_tab_holding_a_page_gets_a_new_tab_beside_it(self):
+        # "Empty" stays narrow: a page somebody is on is never navigated away.
+        for start in ("https://example.com/account",
+                      "https://ntp.msn.com/edge/ntp?locale=en-GB&title=New+tab",   # a web address
+                      "chrome://settings/", "chrome://downloads/",
+                      "data:text/html,<p>x</p>", "file:///C:/notes.html"):
+            with self.subTest(first_tab_at=start):
+                self._reset(WINDOWS_COST)
+                self.page.went.clear()
+                self.new_page.went.clear()
+                self.context.new_page.reset_mock()
+                result = self._open(start)
+                self.assertEqual(result, f"Navigated to {self.URL} — page title: A title")
+                self.context.new_page.assert_called_once_with()
+                self.assertEqual(self.new_page.went, [self.URL])
+                self.assertEqual(self.page.went, [])            # left where it was
+                self.assertEqual(self.page.url, start)
+                self.assertIs(self.host._page, self.new_page)
+
+    def test_what_counts_as_an_empty_tab(self):
+        empty = ("", None, "about:blank", "chrome://newtab/", "chrome://new-tab-page/",
+                 "chrome://new-tab-page-third-party/", "edge://newtab/")
+        held = ("https://example.com/", "https://ntp.msn.com/edge/ntp?locale=en-GB",
+                "https://www.google.com/", "chrome://settings/", "edge://settings/",
+                "about:blank#frame", "data:text/html,x", "file:///C:/x.html")
+        for url in empty:
+            self.assertTrue(BrowserMixin._is_empty_tab(url), url)
+        for url in held:
+            self.assertFalse(BrowserMixin._is_empty_tab(url), url)
+        # No web address is in the list: a New Tab page served from the web
+        # (Edge's) is met by launching on about:blank, not by knowing it.
+        self.assertFalse([p for p in BrowserMixin.EMPTY_TAB_PREFIXES if p.startswith("http")])
+
+    def test_a_tab_that_cannot_say_where_it_is_is_used_as_it_is(self):
+        lost = _LostPage()
+        lost.context = self.context
+        self.context.pages = [lost]
+        _Port.opens_at = self.clock.now
+        result = self.host.do_browser_open(self.URL)
+        self.assertEqual(result, f"Navigated to {self.URL} — page title: A title")
+        self.context.new_page.assert_not_called()
+        self.assertEqual(lost.went, [self.URL])
 
 
 class LaunchFailureTests(_BrowserHarness):

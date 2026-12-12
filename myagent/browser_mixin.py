@@ -25,6 +25,25 @@ class BrowserMixin:
     PORT_LOOK_TIMEOUT = 1.0
     PORT_LOOK_REST = 0.5
 
+    #: The addresses of a tab with nothing in it, into which browser_open
+    #: loads its page instead of opening a second tab beside it: the
+    #: browsers' internal New Tab addresses. (A tab with no address, and
+    #: about:blank, count too: _is_empty_tab.) chrome://new-tab-page joined on
+    #: 2026-12-13: Chrome 159 starts there, the list did not know it, and a
+    #: first browser_open left the New Tab page beside its own tab. A New Tab
+    #: page served from the WEB is deliberately not here (Edge 160 starts on
+    #: https://ntp.msn.com/edge/ntp?…, with a locale in its query): it is met
+    #: by launching on about:blank (_ensure_browser), so that no vendor's web
+    #: address has to be known.
+    EMPTY_TAB_PREFIXES = ("chrome://newtab", "chrome://new-tab-page", "edge://newtab")
+
+    @classmethod
+    def _is_empty_tab(cls, url):
+        """Whether a tab at `url` holds nothing that a browser_open must
+        leave alone. Narrow on purpose: any other page gets a new tab."""
+        url = url or ""
+        return url in ("", "about:blank") or url.startswith(cls.EMPTY_TAB_PREFIXES)
+
     @staticmethod
     def _close_automation_command(debug_profile):
         """The command that closes the automation browser on `debug_profile`
@@ -129,7 +148,15 @@ class BrowserMixin:
                  "--no-default-browser-check",
                  "--disable-features=Translate",
                  "--disable-popup-blocking",
-                 f"--user-data-dir={debug_profile}"],
+                 f"--user-data-dir={debug_profile}",
+                 # The page to start on: a blank one, which browser_open
+                 # knows as empty and loads its page into. Left to itself
+                 # each browser starts on a New Tab page of its own, at an
+                 # address of its own (measured 2026-12-13 on scratch
+                 # profiles: Chrome 159 chrome://new-tab-page/, Edge 160
+                 # https://ntp.msn.com/edge/ntp?…; with this argument each
+                 # opened on one about:blank tab).
+                 "about:blank"],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
@@ -185,11 +212,7 @@ class BrowserMixin:
                 current_url = page.url or ""
             except Exception:
                 current_url = ""
-            is_blank = (
-                current_url in ("", "about:blank")
-                or current_url.startswith(("chrome://newtab", "edge://newtab"))
-            )
-            if not is_blank:
+            if not self._is_empty_tab(current_url):
                 self._page = page.context.new_page()
             self._page.goto(url, wait_until="domcontentloaded", timeout=30000)
             return f"Navigated to {url} — page title: {self._page.title()}"
