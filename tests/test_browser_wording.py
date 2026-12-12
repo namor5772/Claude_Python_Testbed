@@ -627,10 +627,12 @@ class FirstTabTests(_ConnectedHarness):
             self.assertIn(flag, argv)
         self.assertEqual(len(argv), 8)
 
-    #: Edge 160's New Tab page as the connection saw it (en-GB), and as it
-    #: would read with another locale: one page, whatever its query.
+    #: Edge 160's New Tab page, the address as the browser's target list gave
+    #: it (en-GB, 2026-12-13) — and a made-up one for another locale: one
+    #: page, whatever its query.
     EDGE_NEW_TAB = ("https://ntp.msn.com/edge/ntp?locale=en-GB&title=New+tab&dsp=1&sp=Bing"
-                    "&isFREModalBackground=1&startpage=1&PC=U531")
+                    "&feed_dis=peek&en_widget_reg=false&startpage=1&PC=LCTS"
+                    "&invalidaterender=marketchange")
     EDGE_NEW_TAB_ELSEWHERE = "https://ntp.msn.com/edge/ntp?locale=pl-PL&title=Nowa+karta"
 
     def test_a_first_open_loads_into_the_empty_tab(self):
