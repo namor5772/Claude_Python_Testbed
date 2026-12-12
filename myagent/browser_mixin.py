@@ -263,7 +263,9 @@ class BrowserMixin:
     def do_browser_close(self):
         try:
             self._cleanup_browser()
-            return "Browser connection closed. Edge is still running."
+            # Whichever browser _ensure_browser found: it said "Edge" until
+            # 2026-12-13, also when the browser it had launched was Chrome.
+            return "Browser connection closed. The browser is still running."
         except Exception as e:
             return f"Browser close error: {e}"
 

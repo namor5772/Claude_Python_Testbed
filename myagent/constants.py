@@ -1462,13 +1462,24 @@ DESKTOP_TOOLS = [
 ]
 
 # Browser automation tool definitions (Playwright via CDP)
+# browser_open / browser_close say what browser_mixin._ensure_browser does
+# (2026-12-13). Until then they promised "the user's real browser profile" and
+# that "Edge stays open" — the first browser tools' behaviour, long replaced by
+# the first browser installed (Chrome then Edge on Windows; Brave, Chrome, Edge
+# on macOS) on an automation profile of its own: a model was told a site would
+# be signed in when it was not, and the wrong browser's name.
+# tests/test_browser_wording.py ties the names here to the mixin's launch list.
 BROWSER_TOOLS = [
     {
         "name": "browser_open",
         "description": (
-            "Open or connect to Google Chrome or Microsoft Edge and navigate to a URL. "
-            "Uses the user's real browser profile with all cookies, logins, and extensions. "
-            "If the browser isn't running, it will be launched automatically. "
+            "Open the automation browser and navigate to a URL. "
+            "A browser already listening on debug port 9222 is used; otherwise one is launched "
+            "automatically — Google Chrome or Microsoft Edge (on macOS, Brave first) — with a "
+            "profile of its own that is kept between runs. "
+            "That is NOT the user's everyday browser profile: the everyday profile's cookies, "
+            "logins and extensions are not there, so a site the user is signed in to elsewhere "
+            "may need a login here, and a login made in the automation browser stays for later runs. "
             "Call this first before using any other browser tools."
         ),
         "input_schema": {
@@ -1626,7 +1637,8 @@ BROWSER_TOOLS = [
     {
         "name": "browser_close",
         "description": (
-            "Disconnect from the browser. Edge stays open — only the automation connection is closed. "
+            "Disconnect from the automation browser. The browser and its tabs stay open — only the "
+            "automation connection is closed, and a later browser_open reconnects to it. "
             "Use this when you're done with browser tasks."
         ),
         "input_schema": {

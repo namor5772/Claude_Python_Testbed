@@ -931,9 +931,13 @@ waits up to 5 seconds for its element.
 Providers: the twelve tools behave identically for all six. Only
 browser_screenshot returns a picture, delivered as Section 5.3 describes.
 
-Wording to know: the descriptions the model is sent still speak of "Edge" and
-of "the user's real browser profile". The behaviour is the one described
-here.
+What the model is told: browser_open's description names the browsers that
+may be launched and says the profile is the automation browser's own, not
+the user's everyday one — so a site the user is signed in to elsewhere may
+need a login there, and a login made there is kept. (Corrected 2026-12-13;
+until then the descriptions spoke of "Edge" and of "the user's real browser
+profile". The error raised when the debug port does not open still names
+Edge, whichever browser was launched.)
 
 close_chrome.ps1 / close_chrome.sh (repo root) close the automation browser,
 and only it, at the end of a browser instruction.
