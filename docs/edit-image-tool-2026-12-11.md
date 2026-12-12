@@ -398,6 +398,11 @@ for a LAB TIFF.
 
 ## The three things left, fixed (2026-12-12, after that)
 
+(Three figures in this section moved later the same day, when a 32-bit picture's white
+became that of its kind — the last section: a float picture of 0.25 and 0.75 saved as PNG
+is 16384 and 49151, a turned 32-bit picture holds 65535 or 1.0 at most, and what was 85 and
+255 is 77 and 233.)
+
 The user, on the list above: "fix the remaining left items in both repos".
 
 - **A picture of 32-bit fractions can be saved as PNG.** A PNG holds whole numbers of at most
