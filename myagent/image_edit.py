@@ -29,21 +29,31 @@ The rules this module keeps:
   white otherwise — white in the picture's own colour model (`_fill_for`).
 - Transparency is kept where the result's format has it: PNG, WebP and TIFF
   whole, a GIF as its one clear palette entry (every pixel less than half
-  opaque, `_gif_with_clear`). A JPEG and a BMP have none: the picture is laid
-  on white (`_on_white`), however it was clear.
+  opaque, `_gif_with_clear`). A TIFF and a WebP hold it as an alpha channel
+  only, so a picture clear by a transparent colour or palette entry gets one
+  on its way into them (`_with_alpha_channel`). A JPEG and a BMP have none:
+  the picture is laid on white (`_on_white`), however it was clear.
 - 16- and 32-bit grey pictures keep their depth where a step or a format can
   hold it: a turn by any angle (a 16-bit one through a 32-bit copy, since
   Pillow's own bicubic turn garbles 16-bit pixels), a flip, a crop, a resize;
   grayscale and saturation, which have nothing to do on a grey picture; a
-  TIFF, and 16 bits of it as PNG. A step that needs 8-bit pixels (the other
+  TIFF, and 16 bits of it as PNG (32-bit fractions SCALED into them, their
+  white becoming 65535: `_grey16`). A step that needs 8-bit pixels (the other
   adjustments, blur, auto contrast, text) and an 8-bit format get the
   picture SCALED, its white becoming 255 (`grey8`), and the step's note says
   so: Pillow's own conversion clips it to a white sheet. A 32-bit picture's
-  white is the lightest value it holds when the file is opened (`white_of`).
+  white is the lightest value it holds when the file is opened (`white_of`);
+  a turn and a resize, which ring past it, are cut off at it
+  (`_cut_at_white`), so the saved file holds nothing lighter and its preview
+  and a later call read the same white.
 - A grey or RGB picture that is clear by a transparent COLOUR gets an alpha
   channel before a step that changes or resamples its pixels
   (`_alpha_for_key`): the colour would be lost by the one and smeared by the
-  other.
+  other. A 16-bit grey picture clear by a transparent grey LEVEL has no
+  16-bit alpha channel to get (Pillow knows none): such a step makes it
+  8-bit grey with alpha (`grey8`), its note saying so, and so do the 8-bit
+  formats. A flip, a crop, a right angle and a PNG keep its 16 bits and its
+  level; a TIFF keeps the 16 bits and has no place for the level.
 - Every operation is checked before the file is opened, and the whole list
   before anything is written: a bad step means no file at all.
 - Crop and resize numbers are pixels of the image AS IT STANDS at that step,
@@ -322,21 +332,86 @@ def white_of(im):
     return 65535 if im.mode.startswith("I;16") else im.getextrema()[1]
 
 
+def _key_of(im):
+    """A deep grey picture's transparent grey LEVEL (a 16-bit PNG's tRNS), a
+    number in the picture's own terms, or None."""
+    key = im.info.get("transparency")
+    if is_deep_grey(im) and isinstance(key, int) and not isinstance(key, bool):
+        return key
+    return None
+
+
 def grey8(im, white=None):
     """A deep grey picture as an 8-bit one, SCALED: its white becomes 255.
     2026-12-12: Pillow's own conversion CLIPS, every value over 255 turning
     white, so a 16-bit picture came out a white sheet from each step that
     needs 8 bits, from each 8-bit format, and in the preview the model is
     sent. 16 bits go through a 32-bit copy, as in a turn; a value past the
-    white (a turn's ringing) is cut off at it."""
+    white (a turn's ringing) is cut off at it.
+
+    A picture clear by a transparent grey LEVEL comes back with an alpha
+    channel, mode LA, clear where its pixels were that level (later that
+    day). The level is in 16-bit terms: carried on in the 8-bit picture's
+    info it matched nothing — no pixel was clear after a step that needs 8
+    bits, nor in a GIF or a WebP, and a JPEG and a BMP showed the level's
+    grey where they lay the picture on white — and a PNG written with it
+    names ANOTHER grey as transparent, the level's low byte (the preview
+    did: 50000 became grey 80). So it never travels on."""
+    from PIL import Image, ImageMath
+
+    if white is None:
+        white = white_of(im)
+    key = _key_of(im)
+    wide = im.convert("I") if im.mode.startswith("I;16") else im
+    if white <= 0:
+        out = Image.new("L", im.size, 0)
+    else:
+        out = wide.point(lambda value: value * (255.0 / white)).convert("L")
+    out.info.pop("transparency", None)
+    if key is not None:
+        solid = ImageMath.lambda_eval(
+            lambda args: args["notequal"](args["im"], key) * 255, im=wide)
+        out.putalpha(solid.convert("L"))
+    return out
+
+
+def _grey16(im, white=None):
+    """A picture of 32-bit FRACTIONS as a 16-bit one, SCALED: its white
+    becomes 65535. For a PNG, which holds whole numbers of at most 16 bits:
+    Pillow refuses the fractions ("cannot write mode F as PNG"), so such a
+    picture could not be saved as PNG at all (left on 2026-12-12, mended
+    later that day). A whole-number picture keeps its numbers there and is
+    not scaled; fractions have none a PNG could keep. Half is added before
+    the fraction is cut off, which rounds, and the way is by 32 bits: taken
+    straight to 16, Pillow gives 255 throughout."""
     from PIL import Image
 
     if white is None:
         white = white_of(im)
     if white <= 0:
-        return Image.new("L", im.size, 0)
-    wide = im.convert("I") if im.mode.startswith("I;16") else im
-    return wide.point(lambda value: value * (255.0 / white)).convert("L")
+        return Image.new("I;16", im.size, 0)
+    scaled = im.point(lambda value: value * (65535.0 / white) + 0.5)
+    return scaled.convert("I").convert("I;16")
+
+
+def _cut_at_white(im, white):
+    """A 32-bit grey picture with nothing lighter than its white, after a
+    step that rings past it (a turn off the right angles, a resize). An 8-
+    or a 16-bit picture is cut off at its white by its own type; a 32-bit
+    one kept the overshoot and SAVED it (60000 became 66512 in a turned
+    TIFF), and, its white being the lightest value it holds, the file's
+    preview and every later call on it read a lighter white and showed the
+    picture darker: 76 and 230 where the call that turned it gave 85 and 255
+    (2026-12-12). What the step made DARKER than the picture was is left, as
+    it is in any picture."""
+    if white is None or im.mode not in ("I", "F"):
+        return im
+    from PIL import ImageMath
+
+    top = int(white) if im.mode == "I" else float(white)
+    held = ImageMath.lambda_eval(lambda args: args["min"](args["im"], top), im=im)
+    held.info = dict(im.info)
+    return held
 
 
 def _alpha_for_key(im):
@@ -348,6 +423,17 @@ def _alpha_for_key(im):
     if im.mode in ("L", "RGB") and "transparency" in im.info:
         return im.convert("LA" if im.mode == "L" else "RGBA")
     return im
+
+
+def _with_alpha_channel(im):
+    """A picture clear by a transparent colour or palette entry, with an
+    alpha channel in its place: for a TIFF and a WebP, which hold no other
+    kind of transparency. Saved with no step that had given it one (a flip,
+    a crop, a right angle), a GIF or a PNG clear that way came out SOLID as
+    TIFF, and an RGB one as WebP (2026-12-12)."""
+    if im.mode == "P" and "transparency" in im.info:
+        return im.convert("RGBA")
+    return _alpha_for_key(im)
 
 
 def _made_8_bit(im):
@@ -398,6 +484,13 @@ def apply_operations(im, steps, white=None):
             else:
                 if im.mode == "P":
                     im = im.convert("RGBA")
+                if _key_of(im) is not None:
+                    # A transparent grey LEVEL would be smeared by the turn
+                    # (1,000 of 1,200 pixels stayed clear) and 16 bits have
+                    # no alpha channel: 8-bit grey with alpha, as for a step
+                    # that needs 8 bits.
+                    made_8_bit = _made_8_bit(im)
+                    im = grey8(im, white)
                 im = _alpha_for_key(im)
                 fill = _fill_for(im, white)
                 if im.mode.startswith("I;16"):
@@ -410,11 +503,11 @@ def apply_operations(im, steps, white=None):
                     im = im.convert("I").rotate(anticlockwise, resample=Image.BICUBIC,
                                                 expand=True, fillcolor=fill).convert(deep)
                 else:
-                    im = im.rotate(anticlockwise, resample=Image.BICUBIC, expand=True,
-                                   fillcolor=fill)
+                    im = _cut_at_white(im.rotate(anticlockwise, resample=Image.BICUBIC,
+                                                 expand=True, fillcolor=fill), white)
             way = "clockwise" if step["degrees"] > 0 else "anticlockwise"
             notes.append(f"rotated {abs(step['degrees']):g} degrees {way} "
-                         f"-> {im.size[0]}x{im.size[1]}")
+                         f"-> {im.size[0]}x{im.size[1]}{made_8_bit}")
         elif op == "flip":
             if step["direction"] == "horizontal":
                 im = ImageOps.mirror(im)
@@ -444,9 +537,12 @@ def apply_operations(im, steps, white=None):
                                 f"{MAX_EDGE:,}-pixel limit.")
             if im.mode == "P":
                 im = im.convert("RGBA" if "transparency" in im.info else "RGB")
+            if _key_of(im) is not None:     # as in a turn: the level would be smeared
+                made_8_bit = _made_8_bit(im)
+                im = grey8(im, white)
             im = _alpha_for_key(im)
-            im = im.resize((width, height), Image.LANCZOS)
-            notes.append(f"resized {w}x{h} -> {width}x{height}")
+            im = _cut_at_white(im.resize((width, height), Image.LANCZOS), white)
+            notes.append(f"resized {w}x{h} -> {width}x{height}{made_8_bit}")
         elif op == "grayscale":
             if is_deep_grey(im):            # grey already: its depth is left alone
                 notes.append("grayscale: the picture is grey already, nothing to do")
@@ -650,15 +746,24 @@ def _ready_for(im, fmt, white=None):
 
     A deep grey picture keeps its depth as TIFF, and 16 bits of it as PNG (a
     32-bit whole-number one is cut off at 65535 there, as Pillow 12.1.1 did;
-    Pillow 13 refuses mode I as PNG). The 8-bit formats get it SCALED, `white`
-    being its white (grey8): Pillow's own conversion clips it to a white
-    sheet."""
+    Pillow 13 refuses mode I as PNG; 32-bit fractions are scaled, _grey16).
+    The 8-bit formats get it SCALED, `white` being its white (grey8):
+    Pillow's own conversion clips it to a white sheet. What grey8 returns is
+    an 8-bit picture like any other, with an alpha channel if the deep one
+    had a transparent level, and goes on through the rules below.
+
+    A TIFF and a WebP hold transparency as an alpha channel only: a picture
+    clear by a colour or a palette entry gets one (_with_alpha_channel)."""
     if is_deep_grey(im):
-        if fmt in ("JPEG", "BMP", "GIF", "WEBP"):
-            return grey8(im, white)
         if fmt == "PNG" and im.mode == "I":
             return im.convert("I;16")
-        return im
+        if fmt == "PNG" and im.mode == "F":
+            return _grey16(im, white)
+        if fmt not in ("JPEG", "BMP", "GIF", "WEBP"):
+            return im
+        im = grey8(im, white)
+    if fmt in ("TIFF", "WEBP"):
+        im = _with_alpha_channel(im)
     if fmt == "JPEG":
         if _may_be_clear(im):
             return _on_white(im)
@@ -670,6 +775,10 @@ def _ready_for(im, fmt, white=None):
         if im.mode not in ("RGB", "L", "1", "P"):
             return im.convert("RGB")
     elif fmt == "GIF" and im.mode not in ("P", "L", "1"):
+        # An RGB picture's transparent COLOUR first: Pillow's GIF writer
+        # raised on it ("unsupported operand type(s) for &: 'tuple' and
+        # 'int'"), so such a picture could not be saved as GIF (2026-12-12).
+        im = _alpha_for_key(im)
         return _gif_with_clear(im) if _has_alpha(im) else im.convert("RGB").quantize()
     elif im.mode in ("CMYK", "LAB", "YCbCr") and fmt in ("PNG", "WEBP"):
         return im.convert("RGB")        # neither format holds these colour models

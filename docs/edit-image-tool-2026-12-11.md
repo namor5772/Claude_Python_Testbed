@@ -365,7 +365,8 @@ the resize had rung past the picture's lightest value. It now scales BEFORE it r
 second commit the same hour); 16 bits, whose white is fixed, were right either way, in both
 byte orders.
 
-LEFT, measured, none of it on a list:
+LEFT, measured, none of it on a list. (All three FIXED later the same day at the user's
+word: "The three things left, fixed", below.)
 
 - A 32-bit FLOAT picture cannot be saved as PNG (Pillow's "cannot write mode F as PNG", as
   always); TIFF holds it.
@@ -390,6 +391,102 @@ file's own bytes. On the Pi the tool gave the figures above on made-up pictures:
 for a 16-bit PNG after brightness and as JPEG, 85 and 255 for a 32-bit picture turned and
 saved as JPEG, all 1,200 clear pixels of a PNG clear by a colour after brightness, grey 74
 for a LAB TIFF.
+
+## The three things left, fixed (2026-12-12, after that)
+
+The user, on the list above: "fix the remaining left items in both repos".
+
+- **A picture of 32-bit fractions can be saved as PNG.** A PNG holds whole numbers of at most
+  16 bits, so the picture is scaled, its white becoming 65535 (`_grey16`): 0.25 and 0.75 are
+  21845 and 65535 in the file. Half is added before Pillow cuts the fraction off, which
+  rounds; the way is by 32 bits, because straight to 16 Pillow gives 255 throughout. A
+  picture with nothing above zero is black. A 32-bit WHOLE-NUMBER picture keeps its numbers
+  there, as before, and is not scaled. MY decision, unreviewed: the fractions are scaled by
+  the picture's white, as they are for the 8-bit formats.
+- **A turn and a resize leave nothing lighter than a 32-bit picture's white**
+  (`_cut_at_white`). Both ring past it, and the FILE kept the overshoot: a picture of 20000
+  and 60000 held 66512 after a turn by 30 degrees and 69410 after a resize to one and a half
+  times its size. Its white being the lightest value it holds, the preview of that file and
+  every later call on it read a lighter white and showed the picture darker (76 and 230 for
+  85 and 255). An 8- or a 16-bit picture is cut off at its white by its own type; a 32-bit
+  one now is too, with `ImageMath`'s `min` — `Image.point` takes only a straight line in
+  those modes, and `ImageChops` only 8 bits. What a step makes DARKER than the picture was is
+  left, as in any picture (MY decision, unreviewed).
+- **A 16-bit grey PNG's transparent grey level survives.** The level is a 16-bit number, and
+  Pillow has no 16-bit grey with an alpha channel. `grey8` now finds the level's pixels
+  BEFORE it scales and returns 8-bit grey with an alpha channel (mode LA), clear where they
+  were; the level itself never travels on.
+
+The item on the list was "a step that needs 8 bits". Measured, the same level was lost or
+garbled in more places, and I WIDENED the fix to all of them:
+
+- the 8-bit formats: a JPEG and a BMP showed the level's grey (194) where they lay a picture
+  on white; a GIF and a WebP were solid;
+- the PREVIEW: the level, carried on in the 8-bit picture's info, was written into the
+  preview's PNG, where it names ANOTHER grey as transparent — its low byte, 50000 becoming
+  grey 80 — while the pixels that were clear were shown solid;
+- a resize and a turn off the right angles, which smeared the clear block (1,924 of 2,700
+  pixels still clear after the one, 1,000 of 1,200 after the other). These two steps now make
+  such a picture 8-bit too and say so in their note ("resized 200x100 -> 100x50 (the 16-bit
+  picture made 8-bit for it)"), because nothing else keeps the clear part whole. **This
+  reverses, for this one kind of picture, the rule that a resize and a turn keep the depth**:
+  the clear part before the depth. MY decision, unreviewed — and with `overwrite` it replaces
+  a 16-bit original with an 8-bit one.
+
+A flip, a crop, a right angle and a PNG result keep the 16 bits and the level. A TIFF keeps
+the 16 bits and has no place for the level (left: a TIFF has no transparent grey level, and
+Pillow no 16-bit grey with alpha).
+
+Found beside them by the same measuring, and fixed with them (not on the list either):
+
+- **A picture clear by a transparent colour or palette entry was SOLID as TIFF** — a grey
+  PNG, an RGB PNG, a GIF — **and the RGB one as WebP**, when no step had given it an alpha
+  channel (a flip, a crop, a right angle). Both formats hold transparency as an alpha channel
+  only, so the picture gets one on its way into them (`_with_alpha_channel`): a grey one is
+  saved as grey with alpha, an RGB or a palette one as RGBA. A solid palette picture is the
+  palette TIFF it always was.
+- **An RGB PNG with a transparent colour could not be saved as GIF**: Pillow's GIF writer
+  raised on it ("unsupported operand type(s) for &: 'tuple' and 'int'"), nothing written. It
+  gets its alpha channel first and goes through `_gif_with_clear` like any other.
+
+Measured on files after the change (Pillow 12.1.1, and 13.0.0 in the robot's venv with the
+same figures). A float TIFF of 0.25 and 0.75 saved as PNG is 16-bit, 21845 and 65535. A
+32-bit TIFF of 20000 and 60000 turned by 30 degrees holds 60000 at most, its preview is 85
+in the middle and 255 in the corners, and a second call on it gives 85 and 255 as the first
+did; resized to 300, 150 and 100 pixels wide it holds 60000 at most. The 16-bit PNG with a
+transparent level keeps all 1,200 clear pixels through brightness, contrast, sharpness, auto
+contrast and text, and as GIF and WebP; is white under them as JPEG and BMP; keeps the
+block's area through a resize and a blur and gets clear corners from a turn. A grey and an
+RGB PNG clear by a colour keep all 1,200 as TIFF, WebP and GIF.
+
+**What this does not end.** The overshoot is gone, but a 32-bit picture's white is still the
+lightest value its FILE holds, and a crop or a shrink can move that. Measured afterwards on
+a picture of 20000 with a lighter part of 60000 (the same with 0.25 and 0.75): with the
+lighter part cropped away, one call that also saves as JPEG gives 85, while the saved TIFF's
+own preview, and a second call on it, give 254 — a white sheet; a dot of 2 x 2 pixels shrunk
+to a quarter of the size leaves 27645 as the lightest value, and the preview and the second
+call give 184 for 85. A crop that keeps part of the lighter square gives 85 both ways. This
+follows from the rule itself (the decision of "The three things that had been left"), and
+only another rule would end it — one that does not depend on what the file holds, such as
+1.0 for fractions that lie within 0 to 1 and 65535 for whole numbers within 16 bits. Not
+built: the user's to decide.
+
+Verified: `tests/test_edit_image.py`, 90 tests, 12 of them new — three in `DeepGreyTests`
+(nothing lighter than the white after a turn and a resize; a later call on a turned file;
+fractions as a 16-bit PNG, and a black one), two in `KeyedTransparencyTests` (TIFF, WebP and
+GIF with no pixel-changing step; a palette picture's clear entry as TIFF), the six of
+`DeepKeyTests` and the preview of a turned 32-bit picture in `ToolTests` — and one new in
+`tests/test_view_image.py` (a 16-bit picture's transparent level shown clear, no `tRNS` in
+the preview). Ten of the thirteen failed before the change; the other three pin what is
+kept. The whole suite, 142 modules / 3,306 tests, OK (12 skipped); ruff at its 44.
+
+The robot's twin was given the same fixes (robot commit `899b656`), with comments of its own
+and no preview to mend. On the Pi its 81 image tests pass with deprecation warnings made
+errors, the tool gave the figures above on made-up pictures (a float picture as a 16-bit PNG
+of 21845 and 65535; a turned 32-bit picture holding 60000 at most, a second call on it 85
+and 255; all 1,200 clear pixels of the 16-bit PNG after brightness and text, white under
+them as JPEG and BMP, clear as GIF and WebP; all 1,200 of a grey and an RGB PNG as TIFF,
+WebP and GIF), and its whole suite passes, 2,074 tests (robot commit `25710cd`).
 
 ## Open
 

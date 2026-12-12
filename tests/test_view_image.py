@@ -139,6 +139,23 @@ class ViewImageTests(unittest.TestCase):
         self.assertAlmostEqual(im.getpixel((10, 10)), 233, delta=1)      # 60000 of 65535
         self.assertIn("200x100 pixels", text)
 
+    def test_a_16_bit_pictures_transparent_grey_level_is_shown_clear(self):
+        # 2026-12-12: the level is in 16-bit terms. Carried on with the 8-bit
+        # picture it was written into the preview's PNG as it stood, where it
+        # names ANOTHER grey as transparent, its low byte (50000: grey 80),
+        # and the pixels that were clear were shown solid.
+        import base64
+        deep = Image.new("I", (200, 100), 20000)
+        deep.paste(50000, (160, 70, 200, 100))                           # 1,200 pixels
+        p = self._path("keyed.png")
+        deep.convert("I;16").save(p, transparency=50000)
+        result = _host().do_view_image(p)
+        _, media, im = self._decode(result)
+        self.assertEqual((media, im.mode), ("image/png", "LA"))
+        self.assertEqual(im.getchannel("A").tobytes().count(0), 1200)
+        self.assertAlmostEqual(im.getpixel((100, 50))[0], 77, delta=1)
+        self.assertNotIn(b"tRNS", base64.standard_b64decode(result[1]["source"]["data"]))
+
     def test_a_deep_grey_picture_over_the_cap_is_scaled_before_it_is_resized(self):
         # A 32-bit picture's white is the lightest value it holds, and a resize
         # rings past that value: scaled AFTER the resize it was shown darker

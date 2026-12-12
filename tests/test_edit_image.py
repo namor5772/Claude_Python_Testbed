@@ -651,6 +651,50 @@ class DeepGreyTests(unittest.TestCase):
                     self.assertGreaterEqual(out.getpixel((0, 0)), 250)
                     self.assertAlmostEqual(out.getpixel((112, 94)), 85, delta=3)
 
+    # --- the three things left that day, mended later the same day -----------
+
+    def test_a_turn_and_a_resize_leave_nothing_lighter_than_a_32_bit_pictures_white(self):
+        # Both ring past the lightest value, and a 32-bit file KEPT the
+        # overshoot (66512 for 60000): read from that file, white had moved.
+        for name, mode, white in (("depth.tif", "I", 60000), ("field.tif", "F", 0.75)):
+            src = self._deep(name, mode)
+            for step in ({"op": "rotate", "degrees": 30}, {"op": "resize", "width": 300},
+                         {"op": "resize", "width": 150}):
+                with self.subTest(name=name, step=step):
+                    done = image_edit.edit_file(src, [step])
+                    with Image.open(done["path"]) as out:
+                        self.assertEqual((out.mode, out.getextrema()[1]), (mode, white))
+
+    def test_a_later_call_on_a_turned_32_bit_file_reads_the_same_white(self):
+        # 76 and 230 in a second call, where the call that turned it gave 85
+        # and 255: the white is the lightest value the FILE holds.
+        for name, mode in (("depth.tif", "I"), ("field.tif", "F")):
+            with self.subTest(name=name):
+                turned = image_edit.edit_file(self._deep(name, mode),
+                                              [{"op": "rotate", "degrees": 30}])
+                done = image_edit.edit_file(turned["path"], [{"op": "brightness", "factor": 1}],
+                                            save_path=os.path.join(self.dir, name + ".png"))
+                with Image.open(done["path"]) as out:
+                    self.assertEqual((out.mode, out.getpixel((0, 0))), ("L", 255))
+                    self.assertAlmostEqual(out.getpixel((112, 94)), 85, delta=1)
+
+    def test_a_picture_of_32_bit_fractions_is_saved_as_a_16_bit_png_scaled(self):
+        # Pillow refuses "mode F as PNG": such a picture could not be saved as
+        # PNG at all. A PNG holds no fractions, so its white becomes 65535.
+        done = image_edit.edit_file(self._deep("field.tif", "F"),
+                                    [{"op": "flip", "direction": "horizontal"}],
+                                    save_path=os.path.join(self.dir, "field.png"))
+        with Image.open(done["path"]) as out:
+            self.assertEqual((out.mode, out.getpixel((100, 50)), out.getpixel((190, 10))),
+                             ("I;16", 21845, 65535))
+        # Nothing above zero in it: black, not a division by its white.
+        dark = os.path.join(self.dir, "dark.tif")
+        Image.new("F", (20, 10), -1.5).save(dark)
+        done = image_edit.edit_file(dark, [{"op": "flip", "direction": "horizontal"}],
+                                    save_path=os.path.join(self.dir, "dark.png"))
+        with Image.open(done["path"]) as out:
+            self.assertEqual((out.mode, out.getextrema()), ("I;16", (0, 0)))
+
 
 @unittest.skipIf(Image is None, "Pillow not installed")
 class ReplaceTiffTests(unittest.TestCase):
@@ -795,6 +839,146 @@ class KeyedTransparencyTests(unittest.TestCase):
                          {"op": "rotate", "degrees": 90}):
                 with self.subTest(picture=name, step=step["op"]):
                     self.assertEqual(self._edit(name, step)[:2], (mode, 1200))
+
+    # A TIFF and a WebP hold transparency as an alpha channel only, and Pillow's
+    # GIF writer raised on an RGB picture's transparent colour. Saved with no
+    # step that had given it an alpha channel, the picture came out SOLID as
+    # TIFF (the RGB one as WebP too), and the RGB one could not be a GIF.
+
+    @staticmethod
+    def _clear(path):
+        with Image.open(path) as out:
+            return out.convert("RGBA").getchannel("A").tobytes().count(0)
+
+    def test_saved_as_tiff_webp_or_gif_with_no_such_step_it_stays_clear(self):
+        flip = [{"op": "flip", "direction": "vertical"}]
+        targets = ["tif", "gif"] + (["webp"] if features.check("webp") else [])
+        for name in ("grey.png", "rgb.png"):
+            for ext in targets:
+                with self.subTest(picture=name, saved_as=ext):
+                    done = image_edit.edit_file(
+                        os.path.join(self.dir, name), flip,
+                        save_path=os.path.join(self.dir, f"{name}.{ext}"))
+                    self.assertEqual(self._clear(done["path"]), 1200)
+
+    def test_a_palette_pictures_clear_entry_is_an_alpha_channel_in_a_tiff(self):
+        flip = [{"op": "flip", "direction": "vertical"}]
+        pal = Image.new("RGB", (200, 100), RED)
+        pal.paste(BLUE, self.BLOCK)
+        pal = pal.quantize(8)
+        src = os.path.join(self.dir, "pal.gif")
+        pal.save(src, transparency=pal.getpixel((180, 90)))
+        done = image_edit.edit_file(src, flip, save_path=os.path.join(self.dir, "pal.tif"))
+        self.assertEqual(self._clear(done["path"]), 1200)
+        # A solid one is the palette TIFF it always was.
+        solid = os.path.join(self.dir, "solid.gif")
+        pal.save(solid)
+        done = image_edit.edit_file(solid, flip, save_path=os.path.join(self.dir, "solid.tif"))
+        with Image.open(done["path"]) as out:
+            mode = out.mode
+        self.assertEqual(mode, "P")
+
+
+@unittest.skipIf(Image is None, "Pillow not installed")
+class DeepKeyTests(unittest.TestCase):
+    """A 16-BIT grey PNG whose transparency is a transparent grey LEVEL
+    (2026-12-12). The level is in 16-bit terms, and Pillow has no 16-bit grey
+    with an alpha channel: scaled to 8 bits, the picture kept the level in its
+    info, where it matched nothing. No pixel was clear after a step that needs
+    8 bits, nor in a GIF or a WebP; a JPEG and a BMP showed the level's grey;
+    a resize and a turn smeared the clear block. The picture now becomes 8-bit
+    grey with an alpha channel wherever its pixels are changed or resampled,
+    and in the 8-bit formats."""
+
+    BLOCK = (160, 70, 200, 100)             # 1,200 pixels, bottom-right
+    LEVEL = 50000
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)  # a grey TIFF: mapped
+        self.dir = self.tmp.name
+        im = Image.new("I", (200, 100), 20000)      # built in 32 bits: see DeepGreyTests
+        im.paste(60000, (0, 0, 50, 50))
+        im.paste(self.LEVEL, self.BLOCK)
+        self.src = os.path.join(self.dir, "scan.png")
+        im.convert("I;16").save(self.src, transparency=self.LEVEL)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _edit(self, step, save_as=None):
+        """(the result's mode, its fully clear pixels, its top-left alpha, its
+        pixels less than half opaque, the step's note)."""
+        save_path = os.path.join(self.dir, save_as) if save_as else ""
+        done = image_edit.edit_file(self.src, [step], save_path=save_path)
+        with Image.open(done["path"]) as out:
+            alpha = out.convert("RGBA").getchannel("A")
+            data = alpha.tobytes()
+            return (out.mode, data.count(0), alpha.getpixel((0, 0)),
+                    sum(1 for value in data if value < 128), done["notes"][0])
+
+    def test_the_picture_is_16_bit_and_clear_by_its_level(self):
+        with Image.open(self.src) as opened:
+            self.assertEqual((opened.mode, opened.info.get("transparency")),
+                             ("I;16", self.LEVEL))
+
+    def test_a_step_that_needs_8_bits_keeps_every_clear_pixel(self):
+        for step in ({"op": "brightness", "factor": 1.2}, {"op": "contrast", "factor": 1.1},
+                     {"op": "sharpness", "factor": 2}, {"op": "auto_contrast"},
+                     {"op": "text", "text": "Hi", "position": "top-right"}):
+            with self.subTest(step=step["op"]):
+                mode, clear, _, _, note = self._edit(step)
+                self.assertIn(mode, ("LA", "RGBA"))
+                self.assertEqual(clear, 1200)
+                self.assertIn("made 8-bit", note)
+
+    def test_a_resize_a_turn_and_a_blur_keep_the_clear_block_whole(self):
+        # 16 bits have no alpha channel to resample: kept as a level, the block
+        # shrank to its middle (1,000 of 1,200 pixels after a turn).
+        mode, _, _, block, note = self._edit({"op": "resize", "width": 100})
+        self.assertEqual((mode, block), ("LA", 300))                    # a quarter of 1,200
+        self.assertIn("made 8-bit", note)
+        mode, clear, corner, _, note = self._edit({"op": "rotate", "degrees": 30})
+        self.assertEqual((mode, corner), ("LA", 0))                     # a new corner, clear too
+        self.assertGreater(clear, 22100 + 1000)                         # the corners and the block
+        self.assertIn("made 8-bit", note)
+        mode, _, _, block, _ = self._edit({"op": "blur", "radius": 2})
+        self.assertIn(mode, ("LA", "RGBA"))
+        self.assertTrue(1150 <= block <= 1250, block)
+
+    def test_an_8_bit_format_lays_it_on_white_or_keeps_it_clear(self):
+        flip = {"op": "flip", "direction": "horizontal"}        # the block goes bottom-left
+        for ext in ("jpg", "bmp"):
+            with self.subTest(saved_as=ext):
+                done = image_edit.edit_file(self.src, [flip],
+                                            save_path=os.path.join(self.dir, "scan." + ext))
+                with Image.open(done["path"]) as out:
+                    grey = out.convert("L")
+                self.assertGreaterEqual(grey.getpixel((20, 85)), 250)           # was 194
+                self.assertAlmostEqual(grey.getpixel((100, 50)), 77, delta=3)   # 20000 of 65535
+        for ext in ["gif"] + (["webp"] if features.check("webp") else []):
+            with self.subTest(saved_as=ext):
+                self.assertEqual(self._edit(flip, "scan." + ext)[1], 1200)
+
+    def test_a_step_that_leaves_the_pixels_alone_keeps_16_bits_and_the_level(self):
+        for step, block in (({"op": "flip", "direction": "horizontal"}, (0, 70, 40, 100)),
+                            ({"op": "rotate", "degrees": 90}, (0, 160, 30, 200)),
+                            ({"op": "crop", "left": 100, "top": 50, "right": 200, "bottom": 100},
+                             (60, 20, 100, 50))):
+            with self.subTest(step=step["op"]):
+                done = image_edit.edit_file(self.src, [step])
+                with Image.open(done["path"]) as out:
+                    self.assertEqual((out.mode, out.info.get("transparency")),
+                                     ("I;16", self.LEVEL))
+                    self.assertEqual(out.crop(block).getextrema(), (self.LEVEL, self.LEVEL))
+
+    def test_a_tiff_keeps_the_16_bits_and_has_no_place_for_the_level(self):
+        # Not mended, and not a fault of the tool's: a TIFF has no transparent
+        # grey level, and Pillow no 16-bit grey with an alpha channel.
+        done = image_edit.edit_file(self.src, [{"op": "flip", "direction": "horizontal"}],
+                                    save_path=os.path.join(self.dir, "scan.tif"))
+        with Image.open(done["path"]) as out:
+            self.assertEqual((out.mode, out.info.get("transparency")), ("I;16", None))
+            self.assertEqual(out.getpixel((20, 85)), self.LEVEL)
 
 
 class ParseTests(unittest.TestCase):
@@ -1008,6 +1192,25 @@ class ToolTests(unittest.TestCase):
         self.assertIn("made 8-bit", text)
         self.assertIsNone(_SCREENSHOT_DIMS_RE.search(text))
         self.assertIsNone(re.search(r"\(\d+x\d+", text))
+
+    def test_the_preview_of_a_turned_32_bit_picture_is_as_light_as_the_picture(self):
+        # 2026-12-12: the turn rang past the picture's lightest value and the
+        # file kept it, so the preview, which reads its white from the file,
+        # was darker than the picture: 76 and 230 for 85 and 255.
+        import base64
+        import io
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)   # a mapped grey TIFF
+        self.addCleanup(tmp.cleanup)
+        deep = Image.new("I", (200, 100), 20000)
+        deep.paste(60000, (0, 0, 50, 50))
+        src = os.path.join(tmp.name, "depth.tif")
+        deep.save(src)
+        result = _host().do_edit_image({"path": src, "operations": [
+            {"op": "rotate", "degrees": 30}]})
+        shown = Image.open(io.BytesIO(base64.standard_b64decode(result[1]["source"]["data"])))
+        shown.load()
+        self.assertAlmostEqual(shown.convert("L").getpixel((112, 94)), 85, delta=1)
+        self.assertEqual(shown.convert("L").getpixel((0, 0)), 255)
 
     def test_error_is_a_sentence_and_says_nothing_written(self):
         result = _host().do_edit_image({"path": self.src, "operations": [{"op": "spin"}]})
