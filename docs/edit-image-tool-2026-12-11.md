@@ -268,7 +268,9 @@ repos". Each was measured again first, on files, in both repositories' venvs.
   (`I;16B`, a TIFF written on such a machine) to 255. Its corners are 16-bit white, 65535. The
   32-bit modes, I and F, have no white of their own: the corners take the picture's own
   lightest value. That is MY decision, unreviewed; my reason is that the largest number such
-  a format holds would dwarf the picture's own values.
+  a format holds would dwarf the picture's own values. (SUPERSEDED later the same day at the
+  user's word — the white of the picture's kind, 65535 or 1.0: "A 32-bit picture's white is
+  its kind's", below.)
 
 Measured on files after the change: a 16-bit PNG, a 16-bit TIFF and a big-endian 16-bit TIFF
 of 20000 throughout, turned by 30 degrees, are 20000 in the middle and 65535 in the corners,
@@ -335,7 +337,9 @@ The user, on the list above: "fix the found and left items in both repos".
   value the picture holds (the decision of the section above) — WHEN IT IS OPENED. A turn or a
   resize rings past that value (60000 became 71177); read again after one, the white would
   have moved and the whole picture gone darker. `edit_file` reads it and hands it to the steps
-  and to the save. MY decision, unreviewed.
+  and to the save. MY decision, unreviewed. (SUPERSEDED later the same day for a picture
+  within its kind's white; still so for one beyond it: "A 32-bit picture's white is its
+  kind's", below.)
 - **`overwrite` of a grey TIFF works on Windows.** `edit_file` drops the opened image's name
   before the steps, which releases Pillow's mapping of the file.
 - **LAB.** `"A" in im.mode`, the module's test for an alpha channel in four places, is true of
@@ -459,7 +463,8 @@ contrast and text, and as GIF and WebP; is white under them as JPEG and BMP; kee
 block's area through a resize and a blur and gets clear corners from a turn. A grey and an
 RGB PNG clear by a colour keep all 1,200 as TIFF, WebP and GIF.
 
-**What this does not end.** The overshoot is gone, but a 32-bit picture's white is still the
+**What this does not end.** (ENDED later the same day at the user's word: the next section.)
+The overshoot is gone, but a 32-bit picture's white is still the
 lightest value its FILE holds, and a crop or a shrink can move that. Measured afterwards on
 a picture of 20000 with a lighter part of 60000 (the same with 0.25 and 0.75): with the
 lighter part cropped away, one call that also saves as JPEG gives 85, while the saved TIFF's
@@ -487,6 +492,99 @@ of 21845 and 65535; a turned 32-bit picture holding 60000 at most, a second call
 and 255; all 1,200 clear pixels of the 16-bit PNG after brightness and text, white under
 them as JPEG and BMP, clear as GIF and WebP; all 1,200 of a grey and an RGB PNG as TIFF,
 WebP and GIF), and its whole suite passes, 2,074 tests (robot commit `25710cd`).
+
+## A 32-bit picture's white is its kind's (2026-12-12, the day's last)
+
+The user, asked whether to change the rule so that a crop can no longer move the white:
+"Yes".
+
+**The rule.** `white_of` gives a 32-bit grey picture the white of its KIND
+(`WHITE_OF_KIND`): 1.0 for fractions that go no higher than 1, and 65535 for whole numbers
+that go no higher than that — the 16-bit white, so the same numbers look the same in 16 and
+in 32 bits. It is no property of what a file holds, so nothing a step does can move it.
+Until now EVERY 32-bit picture's white was the lightest value it held (my decision of "The
+three things that had been left", which the user had seen and not overruled); that rule
+remains only for a picture whose values go BEYOND its kind's white. In one line: the white of
+its kind, or the lightest value where that is lighter.
+
+Every reader of the white goes through `white_of` (the steps, the corner fill of a turn, the
+8-bit formats, a float picture's PNG, the preview), so that function is the whole change.
+`_cut_at_white` gets a second task: it keeps a picture WITHIN its kind. A picture that
+reaches 65535 or 1.0 rings past it in a turn; saved so, the file would lie beyond its kind's
+white, where the white is the lightest value again.
+
+Measured on files, before and after (Pillow 12.1.1; 13.0.0 in the robot's venv gives the
+same). "One call" also saves as an 8-bit picture; "second call" does that on the result
+saved as TIFF.
+
+| A 32-bit picture of 20000 / 60000 (0.25 / 0.75) | before: one call, second call | after |
+|---|---|---|
+| crop that leaves the lighter part out | 85, 254 — a white sheet | 77, 77 (63, 63) |
+| shrink of a 2 x 2 lighter dot to a quarter | 85, 184 | 77, 77 (63, 63) |
+| turn by 30 degrees; resize to one and a half | 85, 85 | 77, 77 (63, 63) |
+| the tool's own preview of the flat crop | 254 throughout | 77 throughout |
+
+**What follows from the rule, and changes how such pictures look:**
+
+- A picture within its kind is no longer shown against its own lightest value: 20000 and
+  60000 are 77 and 233, exactly as in a 16-bit picture (they were 85 and 255); 0.25 and 0.75
+  are 63 and 191.
+- The new corners of a turn off the right angles are 65535 or 1.0 (they were the picture's
+  lightest value).
+- A float picture saved as PNG is scaled by 1.0: 0.25 and 0.75 are 16384 and 49151 (they
+  were 21845 and 65535).
+- **A picture that uses a small part of its kind's range is shown DARK**, as a 16-bit one
+  always was: a 32-bit depth map of 1000 and 4000 is 3 and 15 (it was 63 and 255), fractions
+  of 0.01 and 0.04 are 2 and 10, and a mask of 0 and 1 is BLACK (it was 0 and 255) — in the
+  preview, in the 8-bit formats and after a step that needs 8 bits.
+
+**Auto contrast stretches a deep grey picture at full depth** — not asked for, and done
+because the rule would otherwise have broken the tool's own way of making a dark picture
+visible. `auto_contrast` made the picture 8-bit first and stretched it afterwards: a ramp of
+256 values from 1000 to 4060, squeezed into 13 grey levels by the scaling, stayed 13 levels.
+Under the old rule a 32-bit picture escaped that (194 levels, its white being its own
+lightest value); a 16-bit one never did. `grey8(…, stretch=True)` now takes the darkest value
+to 0 and the lightest to 255 on the deep numbers, before they are 8-bit: 256 levels for that
+ramp in 32 bits, in 16 bits and in big-endian 16 bits, and a mask of 0 and 1 comes out black
+and white. A flat picture has nothing to stretch and is scaled by its white. The note is the
+one it had ("auto contrast (the 16-bit picture made 8-bit for it)").
+
+**What this does not end** — MY decision, unreviewed. A picture whose values go BEYOND its
+kind's white (fractions over 1, whole numbers over 65535) has no white but the lightest value
+it holds: cut off at 1.0 or at 65535 it would be the white sheet that "deep grey is scaled,
+never clipped" removed. For such a picture a crop can still move the white, and can even
+carry the picture across the line: 20000 with a part of 200000 is 25 in one call, and with
+that part cropped away the result holds nothing over 65535, is a picture OF its kind, and is
+77 in a second call (0.25 with a part of 5.0: 12, then 63). A crop that keeps some of the
+part gives 25 both ways. No rule read from the pixels can end this — any line drawn through
+the values can be crossed by a crop — only a white written INTO the file (a TIFF tag, read
+back by `edit_image` and `view_image`). Not built; pinned in a test so that changing it is a
+decision.
+
+Verified: `tests/test_edit_image.py`, 95 tests, and `tests/test_view_image.py`, 17 — six
+more than before. The test of this task is in `DeepGreyTests`: a crop, a shrink, a turn and
+a resize give a second call what the first call gave, in both modes (it took the place of
+last round's "a later call on a turned file"). Beside it: a crop still moving the white of a
+picture beyond its kind; the same numbers looking the same in 16 and in 32 bits; small
+numbers dark and auto contrast at full depth (three kinds of ramp, a mask); the preview of a
+flat crop in `ToolTests`; and the same numbers in 16 and in 32 bits through `view_image`.
+Last round's "nothing lighter than its white" test, whose premise (the white is 60000) is
+gone, became two: a picture AT its kind's white stays within its kind through a turn and a
+resize, and a picture beyond it holds nothing lighter than its lightest value. Nine tests
+pinned figures the rule moves (85 and 255, the corners, the float PNG) and were changed by
+measurement; the three whose point is the read-once white and the overshoot now use a
+picture beyond its kind (200000 and 600000), where that still matters, and keep their
+figures. Against the code as it was, the new tests fail as measured: a crop (85, 254), a
+shrink (85, 184), 13 grey levels from auto contrast on a 16-bit ramp. The whole suite,
+142 modules / 3,312 tests, OK (12 skipped); ruff at its 44.
+
+The robot's twin was given the same rule and the same auto contrast (robot commit
+`c72840e`), with comments of its own; it has no preview. Seven of its tests had their figures
+changed by measurement, and it has four more. On the Pi its 85 image tests pass with
+deprecation warnings made errors, the tool gave the figures above on made-up pictures (a
+crop, a shrink, a turn and a resize: 77 in one call and 77 in a second; a picture beyond its
+kind: 25 and then 77; 1000 and 4000 shown as 3 and 15; 256 grey levels from auto contrast),
+and its whole suite passes, 2,078 tests (robot commit `a1bd650`).
 
 ## Open
 

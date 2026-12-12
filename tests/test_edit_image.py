@@ -518,18 +518,19 @@ class DeepGreyTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def _deep(self, name, mode):
+    def _deep(self, name, mode, times=1, light=None, dot=False):
         """A grey picture of 20000 (0.25 as a float) with a lighter 50x50
-        square top-left. Built in a 32-bit mode and converted: paste() of a
-        number into a 16-bit picture writes another number."""
-        if mode == "F":
-            im = Image.new("F", (200, 100), 0.25)
-            im.paste(0.75, (0, 0, 50, 50))
-        else:
-            im = Image.new("I", (200, 100), 20000)
-            im.paste(60000, (0, 0, 50, 50))
-            if mode != "I":
-                im = im.convert(mode)
+        square top-left: 60000 (0.75), or `light`; a 2x2 `dot` in its place
+        if asked. `times` multiplies both values, which takes a 32-bit
+        picture BEYOND its kind's white. Built in a 32-bit mode and converted:
+        paste() of a number into a 16-bit picture writes another number."""
+        base, lighter = (0.25, 0.75) if mode == "F" else (20000, 60000)
+        if light is not None:
+            lighter = light
+        im = Image.new("F" if mode == "F" else "I", (200, 100), base * times)
+        im.paste(lighter * times, (10, 10, 12, 12) if dot else (0, 0, 50, 50))
+        if mode not in ("F", "I"):
+            im = im.convert(mode)
         path = os.path.join(self.dir, name)
         im.save(path)
         return path
@@ -548,13 +549,14 @@ class DeepGreyTests(unittest.TestCase):
                 # The middle of the picture, to the digit; the corner, 16-bit white.
                 self.assertEqual(self._turned(src), (mode, (224, 188), 20000, 65535))
 
-    def test_a_32_bit_picture_turns_and_its_corners_take_its_own_lightest_value(self):
-        # No white of its own to give them: a decision of 2026-12-12, mine.
-        for name, mode, middle, lightest in (("depth.tif", "I", 20000, 60000),
-                                             ("field.tif", "F", 0.25, 0.75)):
+    def test_a_32_bit_picture_turns_and_its_corners_take_the_white_of_its_kind(self):
+        # 65535 for whole numbers, 1.0 for fractions (the user's word,
+        # 2026-12-12). Until then: the lightest value the picture held.
+        for name, mode, middle, white in (("depth.tif", "I", 20000, 65535),
+                                          ("field.tif", "F", 0.25, 1.0)):
             with self.subTest(name=name):
                 src = self._deep(name, mode)
-                self.assertEqual(self._turned(src), (mode, (224, 188), middle, lightest))
+                self.assertEqual(self._turned(src), (mode, (224, 188), middle, white))
 
     def test_a_right_angle_is_the_exact_transpose_it_was(self):
         for name, mode, value in (("scan.png", "I;16", 60000), ("field.tif", "F", 0.75)):
@@ -581,8 +583,10 @@ class DeepGreyTests(unittest.TestCase):
             return out.mode, grey.getpixel((w // 2, h // 2)), grey.getpixel((10, 10))
 
     def test_a_step_that_needs_8_bits_scales_the_picture_and_says_so(self):
+        # The same numbers look the same in 16 and in 32 bits; a quarter and
+        # three quarters of a float picture's white are 63 and 191.
         pictures = (("scan.png", "I;16", 77, 233), ("scan_be.tif", "I;16B", 77, 233),
-                    ("depth.tif", "I", 85, 255), ("field.tif", "F", 85, 255))
+                    ("depth.tif", "I", 77, 233), ("field.tif", "F", 63, 191))
         steps = ({"op": "brightness", "factor": 1}, {"op": "contrast", "factor": 1},
                  {"op": "sharpness", "factor": 1}, {"op": "blur", "radius": 0.5},
                  {"op": "text", "text": "x", "position": "bottom-right"})
@@ -623,7 +627,7 @@ class DeepGreyTests(unittest.TestCase):
                 self.assertAlmostEqual(self._values(done["path"])[1], 77, delta=3)
         done = image_edit.edit_file(self._deep("depth.tif", "I"), flip,
                                     save_path=os.path.join(self.dir, "depth.jpg"))
-        self.assertAlmostEqual(self._values(done["path"])[1], 85, delta=3)
+        self.assertAlmostEqual(self._values(done["path"])[1], 77, delta=3)
 
     def test_a_32_bit_whole_number_picture_is_saved_as_a_16_bit_png(self):
         # Pillow 13 refuses mode I as PNG; 12.1.1 wrote 16 bits, as here.
@@ -634,12 +638,14 @@ class DeepGreyTests(unittest.TestCase):
             self.assertEqual((out.mode, out.getpixel((100, 50)), out.getpixel((190, 10))),
                              ("I;16", 20000, 60000))
 
-    def test_a_32_bit_pictures_white_is_read_once_and_held_through_a_turn(self):
-        # A turn rings past the lightest value (60000 became 71177): read again
+    def test_beyond_its_kinds_white_a_32_bit_pictures_white_is_its_lightest_value(self):
+        # Whole numbers over 65535 and fractions over 1 have no other white
+        # (cut off at their kind's, the picture would be a white sheet). It is
+        # read ONCE: a turn rings past the lightest value, and read again
         # after it, "white" would have moved and the whole picture gone darker.
         for name, mode in (("depth.tif", "I"), ("field.tif", "F")):
             with self.subTest(name=name):
-                src = self._deep(name, mode)
+                src = self._deep(name, mode, times=10)          # 200000 / 600000, 2.5 / 7.5
                 done = image_edit.edit_file(src, [{"op": "rotate", "degrees": 30},
                                                   {"op": "brightness", "factor": 1}])
                 with Image.open(done["path"]) as out:
@@ -653,41 +659,127 @@ class DeepGreyTests(unittest.TestCase):
 
     # --- the three things left that day, mended later the same day -----------
 
-    def test_a_turn_and_a_resize_leave_nothing_lighter_than_a_32_bit_pictures_white(self):
-        # Both ring past the lightest value, and a 32-bit file KEPT the
-        # overshoot (66512 for 60000): read from that file, white had moved.
-        for name, mode, white in (("depth.tif", "I", 60000), ("field.tif", "F", 0.75)):
-            src = self._deep(name, mode)
-            for step in ({"op": "rotate", "degrees": 30}, {"op": "resize", "width": 300},
-                         {"op": "resize", "width": 150}):
+    STEPS_THAT_RING = ({"op": "rotate", "degrees": 30}, {"op": "resize", "width": 300},
+                       {"op": "resize", "width": 150})
+
+    def test_a_turn_and_a_resize_keep_a_32_bit_picture_within_its_kind(self):
+        # Both ring past the lightest value. A picture that REACHES its kind's
+        # white would be saved lying beyond it, where the white is the
+        # lightest value again and can move: the overshoot is cut off.
+        for name, mode, white in (("depth.tif", "I", 65535), ("field.tif", "F", 1.0)):
+            src = self._deep(name, mode, light=white)
+            for step in self.STEPS_THAT_RING:
                 with self.subTest(name=name, step=step):
                     done = image_edit.edit_file(src, [step])
                     with Image.open(done["path"]) as out:
                         self.assertEqual((out.mode, out.getextrema()[1]), (mode, white))
 
-    def test_a_later_call_on_a_turned_32_bit_file_reads_the_same_white(self):
-        # 76 and 230 in a second call, where the call that turned it gave 85
-        # and 255: the white is the lightest value the FILE holds.
-        for name, mode in (("depth.tif", "I"), ("field.tif", "F")):
-            with self.subTest(name=name):
-                turned = image_edit.edit_file(self._deep(name, mode),
-                                              [{"op": "rotate", "degrees": 30}])
-                done = image_edit.edit_file(turned["path"], [{"op": "brightness", "factor": 1}],
-                                            save_path=os.path.join(self.dir, name + ".png"))
-                with Image.open(done["path"]) as out:
-                    self.assertEqual((out.mode, out.getpixel((0, 0))), ("L", 255))
-                    self.assertAlmostEqual(out.getpixel((112, 94)), 85, delta=1)
+    def test_beyond_its_kind_a_turn_and_a_resize_leave_nothing_lighter_than_the_lightest(self):
+        # A 32-bit file KEPT the overshoot (66512 for 60000, when every such
+        # picture's white was its lightest value): read from that file, white
+        # had moved.
+        for name, mode, lightest in (("depth.tif", "I", 600000), ("field.tif", "F", 7.5)):
+            src = self._deep(name, mode, times=10)
+            for step in self.STEPS_THAT_RING:
+                with self.subTest(name=name, step=step):
+                    done = image_edit.edit_file(src, [step])
+                    with Image.open(done["path"]) as out:
+                        self.assertEqual((out.mode, out.getextrema()[1]), (mode, lightest))
+
+    def _two_ways(self, src, steps, at):
+        """The grey at `at` after `steps` and a step that needs 8 bits in ONE
+        call, and after a SECOND call on what `steps` alone saved as TIFF."""
+        look = [{"op": "brightness", "factor": 1}]
+        stem = os.path.splitext(src)[0]
+        one = image_edit.edit_file(src, steps + look, save_path=stem + "_one.png")
+        kept = image_edit.edit_file(src, steps, save_path=stem + "_kept.tif")
+        two = image_edit.edit_file(kept["path"], look, save_path=stem + "_two.png")
+        with Image.open(one["path"]) as first, Image.open(two["path"]) as second:
+            return first.getpixel(at), second.getpixel(at)
+
+    CROP_THE_LIGHTER_PART_AWAY = [{"op": "crop", "left": 100, "top": 0, "right": 200,
+                                   "bottom": 100}]
+
+    def test_a_crop_a_shrink_a_turn_and_a_resize_cannot_move_a_32_bit_pictures_white(self):
+        # The user's word, 2026-12-12. While the white was the lightest value
+        # the FILE held, a crop that left the lightest part out made the
+        # result a white sheet for whoever read it next (254 where the call
+        # that cropped it gave 85), and the shrink of a small light detail
+        # lightened it (184). The white of the picture's KIND cannot move.
+        cases = (("crop", self.CROP_THE_LIGHTER_PART_AWAY, (50, 50)),
+                 ("shrink", [{"op": "resize", "width": 50}], (40, 20)),
+                 ("turn", [{"op": "rotate", "degrees": 30}], (112, 94)),
+                 ("resize", [{"op": "resize", "width": 300}], (150, 75)))
+        for name, mode, grey in (("depth.tif", "I", 77), ("field.tif", "F", 63)):
+            for label, steps, at in cases:
+                with self.subTest(picture=name, step=label):
+                    src = self._deep(f"{label}_{name}", mode, dot=(label == "shrink"))
+                    self.assertEqual(self._two_ways(src, steps, at), (grey, grey))
+
+    def test_beyond_its_kind_a_crop_can_still_move_a_32_bit_pictures_white(self):
+        # NOT mended, and pinned so that a change here is a decision: such a
+        # picture's white is the lightest value its file holds, and with the
+        # part beyond its kind cropped away the result is a picture OF its
+        # kind. Nothing but the white written into the file would hold it.
+        for name, mode, first, second in (("depth.tif", "I", 25, 77), ("field.tif", "F", 21, 63)):
+            with self.subTest(picture=name):
+                src = self._deep(name, mode, light=(200000 if mode == "I" else 3.0))
+                self.assertEqual(self._two_ways(src, self.CROP_THE_LIGHTER_PART_AWAY, (50, 50)),
+                                 (first, second))
+
+    def test_the_same_numbers_look_the_same_in_16_and_in_32_bits(self):
+        look = [{"op": "brightness", "factor": 1}]
+        seen = [self._values(image_edit.edit_file(self._deep(name, mode), look)["path"])
+                for name, mode in (("scan.png", "I;16"), ("depth.tif", "I"))]
+        self.assertEqual(seen, [("L", 77, 233), ("L", 77, 233)])
+
+    @staticmethod
+    def _levels(path):
+        with Image.open(path) as out:
+            data = out.convert("L").tobytes()
+        return len(set(data)), min(data), max(data)
+
+    def test_small_numbers_are_dark_and_auto_contrast_stretches_them_at_full_depth(self):
+        # A picture that uses a small part of its kind's range is shown dark,
+        # as a 16-bit one always was. Auto contrast is the way to see it, and
+        # it stretched the picture AFTER making it 8-bit: 13 grey levels of a
+        # ramp of 256 values (1000 to 4060). It stretches the deep numbers.
+        for name, mode in (("ramp32.tif", "I"), ("ramp16.png", "I;16"), ("ramp16be.tif", "I;16B")):
+            with self.subTest(picture=name):
+                ramp = Image.new("I", (256, 20))
+                ramp.putdata([1000 + x * 12 for _ in range(20) for x in range(256)])
+                src = os.path.join(self.dir, name)
+                (ramp if mode == "I" else ramp.convert(mode)).save(src)
+                dark = image_edit.edit_file(src, [{"op": "brightness", "factor": 1}],
+                                            save_path=src + ".dark.png")
+                self.assertEqual(self._levels(dark["path"]), (13, 3, 15))
+                done = image_edit.edit_file(src, [{"op": "auto_contrast"}],
+                                            save_path=src + ".auto.png")
+                self.assertEqual(self._levels(done["path"]), (256, 0, 255))
+                self.assertIn("made 8-bit", done["notes"][0])
+        # A mask of 0 and 1 is black as it stands, and black and white after it.
+        mask = Image.new("I", (40, 20), 0)
+        mask.paste(1, (0, 0, 20, 20))
+        src = os.path.join(self.dir, "mask.tif")
+        mask.save(src)
+        done = image_edit.edit_file(src, [{"op": "auto_contrast"}], save_path=src + ".png")
+        self.assertEqual(self._levels(done["path"]), (2, 0, 255))
 
     def test_a_picture_of_32_bit_fractions_is_saved_as_a_16_bit_png_scaled(self):
         # Pillow refuses "mode F as PNG": such a picture could not be saved as
-        # PNG at all. A PNG holds no fractions, so its white becomes 65535.
-        done = image_edit.edit_file(self._deep("field.tif", "F"),
-                                    [{"op": "flip", "direction": "horizontal"}],
-                                    save_path=os.path.join(self.dir, "field.png"))
-        with Image.open(done["path"]) as out:
-            self.assertEqual((out.mode, out.getpixel((100, 50)), out.getpixel((190, 10))),
-                             ("I;16", 21845, 65535))
-        # Nothing above zero in it: black, not a division by its white.
+        # PNG at all. A PNG holds no fractions, so its white becomes 65535:
+        # 1.0 of a picture of fractions up to 1, the lightest value of one
+        # that goes beyond.
+        for times, quarter, three_quarters in ((1, 16384, 49151), (10, 21845, 65535)):
+            with self.subTest(times=times):
+                done = image_edit.edit_file(self._deep(f"field{times}.tif", "F", times=times),
+                                            [{"op": "flip", "direction": "horizontal"}],
+                                            save_path=os.path.join(self.dir, f"field{times}.png"))
+                with Image.open(done["path"]) as out:
+                    self.assertEqual((out.mode, out.getpixel((100, 50)),
+                                      out.getpixel((190, 10))),
+                                     ("I;16", quarter, three_quarters))
+        # Nothing above zero in it: black.
         dark = os.path.join(self.dir, "dark.tif")
         Image.new("F", (20, 10), -1.5).save(dark)
         done = image_edit.edit_file(dark, [{"op": "flip", "direction": "horizontal"}],
@@ -1193,24 +1285,38 @@ class ToolTests(unittest.TestCase):
         self.assertIsNone(_SCREENSHOT_DIMS_RE.search(text))
         self.assertIsNone(re.search(r"\(\d+x\d+", text))
 
-    def test_the_preview_of_a_turned_32_bit_picture_is_as_light_as_the_picture(self):
-        # 2026-12-12: the turn rang past the picture's lightest value and the
-        # file kept it, so the preview, which reads its white from the file,
-        # was darker than the picture: 76 and 230 for 85 and 255.
+    def _preview_of(self, values, operations):
+        """The preview do_edit_image returns for a 32-bit TIFF of `values`
+        (the picture, its lighter square top-left), as 8-bit grey."""
         import base64
         import io
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)   # a mapped grey TIFF
         self.addCleanup(tmp.cleanup)
-        deep = Image.new("I", (200, 100), 20000)
-        deep.paste(60000, (0, 0, 50, 50))
+        deep = Image.new("I", (200, 100), values[0])
+        deep.paste(values[1], (0, 0, 50, 50))
         src = os.path.join(tmp.name, "depth.tif")
         deep.save(src)
-        result = _host().do_edit_image({"path": src, "operations": [
-            {"op": "rotate", "degrees": 30}]})
+        result = _host().do_edit_image({"path": src, "operations": operations})
         shown = Image.open(io.BytesIO(base64.standard_b64decode(result[1]["source"]["data"])))
         shown.load()
-        self.assertAlmostEqual(shown.convert("L").getpixel((112, 94)), 85, delta=1)
-        self.assertEqual(shown.convert("L").getpixel((0, 0)), 255)
+        return shown.convert("L")
+
+    def test_the_preview_of_a_turned_32_bit_picture_is_as_light_as_the_picture(self):
+        # 2026-12-12: the turn rang past the picture's lightest value and the
+        # file kept it, so the preview, which reads its white from the file,
+        # was darker than the picture: 76 and 230 for 85 and 255. (A picture
+        # beyond its kind's white, whose white is still its lightest value.)
+        shown = self._preview_of((200000, 600000), [{"op": "rotate", "degrees": 30}])
+        self.assertAlmostEqual(shown.getpixel((112, 94)), 85, delta=1)
+        self.assertEqual(shown.getpixel((0, 0)), 255)
+
+    def test_the_preview_of_a_crop_is_the_picture_not_a_white_sheet(self):
+        # 2026-12-12, the user's word: with the lighter part cropped away the
+        # preview was white throughout (254), its white being the lightest
+        # value the cropped FILE held. The white of its kind does not move.
+        shown = self._preview_of((20000, 60000), [
+            {"op": "crop", "left": 100, "top": 0, "right": 200, "bottom": 100}])
+        self.assertEqual(shown.getextrema(), (77, 77))
 
     def test_error_is_a_sentence_and_says_nothing_written(self):
         result = _host().do_edit_image({"path": self.src, "operations": [{"op": "spin"}]})

@@ -795,9 +795,10 @@ class DesktopMixin(PaneNotesMixin):
                     # conversion below CLIPS it, every value over 255 turning
                     # white: a 16-bit scan was shown as a blank white sheet
                     # (2026-12-12), and so was edit_image's preview of one.
-                    # BEFORE the resize: a 32-bit picture's white is the
-                    # lightest value it holds, and a resize rings past it
-                    # (scaled after, the picture was shown darker).
+                    # BEFORE the resize: the white of a 32-bit picture whose
+                    # values go beyond its kind's is the lightest value it
+                    # holds, and a resize rings past that (scaled after, the
+                    # picture was shown darker).
                     im = image_edit.grey8(im)
                 max_edge, max_pixels = self._api_image_caps()
                 ratio = min(1.0, max_edge / max(im.size),

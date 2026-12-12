@@ -41,11 +41,14 @@ The rules this module keeps:
   white becoming 65535: `_grey16`). A step that needs 8-bit pixels (the other
   adjustments, blur, auto contrast, text) and an 8-bit format get the
   picture SCALED, its white becoming 255 (`grey8`), and the step's note says
-  so: Pillow's own conversion clips it to a white sheet. A 32-bit picture's
-  white is the lightest value it holds when the file is opened (`white_of`);
-  a turn and a resize, which ring past it, are cut off at it
-  (`_cut_at_white`), so the saved file holds nothing lighter and its preview
-  and a later call read the same white.
+  so: Pillow's own conversion clips it to a white sheet. Auto contrast
+  stretches the picture's own numbers, before they are 8-bit. A 32-bit
+  picture's white is that of its KIND (`white_of`): 1.0 for fractions,
+  65535 for whole numbers - no property of what a file holds, so a crop, a
+  shrink or a turn cannot move it. A turn and a resize, which ring past it,
+  are cut off at it (`_cut_at_white`), which keeps the picture within its
+  kind. Only a picture whose values go BEYOND its kind's white has the
+  lightest value it holds for a white, read once when the file is opened.
 - A grey or RGB picture that is clear by a transparent COLOUR gets an alpha
   channel before a step that changes or resamples its pixels
   (`_alpha_for_key`): the colour would be lost by the one and smeared by the
@@ -322,14 +325,36 @@ def is_deep_grey(im):
     return im.mode in ("I", "F") or im.mode.startswith("I;16")
 
 
+#: The white of a 32-bit grey picture's KIND: fractions run from 0 to 1, and
+#: whole numbers are taken for 16-bit numbers in a wider box.
+WHITE_OF_KIND = {"F": 1.0, "I": 65535}
+
+
 def white_of(im):
-    """The value that is white in a deep grey picture: 65535 in 16 bits. A
-    32-bit picture has no white of its own, so it is the lightest value the
-    picture holds (a decision of 2026-12-12, unreviewed) - to be read ONCE,
-    when the picture is opened, and carried through the steps: a turn or a
-    resize rings past it (60000 became 71177), and read again afterwards it
-    would have moved, and the whole picture gone darker."""
-    return 65535 if im.mode.startswith("I;16") else im.getextrema()[1]
+    """The value that is white in a deep grey picture: 65535 in 16 bits.
+
+    A 32-bit picture has the white of its KIND wherever its values fit one
+    (WHITE_OF_KIND): 1.0 for fractions that go no higher than 1, and 65535
+    for whole numbers that go no higher than that, so the same numbers look
+    the same in 16 and in 32 bits. That white is no property of what a file
+    holds, so a crop, a shrink or a turn cannot move it (the user's word,
+    2026-12-12: "Yes" to changing the rule).
+
+    Until then EVERY 32-bit picture's white was the lightest value it held,
+    and the white moved with the file: with the lightest part cropped away,
+    the result's preview and every later call on it showed a white sheet
+    (254 where the call that cropped it gave 85). That rule remains for a
+    picture whose values go BEYOND its kind's white (a float picture of 0 to
+    300, whole numbers in the millions): it has no other white, and clipped
+    at 1.0 or at 65535 it would be the white sheet again (MY decision,
+    unreviewed). For such a picture the white is still read ONCE, when the
+    file is opened, and carried through the steps - a turn or a resize rings
+    past it - and a crop that leaves its lightest part out still moves it.
+
+    So: the white of its kind, or the lightest value where that is lighter."""
+    if im.mode.startswith("I;16"):
+        return 65535
+    return max(WHITE_OF_KIND[im.mode], im.getextrema()[1])
 
 
 def _key_of(im):
@@ -341,13 +366,21 @@ def _key_of(im):
     return None
 
 
-def grey8(im, white=None):
+def grey8(im, white=None, stretch=False):
     """A deep grey picture as an 8-bit one, SCALED: its white becomes 255.
     2026-12-12: Pillow's own conversion CLIPS, every value over 255 turning
     white, so a 16-bit picture came out a white sheet from each step that
     needs 8 bits, from each 8-bit format, and in the preview the model is
     sent. 16 bits go through a 32-bit copy, as in a turn; a value past the
     white (a turn's ringing) is cut off at it.
+
+    `stretch` is auto contrast's way: the picture's darkest value becomes 0
+    and its lightest 255, whatever its white - worked out on the deep
+    numbers, BEFORE they are 8-bit. Stretched afterwards, a picture that
+    uses a small part of its range (a depth map of 1000 to 4060 in 16 or 32
+    bits) came out in 13 grey levels: it had been squeezed into 13 of the
+    256 first (2026-12-12). A flat picture has nothing to stretch and is
+    scaled by its white.
 
     A picture clear by a transparent grey LEVEL comes back with an alpha
     channel, mode LA, clear where its pixels were that level (later that
@@ -363,7 +396,12 @@ def grey8(im, white=None):
         white = white_of(im)
     key = _key_of(im)
     wide = im.convert("I") if im.mode.startswith("I;16") else im
-    if white <= 0:
+    darkest, lightest = wide.getextrema() if stretch else (0, 0)
+    if lightest > darkest:
+        # Half is added because the fraction is cut off, not rounded.
+        step = 255.0 / (lightest - darkest)
+        out = wide.point(lambda value: value * step + (0.5 - darkest * step)).convert("L")
+    elif white <= 0:
         out = Image.new("L", im.size, 0)
     else:
         out = wide.point(lambda value: value * (255.0 / white)).convert("L")
@@ -403,7 +441,13 @@ def _cut_at_white(im, white):
     preview and every later call on it read a lighter white and showed the
     picture darker: 76 and 230 where the call that turned it gave 85 and 255
     (2026-12-12). What the step made DARKER than the picture was is left, as
-    it is in any picture."""
+    it is in any picture.
+
+    Since the white became that of the picture's KIND (white_of) the cut has
+    a second task: it keeps a picture WITHIN its kind. A picture that
+    reaches 65535, or 1.0, rings well past it in a turn; saved so, the file
+    would lie beyond its kind's range, where the white is the lightest value
+    again and can move."""
     if white is None or im.mode not in ("I", "F"):
         return im
     from PIL import ImageMath
@@ -465,7 +509,7 @@ def apply_operations(im, steps, white=None):
                     notes.append("saturation: a grey picture has no colour, nothing to do")
                     continue
                 made_8_bit = _made_8_bit(im)
-                im = grey8(im, white)
+                im = grey8(im, white, stretch=(op == "auto_contrast"))
             im = _alpha_for_key(im)
             if im.mode not in ("RGB", "RGBA", "L"):
                 im = im.convert("RGBA" if _has_alpha(im) or "transparency" in im.info

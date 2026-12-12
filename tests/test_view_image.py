@@ -156,15 +156,30 @@ class ViewImageTests(unittest.TestCase):
         self.assertAlmostEqual(im.getpixel((100, 50))[0], 77, delta=1)
         self.assertNotIn(b"tRNS", base64.standard_b64decode(result[1]["source"]["data"]))
 
+    def test_the_same_numbers_look_the_same_in_16_and_in_32_bits(self):
+        # 2026-12-12, the user's word: a 32-bit picture's white is that of its
+        # kind (65535 for whole numbers), no longer the lightest value its
+        # file holds, which showed this picture as 85 and 255.
+        for name, mode in (("scan.png", "I;16"), ("depth.tif", "I")):
+            with self.subTest(name=name):
+                deep = Image.new("I", (200, 100), 20000)
+                deep.paste(60000, (0, 0, 50, 50))
+                p = self._path(name)
+                (deep if mode == "I" else deep.convert(mode)).save(p)
+                _, _, im = self._decode(_host().do_view_image(p))
+                self.assertEqual((im.getpixel((100, 50)), im.getpixel((10, 10))), (77, 233))
+
     def test_a_deep_grey_picture_over_the_cap_is_scaled_before_it_is_resized(self):
-        # A 32-bit picture's white is the lightest value it holds, and a resize
-        # rings past that value: scaled AFTER the resize it was shown darker
-        # (78 for 85). 16 bits, whose white is fixed, were right either way.
+        # The white of a 32-bit picture BEYOND its kind's (here 200000 and
+        # 600000) is the lightest value it holds, and a resize rings past that
+        # value: scaled AFTER the resize it was shown darker (78 for 85). 16
+        # bits, whose white is fixed, were right either way.
         for name, mode, middle, square in (("big16.png", "I;16", 77, 233),
                                            ("big32.tif", "I", 85, 255)):
             with self.subTest(name=name):
-                deep = Image.new("I", (3000, 1500), 20000)
-                deep.paste(60000, (0, 0, 600, 600))
+                times = 10 if mode == "I" else 1
+                deep = Image.new("I", (3000, 1500), 20000 * times)
+                deep.paste(60000 * times, (0, 0, 600, 600))
                 p = self._path(name)
                 (deep if mode == "I" else deep.convert(mode)).save(p)
                 text, _, im = self._decode(_host().do_view_image(p))
