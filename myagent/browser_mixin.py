@@ -13,6 +13,18 @@ from myagent.constants import IS_WINDOWS, _BASE_DIR
 
 class BrowserMixin:
 
+    #: How long a browser that was just launched is given to open its debug
+    #: port — by the CLOCK. Until 2026-12-13 the wait was thirty looks half a
+    #: second apart, which is 15 s only where a look at a closed local port is
+    #: refused at once: on Windows each look sits out its one-second timeout
+    #: (1.01 s, measured that day), so the wait there was 45 s. The user:
+    #: "fix the wait loop so it takes 15 seconds on Windows".
+    PORT_WAIT_SECONDS = 15.0
+    #: The longest one look at the port may take, and the rest between two
+    #: looks: what they always were.
+    PORT_LOOK_TIMEOUT = 1.0
+    PORT_LOOK_REST = 0.5
+
     @staticmethod
     def _close_automation_command(debug_profile):
         """The command that closes the automation browser on `debug_profile`
@@ -73,9 +85,9 @@ class BrowserMixin:
             except Exception:
                 self._cleanup_browser()
 
-        def _port_open():
+        def _port_open(timeout=self.PORT_LOOK_TIMEOUT):
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-                s.settimeout(1)
+                s.settimeout(timeout)
                 return s.connect_ex(("127.0.0.1", 9222)) == 0
 
         if not _port_open():
@@ -121,20 +133,24 @@ class BrowserMixin:
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
-            # Thirty probes, half a second apart. How long that is depends on
-            # the system: about 15 s where a closed local port is refused at
-            # once (the figure the first notes gave; not measured on a Mac),
-            # about 45 s on Windows, where each probe of a closed port sits
-            # out its one-second timeout (1.01 s a probe, measured
-            # 2026-12-13). So the wait is timed, not assumed, for the text.
+            # The wait ends on PORT_WAIT_SECONDS by the clock, whatever a look
+            # at a closed port costs on this system: a look, a rest, a look …
+            # until the port answers or the time is up. The last look is
+            # given no longer than the time left, and neither is the last
+            # rest, so the wait never runs past its limit; what was waited is
+            # timed for the text, not assumed.
             started = time.monotonic()
-            for _ in range(30):
-                if _port_open():
+            deadline = started + self.PORT_WAIT_SECONDS
+            while True:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise RuntimeError(self._port_not_open_text(
+                        edge_exe, debug_profile, time.monotonic() - started))
+                if _port_open(min(self.PORT_LOOK_TIMEOUT, left)):
                     break
-                time.sleep(0.5)
-            else:
-                raise RuntimeError(self._port_not_open_text(
-                    edge_exe, debug_profile, time.monotonic() - started))
+                left = deadline - time.monotonic()
+                if left > 0:
+                    time.sleep(min(self.PORT_LOOK_REST, left))
 
         from playwright.sync_api import sync_playwright
         self._playwright = sync_playwright().start()

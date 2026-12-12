@@ -2,8 +2,8 @@
 MyAgent / SelfBot — Complete Tool Reference
 ================================================================================
 
-Updated 2026-12-13 against commit de3ab42 and the browser launch-failure
-text committed after it that day. First written 2026-04-11 for the
+Updated 2026-12-13 against commit d0f87a7 and the 15-second browser launch
+wait committed after it that day. First written 2026-04-11 for the
 three-provider version of MyAgent; rewritten on this date for the current
 code. The tool schemas in myagent/constants.py and the dispatch in
 myagent/streaming_mixin.py remain the authority: where this file and the code
@@ -879,10 +879,12 @@ Connection lifecycle (_ensure_browser):
      --remote-debugging-port=9222 and its own persistent --user-data-dir, so
      logins made in the automation browser survive from run to run and the
      user's everyday browser profile is left alone.
-  3. Wait for the port to open: thirty probes, half a second apart. That is
-     about 45 seconds on Windows, where a probe of a closed port takes its
-     whole one-second timeout (measured 2026-12-13), and about 15 where a
-     closed port is refused at once.
+  3. Wait up to 15 seconds, by the clock, for the port to open: a look at
+     the port (a second at most), half a second's rest, another look. On
+     Windows a look at a closed port takes its whole second, so that is
+     about ten looks; where a closed port is refused at once, thirty. (Until
+     2026-12-13 the wait was thirty looks, which took 45 seconds on
+     Windows.)
   4. Connect Playwright over CDP and use the first open tab as the page.
   5. If the connection has died between calls, the next call reconnects.
 

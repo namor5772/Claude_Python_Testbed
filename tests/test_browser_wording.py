@@ -27,8 +27,17 @@ Chrome running beside it and never touched): the personal browser is not
 involved; a browser already running on the SAME profile without the port takes
 the launch over, and the port never opens; closing that one browser cures it.
 LaunchFailureTests drive the real _ensure_browser on a bare host with the
-process launch, the socket, the file test, the folder creation and the sleep
+process launch, the socket, the file test, the folder creation and the clock
 all replaced, so no browser is ever started by this module.
+
+And, at the word after that, the wait itself ("fix the wait loop so it takes
+15 seconds on Windows"). It had been thirty looks at the port, half a second
+apart: fifteen seconds only where a closed local port is refused at once, and
+forty-five on Windows, where each look sat out its one-second timeout. It is
+fifteen seconds by the clock now, whatever a look costs (WaitTests), and the
+port opening still ends it at once (LaunchSuccessTests, with Playwright a
+stand-in). The clock those tests move is the mixin's alone, so none of them
+waits a real second.
 """
 
 import inspect
@@ -239,13 +248,43 @@ class CloseResultTests(unittest.TestCase):
         self.assertEqual(result, "Navigated to https://example.com — page title: A title")
 
 
-class _ClosedPort:
-    """socket.socket, for a port nothing listens on. Counts the probes."""
+class _Clock:
+    """What browser_mixin sees as `time`: a clock that moves only when the
+    code under test sleeps, or when a look at the port takes time. No test
+    here waits a real second."""
 
-    probes = 0
+    def __init__(self, start=1000.0):
+        self.now = start
+        self.sleeps = []
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+#: What a look at a closed local port costs. Windows: the look sits out its
+#: whole timeout, whatever that is (1.01 s with the one-second timeout,
+#: measured 2026-12-13). Where the port is refused at once: nothing.
+WINDOWS_COST = float("inf")
+REFUSED_AT_ONCE = 0.0
+
+
+class _Port:
+    """socket.socket, for the debug port. Closed until `opens_at` on the fake
+    clock (never, when that is None); a look at it while closed costs `cost`
+    seconds, but no longer than the look's own timeout."""
+
+    clock = None
+    cost = WINDOWS_COST
+    opens_at = None
+    looks = 0
+    timeouts = ()
 
     def __init__(self, *args, **kwargs):
-        pass
+        self.timeout = None
 
     def __enter__(self):
         return self
@@ -254,20 +293,29 @@ class _ClosedPort:
         return False
 
     def settimeout(self, seconds):
-        pass
+        self.timeout = seconds
+        type(self).timeouts += (seconds,)
 
     def connect_ex(self, address):
-        type(self).probes += 1
-        return 10061        # refused
+        cls = type(self)
+        cls.looks += 1
+        if cls.opens_at is not None and cls.clock.now >= cls.opens_at:
+            return 0
+        cls.clock.now += min(cls.cost, self.timeout)
+        return 10061        # refused, or timed out: not open
 
 
-class LaunchFailureTests(unittest.TestCase):
-    """The browser is "launched" and the port never opens. Nothing real is
-    started: Popen, the socket, the file test, makedirs and sleep are all
-    stand-ins, and the browser found is whichever the mixin asks about first."""
+class _BrowserHarness(unittest.TestCase):
+    """The real _ensure_browser on a bare host, with nothing real behind it:
+    Popen, the socket, the file test, makedirs and the clock are stand-ins,
+    and the browser found is whichever the mixin asks about first."""
+
+    cost = WINDOWS_COST
 
     def setUp(self):
-        _ClosedPort.probes = 0
+        self.clock = _Clock()
+        _Port.clock, _Port.cost, _Port.opens_at = self.clock, self.cost, None
+        _Port.looks, _Port.timeouts = 0, ()
         self.asked = []
         real_isfile = os.path.isfile
 
@@ -281,13 +329,16 @@ class LaunchFailureTests(unittest.TestCase):
             mock.patch.object(browser_mixin.os.path, "isfile", side_effect=isfile),
             mock.patch.object(browser_mixin.os, "makedirs"),
             mock.patch.object(browser_mixin.subprocess, "Popen"),
-            mock.patch.object(browser_mixin.socket, "socket", _ClosedPort),
-            mock.patch.object(browser_mixin.time, "sleep"),
+            mock.patch.object(browser_mixin.socket, "socket", _Port),
+            # The NAME `time` in browser_mixin, not the time module: the
+            # clock is the mixin's alone and nothing else in the process
+            # sees it move.
+            mock.patch.object(browser_mixin, "time", self.clock),
         ]
         started = [p.start() for p in patches]
         for p in patches:
             self.addCleanup(p.stop)
-        self.makedirs, self.popen, self.sleep = started[1], started[2], started[4]
+        self.makedirs, self.popen = started[1], started[2]
         self.host = stub(BrowserMixin, _browser=None, _playwright=None, _page=None)
 
     def _text(self):
@@ -300,6 +351,161 @@ class LaunchFailureTests(unittest.TestCase):
         profile = next(a for a in argv if a.startswith("--user-data-dir="))
         return argv, profile.split("=", 1)[1]
 
+    def _reset(self, cost):
+        """Start again on the same stand-ins, with another cost for a look."""
+        self.clock.now, self.clock.sleeps = 1000.0, []
+        _Port.cost, _Port.opens_at, _Port.looks, _Port.timeouts = cost, None, 0, ()
+        self.popen.reset_mock()
+        self.makedirs.reset_mock()
+        self.host._page = None
+
+    def _fail(self):
+        """(the error's text, the seconds from the launch to the error on the
+        fake clock: all that passed, less the one look made before launching)."""
+        before = self.clock.now
+        text = self._text()
+        return text, self.clock.now - before - min(_Port.cost, 1.0)
+
+    @staticmethod
+    def _real(values):
+        """Without the vanishing leftovers of float arithmetic: a look or a
+        rest of less than a microsecond is no look and no rest."""
+        return [v for v in values if v > 1e-6]
+
+
+class WaitTests(_BrowserHarness):
+    """How long a launched browser is given to open its debug port: fifteen
+    seconds by the clock, whatever a look at a closed port costs. Until
+    2026-12-13 it was thirty looks half a second apart, which is 15 s only
+    where a closed port is refused at once: on Windows, where each look sat
+    out its one-second timeout, it was 45 s (the user: "fix the wait loop so
+    it takes 15 seconds on Windows")."""
+
+    SAID = "its debug port 9222 did not open in 15 seconds."
+
+    def test_the_limit_is_fifteen_seconds(self):
+        self.assertEqual(BrowserMixin.PORT_WAIT_SECONDS, 15.0)
+        # A look and the rest between two looks are what they always were.
+        self.assertEqual(BrowserMixin.PORT_LOOK_TIMEOUT, 1.0)
+        self.assertEqual(BrowserMixin.PORT_LOOK_REST, 0.5)
+
+    def test_on_windows_it_is_fifteen_seconds(self):
+        # The case this was written for: every look costs its whole timeout.
+        self._reset(WINDOWS_COST)
+        text, waited = self._fail()
+        self.assertAlmostEqual(waited, 15.0, places=6)
+        self.assertIn(self.SAID, text)
+        # Ten looks a second long, each followed by half a second's rest.
+        self.assertEqual(_Port.looks, 1 + 10)
+        self.assertEqual(self.clock.sleeps, [0.5] * 10)
+
+    def test_where_a_closed_port_is_refused_at_once_it_is_fifteen_seconds_too(self):
+        self._reset(REFUSED_AT_ONCE)
+        text, waited = self._fail()
+        self.assertAlmostEqual(waited, 15.0, places=6)
+        self.assertIn(self.SAID, text)
+        self.assertEqual(_Port.looks, 1 + 30)
+        self.assertEqual(self.clock.sleeps, [0.5] * 30)
+
+    def test_an_awkward_cost_still_ends_on_the_limit(self):
+        # 0.7 s a look: the thirteenth look begins 0.6 s before the limit and
+        # is given only that, so the wait ends on fifteen seconds, not after.
+        self._reset(0.7)
+        text, waited = self._fail()
+        self.assertAlmostEqual(waited, 15.0, places=6)
+        self.assertIn(self.SAID, text)
+        looks = self._real(_Port.timeouts[1:])
+        self.assertEqual(len(looks), 13)
+        self.assertEqual(set(looks[:-1]), {1.0})                # each a full second's patience …
+        self.assertAlmostEqual(looks[-1], 0.6, places=6)        # … but the last, cut to what is left
+        # The look before launching keeps its own second: it is not part of the wait.
+        self.assertEqual(_Port.timeouts[0], 1.0)
+
+    def test_the_last_rest_is_cut_to_the_time_left(self):
+        # 0.9 s a look: after the eleventh, a tenth of a second is left.
+        self._reset(0.9)
+        text, waited = self._fail()
+        self.assertAlmostEqual(waited, 15.0, places=6)
+        self.assertIn(self.SAID, text)
+        rests = self._real(self.clock.sleeps)
+        self.assertEqual(rests[:-1], [0.5] * 10)
+        self.assertAlmostEqual(rests[-1], 0.1, places=6)
+
+    def test_it_never_runs_past_the_limit(self):
+        for cost in (WINDOWS_COST, REFUSED_AT_ONCE, 0.7, 0.9, 0.33, 0.05, 2.5):
+            with self.subTest(cost=cost):
+                self._reset(cost)
+                text, waited = self._fail()
+                self.assertLessEqual(waited, 15.0 + 1e-6)
+                self.assertAlmostEqual(waited, 15.0, places=6)
+                self.assertIn(self.SAID, text)
+                self.assertTrue(all(t <= 1.0 for t in _Port.timeouts), _Port.timeouts)
+                self.assertTrue(all(s <= 0.5 for s in self.clock.sleeps), self.clock.sleeps)
+
+
+class LaunchSuccessTests(_BrowserHarness):
+    """The other way out of the wait: the port opens, and the browser is
+    connected to. Playwright is a stand-in in sys.modules, so none starts."""
+
+    def setUp(self):
+        super().setUp()
+        self.page = _Page()
+        test = self
+
+        class _Chromium:
+            def connect_over_cdp(self, address):
+                test.connected_to = address
+                context = mock.Mock()
+                context.pages = [test.page]
+                browser = mock.Mock()
+                browser.contexts = [context]
+                return browser
+
+        class _Playwright:
+            chromium = _Chromium()
+
+            def start(self):
+                return self
+
+        module = mock.Mock()
+        module.sync_playwright = _Playwright
+        patch = mock.patch.dict(sys.modules, {"playwright.sync_api": module})
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.connected_to = None
+
+    def test_a_port_that_opens_during_the_wait_ends_it(self):
+        # The browser needs 3.2 s after its launch (a look, a rest, a look …).
+        _Port.opens_at = self.clock.now + 1.0 + 3.2
+        before = self.clock.now
+        page = self.host._ensure_browser()
+        self.assertIs(page, self.page)
+        self.assertEqual(self.connected_to, "http://127.0.0.1:9222")
+        self.popen.assert_called_once()
+        waited = self.clock.now - before - 1.0
+        self.assertGreaterEqual(waited, 3.2)
+        self.assertLess(waited, 3.2 + 1.5)          # found within one look and one rest
+        self.assertLess(waited, BrowserMixin.PORT_WAIT_SECONDS)
+
+    def test_a_port_that_opens_on_the_last_look_still_counts(self):
+        _Port.opens_at = self.clock.now + 1.0 + 13.4      # the tenth look begins at 13.5 s
+        page = self.host._ensure_browser()
+        self.assertIs(page, self.page)
+
+    def test_a_browser_already_listening_is_used_without_a_launch(self):
+        _Port.opens_at = self.clock.now                   # open from the start
+        page = self.host._ensure_browser()
+        self.assertIs(page, self.page)
+        self.popen.assert_not_called()
+        self.makedirs.assert_not_called()
+        self.assertEqual(self.clock.sleeps, [])
+        self.assertEqual(_Port.looks, 1)
+
+
+class LaunchFailureTests(_BrowserHarness):
+    """The browser is "launched" and the port never opens: what the model is
+    told. (Windows cost: a look sits out its timeout.)"""
+
     def test_nothing_real_was_started(self):
         self._text()
         self.popen.assert_called_once()
@@ -307,10 +513,6 @@ class LaunchFailureTests(unittest.TestCase):
         self.assertEqual(argv[0], self.asked[0])
         self.assertIn("--remote-debugging-port=9222", argv)
         self.makedirs.assert_called_once_with(profile, exist_ok=True)
-        # One look before launching, then the thirty probes, half a second apart.
-        self.assertEqual(_ClosedPort.probes, 31)
-        self.assertEqual(self.sleep.call_count, 30)
-        self.assertEqual({call.args for call in self.sleep.call_args_list}, {(0.5,)})
 
     def test_it_names_the_browser_that_was_launched(self):
         text = self._text()
@@ -321,12 +523,12 @@ class LaunchFailureTests(unittest.TestCase):
         self.assertNotIn("edge", name.lower())
 
     def test_it_says_how_long_it_waited(self):
-        # The wait is timed, because it is not the same everywhere: thirty
-        # probes are about 45 s on Windows and about 15 s where a closed
-        # port is refused at once.
-        self.assertRegex(self._text(), r"its debug port 9222 did not open in \d+ seconds\.")
-        said = BrowserMixin._port_not_open_text(self.asked[0], "P", 45.3)
-        self.assertIn("did not open in 45 seconds.", said)
+        # The figure is the time that passed, not words written into the
+        # sentence: fifteen seconds since 2026-12-13 (WaitTests), and whatever
+        # the text is handed otherwise.
+        self.assertIn("its debug port 9222 did not open in 15 seconds.", self._text())
+        said = BrowserMixin._port_not_open_text(self.asked[0], "P", 7.4)
+        self.assertIn("did not open in 7 seconds.", said)
 
     def test_it_points_at_the_automation_browser_alone(self):
         text = self._text()
