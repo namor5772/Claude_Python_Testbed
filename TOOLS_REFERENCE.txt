@@ -2,931 +2,1701 @@
 MyAgent / SelfBot — Complete Tool Reference
 ================================================================================
 
+Updated 2026-12-13 against commit da69295. First written 2026-04-11 for the
+three-provider version of MyAgent; rewritten on this date for the current
+code. The tool schemas in myagent/constants.py and the dispatch in
+myagent/streaming_mixin.py remain the authority: where this file and the code
+disagree, the code is right.
+
 This document describes every tool available to MyAgent (the autonomous task
 agent) and SelfBot (the chatbot), highlighting differences based on:
 
-  * Which AI provider is active (Anthropic / OpenAI / Gemini)
+  * Which AI provider is active (Anthropic / OpenAI / Google / xAI /
+    Moonshot / Ollama)
   * Which model is selected within each provider
   * Whether the host OS is Windows or macOS
-  * Which checkboxes (Desktop / Browser / Meta) are enabled in the UI
+  * Which checkboxes are enabled in the UI (Desktop / Browser / Excel /
+    Physical / Meta / MCP / Gmail / IMAP / Outlook; SelfBot adds Exit)
+
+Not covered here: model lists, the thinking / reasoning / temperature
+controls and pricing. Those change with every model release; see README.md
+("Providers & model controls") and myagent/constants.py.
 
 Tool counts at a glance (MyAgent):
 
-  Core tools .................. 5
-  Meta tools .................. 3   (gated by Meta checkbox)
-  Desktop tools ............... 14  (gated by Desktop checkbox)
-  Browser tools ............... 11  (gated by Browser checkbox)
-  Dynamic tools ............... 1   (get_skill — when on-demand skills exist)
-  Server-side tools (Anthropic) 2   (web_search, code_execution)
-  Server-side tools (OpenAI) .. 2   (web_search_preview, code_interpreter)
-  Server-side tools (Gemini) .. 0   (Gemini API forbids built-in + custom mix)
+  Core tools .................. 7   (always offered)
+  File tools .................. 5   (always offered)
+  Desktop tools ............... 16  (gated by Desktop checkbox)
+  Browser tools ............... 12  (gated by Browser checkbox)
+  Excel tools ................. 12  (gated by Excel checkbox)
+  Physical tools .............. 2   (gated by Physical checkbox)
+  Meta tools .................. 6   (gated by Meta checkbox)
+  Gmail tools ................. 16  (gated by Gmail checkbox)
+  IMAP / Proton tools ......... 16  (gated by IMAP checkbox)
+  Outlook tools ............... 16  (gated by Outlook checkbox)
                                ────
-  Total possible (Anthropic) .. 35
-  Total possible (OpenAI) ..... 35
-  Total possible (Gemini) ..... 34   (find_element is Gemini-only;
-                                      no server-side tools)
+  Built-in tool schemas ....... 108
+  Dynamic: get_skill .......... 1   (when on-demand skills exist)
+  Dynamic: MCP tools .......... any (gated by MCP checkbox — every tool of
+                                     every connected MCP server)
+  Server-side tools (Anthropic) 3   (web_search, web_fetch, code_execution)
+  Server-side tools (OpenAI) .. 2   (web_search_preview, code_interpreter)
+  Server-side tools (xAI) ..... 3   (web_search, x_search, code_interpreter)
+  Server-side tools (Google) .. 0   (Gemini API forbids built-in + custom mix)
+  Server-side tools (Moonshot)  0
+  Server-side tools (Ollama) .. 0
 
-SelfBot has the same Core / Desktop / Browser tools as MyAgent (Anthropic only)
-but no Meta tools, no find_element, and no provider switching.
+The most one request can carry — every checkbox ticked, both Physical
+packages installed, at least one on-demand skill, no MCP server:
+
+  Provider   | Local | Server | Total | Why
+  -----------|-------|--------|-------|------------------------------------
+  Anthropic  | 106   | 3      | 109   | no local web pair, no find_element
+  OpenAI     | 106   | 1      | 107   | as Anthropic; code_interpreter is
+             |       |        |       | dropped while Desktop is ticked
+  xAI        | 106   | 2      | 108   | as OpenAI
+  Google     | 109   | 0      | 109   | keeps the web pair and find_element
+  Moonshot   | 108   | 0      | 108   | keeps the web pair
+  Ollama     | 108   | 0      | 108   | keeps the web pair; a model whose
+             |       |        |       | capabilities lack "tools" gets none
+
+  ("Local" counts get_skill. The web pair is web_search + fetch_webpage.)
+
+SelfBot (Anthropic only) offers the same File / Desktop / Browser / Excel /
+Physical / mail / MCP tools through the same code, with a core list of its
+own (run_command, csv_search, conversation_cost, read_document), two Meta
+tools of its own (manage_skills, manage_prompts) and an exit_conversation
+tool. It never offers the local web pair, user_prompt, find_element or
+MyAgent's other Meta tools. Section 17 has the differences.
+
+Where the checkboxes are: in MyAgent, the Instruction Editor — the settings
+are saved with each instruction. In SelfBot, the tool row of the main window
+— saved in app_state.json and in each saved system prompt. A group whose
+Python package is missing is unavailable whatever the checkbox says: Desktop
+needs pyautogui and Pillow, Excel xlwings, Physical opencv-python (camera)
+and / or sounddevice (microphone), MCP the mcp package, Gmail the Google API
+client, Outlook msal. IMAP uses the standard library only.
 
 
 ================================================================================
 SECTION 1 — TOOL AVAILABILITY MATRIX
 ================================================================================
 
+How a request's tool list is built (_get_tools in streaming_mixin.py): the
+core list, minus the local web pair for Anthropic / OpenAI / xAI; the file
+tools; then each ticked group whose package is installed; then the
+instruction's blocked_tools are removed by name (Section 12); then get_skill
+is appended if any skill is on demand. The provider's caller then appends
+its server-side declarations (Section 4).
+
 Legend:
-  Yes      = Available
-  No       = Not available
-  Native   = Replaced by a provider-native server-side tool
-  Local    = Custom local implementation (DuckDuckGo, etc.)
-  Gem-only = Only available when Gemini provider is selected
+  Yes      = Offered (when the group's checkbox, if it has one, is ticked)
+  No       = Never offered with this provider
+  Server   = Replaced by the provider's own server-side tool
+  Strip    = Removed; the provider's server-side search stands in and no
+             separate fetch tool is declared
+  Local    = MyAgent's own implementation (DuckDuckGo search, httpx fetch)
+  A row naming a group applies to every tool in it; the rows beneath it are
+  the exceptions.
 
-                                  | Anthropic | OpenAI    | Gemini    |
-  --------------------------------|-----------|-----------|-----------|
-  CORE TOOLS                      |           |           |           |
-    web_search                    | Native    | Native    | Local     |
-    fetch_webpage                 | Native    | Native    | Local     |
-    run_command                   | Yes       | Yes       | Yes       |
-    csv_search                    | Yes       | Yes       | Yes       |
-    user_prompt                   | Yes       | Yes       | Yes       |
-                                  |           |           |           |
-  SERVER-SIDE TOOLS               |           |           |           |
-    Web search (native)           | Yes       | Yes       | No        |
-    Code execution / interpreter  | Yes       | Yes (*)   | No        |
-                                  |           |           |           |
-  DESKTOP TOOLS (Desktop ON)      |           |           |           |
-    screenshot                    | Yes       | Yes       | Yes       |
-    mouse_click                   | Yes       | Yes       | Yes       |
-    type_text                     | Yes       | Yes       | Yes       |
-    press_key                     | Yes       | Yes       | Yes       |
-    mouse_scroll                  | Yes       | Yes       | Yes       |
-    mouse_drag                    | Yes       | Yes       | Yes       |
-    open_application              | Yes       | Yes       | Yes       |
-    find_window                   | Yes       | Yes       | Yes       |
-    wait_for_window               | Yes       | Yes       | Yes       |
-    clipboard_read                | Yes       | Yes       | Yes       |
-    clipboard_write               | Yes       | Yes       | Yes       |
-    read_screen_text              | Yes       | Yes       | Yes       |
-    find_image_on_screen          | Yes       | Yes       | Yes       |
-    find_element                  | No        | No        | Gem-only  |
-                                  |           |           |           |
-  BROWSER TOOLS (Browser ON)      |           |           |           |
-    browser_open                  | Yes       | Yes       | Yes       |
-    browser_navigate              | Yes       | Yes       | Yes       |
-    browser_click                 | Yes       | Yes       | Yes       |
-    browser_fill                  | Yes       | Yes       | Yes       |
-    browser_get_text              | Yes       | Yes       | Yes       |
-    browser_run_js                | Yes       | Yes       | Yes       |
-    browser_screenshot            | Yes       | Yes       | Yes       |
-    browser_close                 | Yes       | Yes       | Yes       |
-    browser_wait_for              | Yes       | Yes       | Yes       |
-    browser_select                | Yes       | Yes       | Yes       |
-    browser_get_elements          | Yes       | Yes       | Yes       |
-                                  |           |           |           |
-  META TOOLS (Meta ON)            |           |           |           |
-    manage_instructions           | Yes       | Yes       | Yes       |
-    manage_skills                 | Yes       | Yes       | Yes       |
-    run_instruction               | Yes       | Yes       | Yes       |
-                                  |           |           |           |
-  DYNAMIC TOOLS                   |           |           |           |
-    get_skill                     | Yes       | Yes       | Yes       |
-    (only when at least one on-demand skill exists)
+                          | Anthr. | OpenAI | Google | xAI    | Moon.  | Ollama
+  ------------------------|--------|--------|--------|--------|--------|-------
+  CORE TOOLS              |        |        |        |        |        |
+    web_search            | Server | Server | Local  | Server | Local  | Local
+    fetch_webpage         | Server | Strip  | Local  | Strip  | Local  | Local
+    run_command           | Yes    | Yes    | Yes    | Yes    | Yes    | Yes
+    csv_search            | Yes    | Yes    | Yes    | Yes    | Yes    | Yes
+    read_document         | Yes    | Yes    | Yes    | Yes    | Yes    | Yes
+    user_prompt           | Yes    | Yes    | Yes    | Yes    | Yes    | Yes
+    conversation_cost     | Yes    | Yes    | Yes    | Yes    | Yes    | Yes
+                          |        |        |        |        |        |
+  FILE TOOLS              |        |        |        |        |        |
+    read_file             | Yes    | Yes    | Yes    | Yes    | Yes    | Yes
+    edit_file             | Yes    | Yes    | Yes    | Yes    | Yes    | Yes
+    write_file            | Yes    | Yes    | Yes    | Yes    | Yes    | Yes
+    glob_files            | Yes    | Yes    | Yes    | Yes    | Yes    | Yes
+    grep_files            | Yes    | Yes    | Yes    | Yes    | Yes    | Yes
+                          |        |        |        |        |        |
+  SERVER-SIDE TOOLS       |        |        |        |        |        |
+    Web search            | Yes    | Yes    | No     | Yes    | No     | No
+    Web fetch             | Yes    | No     | No     | No     | No     | No
+    X search              | No     | No     | No     | Yes    | No     | No
+    Code sandbox          | Yes    | Yes(1) | No     | Yes(1) | No     | No
+                          |        |        |        |        |        |
+  DESKTOP (Desktop ON)    |        |        |        |        |        |
+    15 tools (2)          | Yes    | Yes    | Yes    | Yes    | Yes    | Yes
+    find_element          | No     | No     | Yes    | No     | No     | No
+                          |        |        |        |        |        |
+  BROWSER (Browser ON)    |        |        |        |        |        |
+    12 tools (2)          | Yes    | Yes    | Yes    | Yes    | Yes    | Yes
+                          |        |        |        |        |        |
+  EXCEL (Excel ON)        |        |        |        |        |        |
+    12 tools              | Yes    | Yes    | Yes    | Yes    | Yes    | Yes
+                          |        |        |        |        |        |
+  PHYSICAL (Physical ON)  |        |        |        |        |        |
+    camera_capture (2)    | Yes    | Yes    | Yes    | Yes    | Yes    | Yes
+    microphone_listen     | Yes    | Yes    | Yes    | Yes    | Yes    | Yes
+                          |        |        |        |        |        |
+  META (Meta ON)          |        |        |        |        |        |
+    6 tools               | Yes    | Yes    | Yes    | Yes    | Yes    | Yes
+                          |        |        |        |        |        |
+  MAIL (one box each)     |        |        |        |        |        |
+    16 gmail_* tools      | Yes    | Yes    | Yes    | Yes    | Yes    | Yes
+    16 proton_* tools     | Yes    | Yes    | Yes    | Yes    | Yes    | Yes
+    16 outlook_* tools    | Yes    | Yes    | Yes    | Yes    | Yes    | Yes
+                          |        |        |        |        |        |
+  DYNAMIC TOOLS           |        |        |        |        |        |
+    get_skill             | Yes    | Yes    | Yes    | Yes    | Yes    | Yes
+    MCP tools (MCP ON)    | Yes    | Yes    | Yes    | Yes    | Yes    | Yes
 
-  (*) OpenAI's code_interpreter is automatically STRIPPED from the request when
-      the Desktop checkbox is enabled. See Section 4.1 for the rationale.
+  (1) The code sandbox (OpenAI and xAI: code_interpreter) is left out of the
+      request whenever the Desktop checkbox is ticked. See Section 5.2.
+  (2) Tools that hand the model a picture need a model with image input. A
+      text-only xAI, Moonshot or Ollama model is warned about at run start
+      (Section 14).
+  Ollama: every "Yes" holds only for a model whose capabilities (from
+      /api/show) name "tools", or are unknown. Any other model is sent no
+      tools at all, behind a warning.
 
 
 ================================================================================
-SECTION 2 — CORE TOOLS (always available, sent on every request)
+SECTION 2 — CORE TOOLS (always offered, no checkbox)
 ================================================================================
 
-These five tools are in the TOOLS list in myagent/constants.py and are sent on
-every API call regardless of checkbox state. The web_search and fetch_webpage
-custom tools are stripped from the tool list for Anthropic and OpenAI because
-those providers offer native server-side equivalents (see Section 3).
+These seven tools are the TOOLS list in myagent/constants.py. web_search and
+fetch_webpage are removed from it for Anthropic, OpenAI and xAI, whose
+server-side search replaces them (Section 4).
+
+Unless an entry says "Parallel : Yes", a tool runs one at a time, in the
+order the model asked (Section 16).
 
 --------------------------------------------------------------------------------
 2.1  web_search
 --------------------------------------------------------------------------------
-Description : Search the web for information using DuckDuckGo (Gemini only).
-              For Anthropic and OpenAI, this custom tool is replaced by the
-              provider-native server-side web search (see Section 3).
-Inputs      : query (string)
-Returns     : Plain-text search results with titles, URLs, and snippets
-Provider    : Gemini only (the local DuckDuckGo path)
-OS          : Identical on Windows / macOS
-Parallel    : Yes (parallel-safe)
-Notes       : Uses the `ddgs` Python package. The Gemini API does not allow
-              combining its built-in `google_search` tool with custom function
-              declarations, so Gemini falls back to the local DuckDuckGo path.
+Description : Search the web with DuckDuckGo.
+Inputs      : query (string, required)
+Returns     : Up to 5 results, each as Title / URL / Snippet, or "No results
+              found."
+Provider    : Google, Moonshot and Ollama only
+OS          : No platform-specific code
+Parallel    : Yes
+Notes       : Uses the `ddgs` Python package.
 
 --------------------------------------------------------------------------------
 2.2  fetch_webpage
 --------------------------------------------------------------------------------
-Description : Fetch the full content of a specific URL and extract readable
-              text. For Anthropic and OpenAI, this custom tool is replaced by
-              the provider-native server-side web search which handles URL
-              fetching automatically.
-Inputs      : url (string)
-Returns     : Plain-text page content (HTML stripped, ~20 KB max)
-Provider    : Gemini only
-OS          : Identical on Windows / macOS
-Parallel    : Yes (parallel-safe)
-Notes       : Uses httpx + HTMLTextExtractor (a HTMLParser subclass that
-              skips <script>/<style>/<noscript> blocks and inserts newlines at
-              block-level element boundaries).
+Description : Fetch one URL and return its readable text.
+Inputs      : url (string, required)
+Returns     : The page as plain text, truncated at 20,000 characters. An HTML
+              page goes through the shared HTML-to-text extractor (script and
+              style content dropped, newlines at block-level tags); any other
+              content type is returned as received.
+Provider    : Google, Moonshot and Ollama only
+OS          : No platform-specific code
+Parallel    : Yes
+Notes       : httpx GET, redirects followed, 15-second timeout.
 
 --------------------------------------------------------------------------------
-2.3  run_command   (alias: run_powershell on Windows, run_shell on macOS)
+2.3  run_command
 --------------------------------------------------------------------------------
-Description : Execute a command on the local machine and return stdout/stderr.
-Inputs      : command (string)
-Returns     : Output text, capped at 20,000 characters with a 30-second timeout
-Provider    : All providers
+Description : Execute a command on the local machine and return its output.
+Inputs      : command (string, required)
+              timeout (integer, optional — seconds; default 30, clamped to
+                       5–600)
+Returns     : stdout, then "STDERR:" and stderr if there is any, then
+              "[Exit code: N]" for a non-zero exit — truncated at 20,000
+              characters; "[No output]" when there is none.
+Provider    : All six
 OS          : Different shell per platform:
-              * Windows -> PowerShell (run_powershell)
-              * macOS   -> bash (run_shell)
-              The tool name is the same in the API ("run_command") but the
-              shell that executes it differs.
-Parallel    : No (sequential — modifies shared filesystem state)
-Safety      : Two-tier guardrail system:
-              * Tier 1 — Hard-blocked (rejected outright):
-                  Windows: Format-Volume, Stop-Computer, Restart-Computer,
-                           Set-ExecutionPolicy, bcdedit, diskpart, etc.
-                  macOS:   sudo rm -rf /, mkfs, dd of=/dev/, shutdown,
-                           reboot, diskutil eraseDisk, etc.
-              * Tier 2 — Confirmation required (Yes/No dialog):
-                  Windows: Remove-Item, rm, del, Move-Item, Set-Content,
-                           Out-File, Stop-Process, Invoke-Expression,
-                           Start-Process, -Recurse, -Force, etc. (24 patterns)
-                  macOS:   rm, mv, kill, chmod, chown, sudo, brew install,
-                           pip install, npm install, etc.
-              * Per-instruction PS Safety bypass: individual confirmation
-                patterns can be unchecked per instruction; bypassed patterns
-                still emit a "warning" queue message in the activity output.
-Notes       : Tool description instructs the model to use Start-Process
-              (Windows) or `open -a` (macOS) for GUI launches so the tool
-              returns immediately instead of blocking the agentic loop.
-              Subprocess uses CREATE_NO_WINDOW on Windows so consoles do
-              not flash.
+              * Windows -> powershell -NoProfile -Command, told to write
+                UTF-8; no console window (CREATE_NO_WINDOW)
+              * macOS   -> /bin/bash -c
+              Output is decoded as UTF-8 with replacement on both. When the
+              app runs from a virtual environment, the child's PATH starts
+              with that environment's folder, so a bare `python` or `pip` in
+              a command is the venv's.
+Timeout     : When it runs out, the command's WHOLE process tree is killed
+              (taskkill /T /F on Windows; killpg on macOS, the child being
+              its own session). The result says so, includes any partial
+              output, and tells the model to re-run with a larger timeout.
+Safety      : Every command passes the two-tier pattern check — hard-blocked
+              or confirmation required — described in Section 12.
+Notes       : The description tells the model to launch GUI programs with
+              Start-Process (Windows) or `open -a` (macOS) so the call
+              returns at once. Both are confirm patterns, so such a launch
+              asks first unless the instruction bypasses the pattern;
+              open_application (Section 5.10) does not go through this check.
 
 --------------------------------------------------------------------------------
 2.4  csv_search
 --------------------------------------------------------------------------------
-Description : Search a delimited file (CSV/TSV/TXT/etc.) for records matching
-              a value. The file must have a header row.
-Inputs      : file_path (string)
-              search_value (string)
-              column (string, optional — search all columns if omitted)
-              match_mode ("contains" / "exact" / "starts_with",
-                          default "contains", case-insensitive)
+Description : Search a delimited file (CSV / TSV / TXT / ...) for records
+              matching a value. The file must have a header row.
+Inputs      : file_path (string, required)
+              search_value (string, required)
+              column (string, optional — every column is searched if omitted)
+              match_mode ("contains" / "exact" / "starts_with"; default
+                          "contains"; always case-insensitive)
               max_results (integer, default 50)
-              delimiter (string, optional — auto-detected from first 8 KB
-                         using csv.Sniffer)
-Returns     : Formatted key-value rows for each match, capped at 20,000 chars
-Provider    : All providers
-OS          : Identical on Windows / macOS
-Parallel    : Yes (parallel-safe — read-only file access)
+              delimiter (string, optional — auto-detected from the first
+                         8,192 characters among , tab | ; and a comma when
+                         detection fails)
+Returns     : "Found N match(es)" with the column names, then one block per
+              matching row ("--- Row N ---", one "heading: value" line per
+              column) — truncated at 20,000 characters.
+Provider    : All six
+OS          : No platform-specific code
+Parallel    : Yes
 
 --------------------------------------------------------------------------------
-2.5  user_prompt
+2.5  read_document
 --------------------------------------------------------------------------------
-Description : Pause the agentic loop and display a modal dialog asking the
-              user a question. Waits for the user's typed reply before
-              continuing.
-Inputs      : message (string)
-Returns     : The user's typed response, or "[User submitted empty response —
-              stopping agent]" if they hit Enter with no text (which also
-              terminates the agent).
-Provider    : All providers
-OS          : Identical on Windows / macOS, with one difference:
-              * Windows -> dialog uses transient(parent) which works across
-                screens
-              * macOS   -> transient() is skipped entirely; the dialog floats
-                as a standalone window because macOS restricts transient
-                dialogs to the parent's screen
-Parallel    : No (sequential — needs human attention)
-Notes       : This is the ONLY way the agent can get user input mid-task.
-              Plain-text questions in assistant output do NOT pause the
-              agent — the system prompt strongly instructs the model to
-              always use this tool when it needs user input. Submitting an
-              empty response immediately stops the agent (an explicit exit
-              gesture). The user's response is echoed in the chat as
-              "You: [text]" and the agent's next response gets a fresh
-              "Agent:" heading.
+Description : Extract the text of a local file.
+Inputs      : path (string, required)
+              max_chars (integer, default 50,000)
+              pages (string, optional — PDF only, 1-indexed: "1-5", "3",
+                     "1,3,5-7")
+Returns     : JSON: text (cut at max_chars, with a text_truncated flag),
+              format, size_bytes, mime_type and format-specific extras
+              (page_count and metadata for a PDF; paragraph_count and
+              table_count for a DOCX).
+Formats     : * PDF — pypdf, text per page; an encrypted PDF is reported as
+                such rather than returned empty
+              * DOCX — python-docx, paragraphs and table cells in document
+                order, tables as "|"-separated rows
+              * HTML — the same HTML-to-text extractor the mail tools use
+              * Plain text (.txt .md .log .json .yaml .csv .xml .py ...) —
+                read as UTF-8
+              * Unknown extension — UTF-8 first, else a hex preview of the
+                first 256 bytes
+              Not handled: XLSX, ZIP, audio / video, RTF, EPUB, scanned PDFs
+              that need OCR — the description points the model at
+              run_command for those.
+Provider    : All six
+Parallel    : Yes
+
+--------------------------------------------------------------------------------
+2.6  user_prompt
+--------------------------------------------------------------------------------
+Description : Pause the run, ask the user something through the Agent
+              Request dialog and wait for the reply. It is the only way a
+              run gets an answer mid-task: text that merely asks a question
+              ends the turn.
+Inputs      : message (string, required)
+Returns     : The reply text. Images attached to the reply arrive in the
+              same result as image blocks.
+              * An empty reply stops the run: "[User submitted empty
+                response — stopping agent]".
+              * A reply of "exit" (any case, closing punctuation allowed)
+                stops the run AND closes MyAgent.
+              * Closing the dialog stops nothing: the model is told the user
+                did not respond.
+Provider    : All six
+OS          : The dialog is made transient to the main window on Windows
+              only; on macOS, and in every headless run, it floats as a
+              window of its own.
+Parallel    : No (it needs a person)
+Notes       : * The text the turn produced before the call is shown above
+                the question.
+              * Once a run has called user_prompt twice, a turn that ends
+                with text and no call is nudged back to the tool (up to
+                three times in a row).
+              * Convo checkbox (per instruction): MyAgent opens the dialog
+                itself whenever the model ends a turn with text and no
+                user_prompt call; an empty reply, "quit", "exit" or "stop"
+                ends the conversation.
+              * A reply can be dictated (the Mike button, Hands-free) and
+                can move the rest of the run to the instruction's upgrade
+                model (the dialog's Upgrade box; upgrade_model, Section
+                10.6).
+              * A child launched by run_instruction with `answers` gets its
+                replies from that list (Section 10.5); a request can also
+                be relayed to the user's phone (README, Heartbeat).
+              * Not offered by SelfBot or by the Claude Code MCP server.
+
+--------------------------------------------------------------------------------
+2.7  conversation_cost
+--------------------------------------------------------------------------------
+Description : Report what this run has cost so far, in US dollars.
+Inputs      : (none)
+Returns     : Two parts and their sum: the model's calls (dollars, number of
+              calls and tokens, split by model after a model upgrade), and
+              an estimate of what transcribing the user's speech has cost
+              (billed separately by the transcription service).
+Provider    : All six. An Ollama run is reported as free; a model with no
+              pricing row is named as missing from the dollars.
+Parallel    : No
+Notes       : The figure runs up to and including the call that asked. It
+              leaves out children launched with run_instruction (each is a
+              run with a cost line of its own) and the remembering call a
+              run with a memory makes as it ends. SelfBot's tool of the same
+              name reports the current chat instead (Section 17). Not
+              offered by the Claude Code MCP server.
 
 
 ================================================================================
-SECTION 3 — SERVER-SIDE TOOLS (provider-native)
+SECTION 3 — FILE TOOLS (always offered, no checkbox)
 ================================================================================
 
-These tools run inside the provider's infrastructure rather than locally. They
-are appended to the API request automatically when supported. None of them
-correspond to a function the agent code dispatches — the API handles them and
-sends results back as part of the streaming response.
+Five tools in FILE_TOOLS (myagent/constants.py), implemented in
+myagent/file_mixin.py: the reliable-editing surface for coding tasks, so a
+model need not round-trip files through the shell. Every path expands "~".
 
 --------------------------------------------------------------------------------
-3.1  Anthropic — web_search_20250305
+3.1  read_file
 --------------------------------------------------------------------------------
-Type        : "web_search_20250305"
-Beta header : "web-search-2025-03-05"
-Replaces    : Custom local web_search and fetch_webpage tools
-Behaviour   : Anthropic's API runs the search server-side, fetches relevant
-              pages, and synthesises results with citations into the response
-              stream. No local schema, no local code path. Activity output
-              shows "Searching the web..." when the model invokes it.
-Available   : All Claude models that support beta tool types (Sonnet 3.5+,
-              Sonnet 4.x, Opus 4.x, Haiku 4.x)
+Description : Read a UTF-8 text file with line numbers.
+Inputs      : path (string, required)
+              offset (integer, 1-based first line; default 1)
+              limit (integer, lines; default 1000)
+Returns     : Numbered lines. A line is cut at 500 characters and a window
+              at 80,000 characters (on a whole line); a file that is not
+              valid UTF-8 is flagged.
+Parallel    : Yes
+Notes       : Reading a file is what permits edit_file, or an overwriting
+              write_file, on it later in the same run.
 
 --------------------------------------------------------------------------------
-3.2  Anthropic — code_execution_20250825
+3.2  edit_file
 --------------------------------------------------------------------------------
-Type        : "code_execution_20250825"
-Beta headers: "code-execution-2025-08-25", "files-api-2025-04-14"
-              (the files-api beta is required to download generated images)
-Replaces    : Nothing — purely additive
-Behaviour   : Server-side Bash + Python sandbox. The model can write code,
-              execute it, and produce text output and image files (charts,
-              plots, etc.). File outputs are extracted from final_message
-              .content post-stream (file IDs are not available during
-              streaming) and downloaded via client.beta.files.download().
-              Saved to saved_chats/ci_output_{timestamp}.png and displayed
-              inline in the chat widget (scaled to max 600px).
-Available   : All Claude models with the beta tool family
+Description : Replace an exact string in a text file.
+Inputs      : path (string, required)
+              old_string (string, required — must match exactly and, unless
+                          replace_all, be unique in the file)
+              new_string (string, required — must differ from old_string)
+              replace_all (boolean, default false)
+Returns     : A confirmation, or an error naming the problem — no match, or
+              several matches without replace_all. It never guesses.
+Parallel    : No (it writes)
+Notes       : The file must have been read with read_file earlier in the
+              run. CRLF line endings and a UTF-8 BOM are preserved. The new
+              content goes to a temporary file that replaces the original
+              only once complete.
 
 --------------------------------------------------------------------------------
-3.3  OpenAI — web_search_preview
+3.3  write_file
 --------------------------------------------------------------------------------
-Type        : "web_search_preview"
-Replaces    : Custom local web_search and fetch_webpage tools
-Behaviour   : OpenAI's Responses API runs server-side web search with
-              automatic citations.
-Available   : All OpenAI models the user can select via the Provider combobox
+Description : Create a file, or overwrite one in full, with UTF-8 content.
+Inputs      : path (string, required)
+              content (string, required)
+Parallel    : No (it writes)
+Notes       : Overwriting needs an earlier read_file of that file in the
+              run. Parent folders are created. Written through a temporary
+              file, like edit_file.
 
 --------------------------------------------------------------------------------
-3.4  OpenAI — code_interpreter
+3.4  glob_files
 --------------------------------------------------------------------------------
-Type        : "code_interpreter" with container "auto"
-Include     : ["code_interpreter_call.outputs"] in the request — required to
-              receive image data back
-Replaces    : Nothing — additive Python sandbox
-Behaviour   : Server-side Python execution. Output and image data stream back
-              via the Responses API. Images are saved to
-              saved_chats/ci_output_*.png and displayed inline.
-Available   : Most OpenAI models, BUT:
-              * Stripped automatically when the Desktop checkbox is enabled
-                (see Section 4.1 — gpt-5.2 was double-scaling click coords
-                after inspecting screenshot dimensions via PIL)
-              * Some newer models reject this tool with HTTP 400. The
-                rejection is caught, the tool is removed, the model is
-                cached in self._openai_unsupported_tools, and the call is
-                retried automatically. The cache persists for the rest of
-                the session so subsequent calls skip the tool upfront.
-                Currently known: gpt-5.2-pro rejects code_interpreter.
+Description : Find files by glob pattern ("*.py", "src/**/*.ts"), newest
+              first.
+Inputs      : pattern (string, required)
+              path (string, optional — base folder; default the current
+                    working directory)
+Returns     : Absolute paths; the first 200 matches are shown, with a count
+              of the rest.
+Parallel    : Yes
 
 --------------------------------------------------------------------------------
-3.5  Gemini — (none)
+3.5  grep_files
 --------------------------------------------------------------------------------
-The Gemini API does NOT allow combining its built-in tools (google_search,
-code_execution) with custom function declarations in the same request. Since
-MyAgent always sends custom function declarations for desktop / browser /
-meta / core tools, Gemini cannot use any built-in tool. Gemini falls back to
-the local DuckDuckGo web_search and fetch_webpage paths instead. Gemini also
-loses access to Google's server-side code execution sandbox — for that
-functionality, the agent uses run_command + locally-installed Python.
+Description : Search file contents with a Python regular expression, line
+              by line.
+Inputs      : pattern (string, required)
+              path (string, optional — a folder or a single file; default
+                    the current working directory)
+              glob (string, optional — filter by name, e.g. "*.py")
+              output_mode ("files_with_matches" / "content" / "count";
+                           default "files_with_matches")
+              ignore_case (boolean, default false)
+              max_results (integer; default 50 files or 100 content lines)
+Returns     : Matching file paths, matching lines with line numbers, or
+              per-file counts. Binary files and files over 2 MB are skipped.
+Parallel    : Yes
 
-This is an API-level restriction enforced by Google, not a MyAgent limitation.
+--------------------------------------------------------------------------------
+3.6  What the two walkers (glob_files, grep_files) share
+--------------------------------------------------------------------------------
+  * They skip .git, .venv / venv / env, node_modules, __pycache__, dist,
+    build, the lint and test caches and .claude.
+  * They never wander from outside into a cloud-synced or network tree — pass
+    such a folder as `path` to search it:
+      Windows: the OneDrive folders
+      macOS:   OneDrive, iCloud Drive and /Volumes, and also another app's
+               sandbox container (~/Library/Containers, ~/Library/Group
+               Containers), where one stat is a permission dialog
+  * A walk that runs past 60 seconds, or is stopped with STOP, returns what
+    it has, marked PARTIAL.
 
 
 ================================================================================
-SECTION 4 — DESKTOP TOOLS (Desktop checkbox required)
+SECTION 4 — SERVER-SIDE TOOLS (provider-native)
 ================================================================================
 
-The fourteen desktop tools live in the DESKTOP_TOOLS list in
-myagent/constants.py. They are only sent to the API when the Desktop checkbox
-is enabled in the Instruction Editor (per-instruction setting). When disabled,
-the model does not even see them in the tool list.
+These tools run inside the provider's infrastructure, not on this machine.
+The provider's caller appends them to every request; no agent code dispatches
+them, and their results stream back as part of the response. They have no
+checkbox, and the per-instruction blocked_tools list does NOT cover them
+(Section 12).
 
-Implementation lives in myagent/desktop_mixin.py. All coordinate-based tools
-share three pieces of state:
+--------------------------------------------------------------------------------
+4.1  Anthropic — web_search, web_fetch, code_execution
+--------------------------------------------------------------------------------
+Chosen per model by _anthropic_server_tools() (myagent/anthropic_mixin.py):
+
+  Current set  : web_search_20260209, web_fetch_20260209,
+                 code_execution_20260521 — no extra beta header
+  Fallback set : web_search_20250305, web_fetch_20250910 (beta header
+                 web-fetch-2025-09-10), code_execution_20260521
+
+Model       : The fallback set is used for a Claude Haiku model below
+              version 5 (Haiku 4.5), which rejects the 20260209 web tools,
+              and — for the rest of the session — after any model has
+              answered the current set with a 400 naming them. Every other
+              model gets the current set.
+Replaces    : The local web_search and fetch_webpage tools
+Behaviour   : Search with dynamic filtering, a real page fetch, and a
+              sandbox for code. The filtering itself runs on code execution,
+              so a served search can interleave code-execution results with
+              its search results. A long server-tool turn that Anthropic
+              pauses (stop reason pause_turn) is resumed, not ended.
+Output files: Files a code-execution run produces are collected once the
+              stream has ended and downloaded through the Files API. Images
+              are shown inline (at most 600 px) and saved in the chats
+              folder; other files are saved there as
+              ci_output_<timestamp>_<original name>.
+SelfBot     : Declares exactly the same sets (an in-file copy of the same
+              function).
+
+--------------------------------------------------------------------------------
+4.2  OpenAI — web_search_preview, code_interpreter
+--------------------------------------------------------------------------------
+Types       : {"type": "web_search_preview"}
+              {"type": "code_interpreter", "container": {"type": "auto"}}
+Replaces    : The local web_search and fetch_webpage tools
+Desktop     : code_interpreter is left out whenever the Desktop checkbox is
+              ticked (Section 5.2). web_search_preview stays.
+Model       : A model that rejects a server-side tool with an HTTP 400 has
+              that tool removed and the call retried; the rejection is
+              remembered per model for the rest of the session, so later
+              calls skip the tool up front.
+Output files: Code-interpreter outputs are requested with the response
+              (code_interpreter_call.outputs) and handled as Anthropic's
+              are: images inline and saved, other files saved as
+              ci_output_<timestamp>_<original name>.
+
+--------------------------------------------------------------------------------
+4.3  xAI — web_search, x_search, code_interpreter
+--------------------------------------------------------------------------------
+Types       : {"type": "web_search"}, {"type": "x_search"},
+              {"type": "code_interpreter"}
+Replaces    : The local web_search and fetch_webpage tools
+Desktop     : code_interpreter is left out whenever the Desktop checkbox is
+              ticked, for OpenAI's reason. The two searches stay.
+Model       : A 400 naming one of the three strips that tool from the
+              request and retries.
+Notes       : xAI accepts its built-in tools beside custom function tools
+              (the code records a live check of 2026-07-05). Each server-side
+              invocation carries a flat fee that xAI reports inside the
+              call's own cost figure.
+
+--------------------------------------------------------------------------------
+4.4  Google, Moonshot, Ollama — (none)
+--------------------------------------------------------------------------------
+Google   : The Gemini API does not allow its built-in tools (google_search,
+           code_execution) in the same request as custom function
+           declarations, and MyAgent always sends function declarations — so
+           a Gemini run keeps the local DuckDuckGo web_search and
+           fetch_webpage, and uses run_command with a local Python where
+           another provider would use its sandbox.
+Moonshot : No server-side tools are declared; the local pair is kept.
+Ollama   : Local inference; the local pair is kept.
+
+
+================================================================================
+SECTION 5 — DESKTOP TOOLS (Desktop checkbox required)
+================================================================================
+
+The sixteen desktop tools are the DESKTOP_TOOLS list in myagent/constants.py,
+implemented in myagent/desktop_mixin.py (find_element in
+myagent/gemini_mixin.py; the image editing in myagent/image_edit.py). They
+are offered only while the Desktop checkbox is ticked, and a call that
+arrives with the box off is refused in words. Two of the sixteen read and
+write image FILES and never touch the screen: view_image and edit_image.
+
+pyautogui's fail-safe is on in both apps: moving the mouse to the top-left
+corner of the screen aborts the automation.
+
+All coordinate-based tools share three pieces of state:
   * _screenshot_scale  — multiplier from image pixels to screen pixels
-  * _screenshot_offset — virtual desktop origin of the captured area
-  * _screenshot_dims   — dimensions of the image actually sent to the model
+  * _screenshot_offset — screen origin of the captured area
+  * _screenshot_dims   — size of the image actually sent to the model
 
-Plus two per-display dicts (introduced for multi-monitor accuracy):
-  * _display_states[N] / _display_images[N]      — most recent capture per
-                                                    display (full or region),
-                                                    used by mouse_click and
-                                                    find_element
-  * _display_full_states[N] / _display_full_images[N] — most recent FULL
-                                                    display capture per display,
-                                                    used by region screenshot
-                                                    coordinate conversions
+Plus two per-display pairs, kept for multi-monitor accuracy:
+  * _display_states[N] / _display_images[N]           — the most recent
+        capture of display N, full or region; used by the click, scroll,
+        drag and OCR tools and by find_element
+  * _display_full_states[N] / _display_full_images[N] — the most recent FULL
+        capture of display N, never overwritten by a region capture; a region
+        screenshot reads its coordinates in this space
 
-The two-slot design prevents chained region screenshots from drifting through
-stacked offsets while still letting clicks reference whatever the model most
-recently saw of each display.
+The two-slot design keeps chained region screenshots from drifting through
+stacked offsets, while clicks still refer to whatever the model saw last.
 
 --------------------------------------------------------------------------------
-4.1  CRITICAL — Code interpreter gating (OpenAI desktop)
+5.1  The click pipeline (all providers)
 --------------------------------------------------------------------------------
-When the Desktop checkbox is enabled AND the provider is OpenAI, the
-code_interpreter server-side tool is automatically stripped from the API
-request (see Section 3.4). The reason: gpt-5.2 with code_interpreter access
-loads screenshot bytes via PIL, sees the API-resized image dimensions
-(typically smaller than the source), and pre-scales coordinates ITSELF before
-calling mouse_click. Our pipeline then ALSO applies a scale factor, producing
-double-scaled clicks that miss by ~25% of the screen.
-
-Stripping CI when desktop is on forces the model to use direct visual
-perception, which produces correct image-space coordinates. CI remains
-available for non-desktop OpenAI tasks (data analysis, file processing).
+  * Every provider is given plain pixel coordinates: what the model reads in
+    the image is what it passes. Scaling and offset are applied internally:
+        screen_x = round(x * scale) + offset_x
+        screen_y = round(y * scale) + offset_y
+  * Coordinates are rounded, not truncated.
+  * A click, scroll (at a position), drag or OCR before any screenshot is
+    refused with "Take a screenshot first".
+  * Out-of-bounds coordinates, per axis: up to 2 px over is clamped silently;
+    more than 2 % of the image dimension is refused with a hint to re-take
+    the screenshot; in between is clamped with a "⚠ ... clamped" note.
+  * 50 ms of settling follows a click or a drag, so the next screenshot
+    shows the result.
+  * mouse_scroll at a position moves the cursor there first — a wheel event
+    lands on whatever is under the cursor.
 
 --------------------------------------------------------------------------------
-4.2  Provider differences in image handling
+5.2  Code sandbox gating (OpenAI and xAI)
 --------------------------------------------------------------------------------
-Each provider has different image-size limits and different image-delivery
-patterns. After empirical testing, the cap for each provider matches the
-actual API hard limit:
+With Desktop ticked, the provider's code sandbox (code_interpreter) is not
+declared. A model that has one loads the screenshot's bytes in code, sees the
+resized image's dimensions and scales the coordinates itself before calling
+mouse_click; the pipeline then scales them again, and the click misses. With
+no sandbox the model reads coordinates off the image, which is what the
+pipeline expects. The sandbox stays available to runs without Desktop.
+Anthropic's code_execution is not gated this way.
 
-  Provider   | Image cap         | Delivery to model
+--------------------------------------------------------------------------------
+5.3  Image size and delivery per provider
+--------------------------------------------------------------------------------
+One table (_api_image_caps) sizes every screenshot and every view_image
+picture; camera_capture uses the same figures.
+
+  Provider   | Image cap         | Delivery to the model
   -----------|-------------------|------------------------------------------
-  Anthropic  | 1568 px / 1.15 MP | Embedded directly in tool_result block
-  OpenAI     | 2048 px / 5 MP    | Separate user message AFTER
-             |                   | function_call_output (GPT models process
-             |                   | images more reliably from user messages
-             |                   | than from tool output content)
-  Gemini     | 2048 px / 4 MP    | Separate user Content block AFTER the
-             |                   | function_response Content (Gemini cannot
-             |                   | reliably handle mixed image + function-
-             |                   | response Parts in the same Content)
+  Anthropic  | 1568 px / 1.15 MP | Inside the tool result
+  OpenAI     | 2048 px / 5 MP    | Hoisted into a follow-up user message
+  Google     | 2048 px / 4 MP    | Hoisted into a follow-up user message
+  xAI        | 1568 px / 1.15 MP | Hoisted into a follow-up user message
+  Moonshot   | 1568 px / 1.15 MP | Hoisted into a follow-up user message
+  Ollama     | 1568 px / 1.15 MP | Hoisted into a follow-up user message
 
-OpenAI was previously bumped to 2560 in this session, but gpt-5.2's
-code_interpreter PIL inspection revealed that OpenAI silently downscales any
-image above 2048 long edge server-side, breaking the scale calculation.
-Reverted to 2048 to match the actual API limit.
-
-All providers use IMAGE-SPACE PIXEL coordinates (not normalized [0, 1000])
-since the Gemini coordinate switch in this session. The model passes
-coordinates as it reads them from the screenshot image; the system handles
-scaling and offset translation internally via _screenshot_scale and
-_screenshot_offset.
+"px" is the long edge. A hoisted image is introduced by a line of text that
+says what it is — a screenshot whose coordinates mouse_click takes, or a
+camera photo or image file whose coordinates mean nothing to it.
 
 --------------------------------------------------------------------------------
-4.3  screenshot
+5.4  screenshot
 --------------------------------------------------------------------------------
 Description : Capture one display, all displays, or a rectangular region.
-Inputs      : display (integer, optional — 0=primary, 1=secondary, ...)
-              x, y, width, height (integer, optional — region capture)
-              grid (boolean, optional — overlay 100-px coordinate grid)
-Returns     : List of [text, image] content blocks
+              The description the model reads is written when the run
+              starts and lists the displays and their sizes.
+Inputs      : display (integer, optional — 0 = primary, 1 = secondary, ...)
+              x, y, width, height (integers, optional — a region, in the
+                    image space of that display's full screenshot)
+              grid (boolean, optional — overlay a labelled 100-px grid)
+Returns     : Text and image blocks (PNG)
 Modes       :
-  * No display, no region: capture ALL displays as separate images
-                            (recommended first step on multi-monitor setups)
-  * display=N, no region:  capture display N as a single image
-  * region (x,y,w,h):       capture a sub-region of display N (defaults to
-                            display 0 if display omitted)
+  * No display, no region: ALL displays, as separate images (the
+                            recommended first step)
+  * display=N, no region:  display N alone
+  * a region:               that part of display N (display 0 if omitted),
+                            for precise work on small targets
 OS          :
-  * Windows:
-      EnumDisplayMonitors via Win32 API for per-display rects.
-      ImageGrab.grab(bbox=..., all_screens=True) for capture.
-      DPI v2 (PER_MONITOR_AWARE_V2) is used so multi-monitor mixed-DPI
-      setups (e.g. 100% primary + 225% secondary) report true physical
-      pixels per monitor — the older v1 awareness reports
-      logically-scaled smaller rects for high-DPI secondary monitors,
-      which broke ImageGrab capture quality and pyautogui click accuracy.
-  * macOS:
-      CGGetActiveDisplayList via Quartz CoreGraphics for per-display rects.
-      CGWindowListCreateImage with a per-display CGRect for capture
-      (because pyautogui.screenshot() only captures the primary display).
-      Captures at physical pixel resolution; image is then resized to the
-      display's logical dimensions (from CGDisplayBounds) so coordinates
-      align with pyautogui's logical coordinate space.
-Grid overlay: When grid=true, _draw_coord_grid draws 100-px-spaced magenta
-              gridlines with (x,y) labels at intersections (skipping (0,0)
-              to avoid clutter). Drawn AFTER the API-limit resize so the
-              labels match the dimensions the model actually sees. Useful
-              for pixel-precision targeting on small UI elements.
+  * Windows: per-display rectangles from the Win32 EnumDisplayMonitors;
+             capture with ImageGrab.grab(bbox=..., all_screens=True). The
+             process is DPI-aware per monitor (see Section 19), so each
+             monitor reports true physical pixels.
+  * macOS:   a full display is captured with Quartz
+             CGWindowListCreateImage on that display's rectangle
+             (pyautogui sees the primary display only); a region with
+             pyautogui. A capture at physical (Retina) resolution is resized
+             to the display's logical size, the space pyautogui clicks in.
+Grid overlay: Magenta lines every 100 px with "x,y" labels at the
+              intersections, drawn after the resize so the labels match the
+              image the model sees.
 
 --------------------------------------------------------------------------------
-4.4  mouse_click
+5.5  mouse_click
 --------------------------------------------------------------------------------
-Description : Click the mouse at given (x, y) image coordinates.
-Inputs      : x, y (integer, image-space coordinates as you read them from
-                    the screenshot)
+Description : Click at (x, y), in the coordinates of the screenshot image.
+Inputs      : x, y (integers, required)
               button ("left" / "right" / "middle", default "left")
               clicks (1 or 2, default 1)
-              display (integer, optional — disambiguates which display's
-                       coordinate space the (x, y) refer to)
-Returns     : Diagnostic string with screen coords, image coords, scale,
-              offset, and any clamping warning
-Behaviour   : Looks up the per-display state via _resolve_coord_state(display)
-              if a display parameter is supplied; otherwise uses the most
-              recent capture state. Computes:
-                screen_x = round(x * scale) + offset_x
-                screen_y = round(y * scale) + offset_y
-              Then calls pyautogui.click() and sleeps 50 ms (post-click
-              settle delay so subsequent screenshots see the post-click UI).
-OS          : Identical logic; pyautogui handles platform-specific cursor
-              control. With v2 DPI awareness on Windows, all coordinates are
-              physical pixels.
-Pre-screenshot guard:
-              Refuses with "Take a screenshot first..." if _screenshot_dims
-              is (0, 0). Prevents silent misclicks from coordinates passed
-              before any capture.
-Bounds policy:
-              * <=2 px out of bounds — silent clamp (handles model rounding)
-              * >2% of image dimension — refuse with retake-screenshot hint
-              * In between — clamp + warn ("⚠ coords (X,Y) outside ... clamped")
-Critical hint in description:
-              "CRITICAL: pass the pixel coordinates EXACTLY as you read them
-              from the screenshot image — do NOT scale, multiply, or convert
-              them to a different resolution. Even if you used
-              code_interpreter to inspect the image and noticed it has
-              different dimensions than the physical screen, just pass the
-              image-space coordinates."
-              (This wording was added after gpt-5.2 was caught pre-scaling
-              coordinates after inspecting image dims via PIL.)
+              display (integer, optional — which display's most recent
+                       capture the coordinates belong to; omitted, the most
+                       recent capture of any display)
+Returns     : "Clicked (<button>, <n>x) at screen (X, Y) [image (x,y) of WxH,
+              scale S, offset (ox,oy)]", plus any clamping note
+Notes       : The description tells the model to pass the coordinates
+              exactly as read from the image and never to scale them.
 
 --------------------------------------------------------------------------------
-4.5  type_text
+5.6  type_text
 --------------------------------------------------------------------------------
 Description : Type text at the current cursor position.
-Inputs      : text (string)
+Inputs      : text (string, required)
               interval (number, default 0.02 — seconds between keystrokes)
 Returns     : "Typed N characters"
 OS          :
-  * ASCII text   — pyautogui.write() with the given interval (cross-platform)
-  * Non-ASCII    — pyperclip clipboard paste, then Ctrl+V (Windows) or
-                   Cmd+V (macOS). Falls back to an error message if pyperclip
-                   is not installed.
+  * ASCII text  — typed key by key with pyautogui, on both platforms
+  * Non-ASCII   — placed on the clipboard with pyperclip and pasted with
+                  Ctrl+V (Windows) or Cmd+V (macOS); an error if pyperclip
+                  is not installed
 
 --------------------------------------------------------------------------------
-4.6  press_key
+5.7  press_key
 --------------------------------------------------------------------------------
-Description : Press a key or key combination.
-Inputs      : keys (string — e.g. "enter", "ctrl+c", "alt+tab",
-                              "command+q", "ctrl+shift+s")
+Description : Press a key or a "+"-joined combination ("enter", "ctrl+c",
+              "alt+tab", "command+q").
+Inputs      : keys (string, required)
 Returns     : "Pressed: <keys>"
-OS          : Common aliases are normalised per platform:
+OS          : Aliases are normalised per platform:
   * Windows: "windows" -> "win", "control" -> "ctrl", "return" -> "enter",
-              "esc" -> "escape"
-  * macOS:   "windows"/"win"/"cmd" -> "command", "control" -> "ctrl",
-              "option" -> "alt", "return" -> "enter", "esc" -> "escape"
+             "esc" -> "escape"
+  * macOS:   "windows" / "win" / "cmd" -> "command", "control" -> "ctrl",
+             "option" -> "alt", "return" -> "enter", "esc" -> "escape"
 
 --------------------------------------------------------------------------------
-4.7  mouse_scroll
+5.8  mouse_scroll
 --------------------------------------------------------------------------------
 Description : Scroll the mouse wheel.
-Inputs      : clicks (integer — positive = up, negative = down)
-              x, y (integer, optional — image-space coords for the scroll
-                    target; uses current state if omitted)
+Inputs      : clicks (integer, required — positive up, negative down)
+              x, y (integers, optional — where to scroll, image space)
               display (integer, optional)
-Returns     : "Scrolled <up/down> N clicks at (X, Y)"
-Behaviour   : Same coordinate translation as mouse_click. Pre-screenshot
-              guard applies when x/y are specified.
+Returns     : "Scrolled <up/down> N clicks at (x, y)"
 
 --------------------------------------------------------------------------------
-4.8  mouse_drag
+5.9  mouse_drag
 --------------------------------------------------------------------------------
-Description : Drag from one point to another (drag-and-drop, sliders, etc.)
-Inputs      : start_x, start_y, end_x, end_y (integers, image-space)
+Description : Drag from one point to another (drag-and-drop, sliders).
+Inputs      : start_x, start_y, end_x, end_y (integers, required)
               duration (number, default 0.5 — seconds)
               button ("left" / "right" / "middle", default "left")
               display (integer, optional)
 Returns     : "Dragged from (sx,sy) to (ex,ey) with <button> button over Ns"
-Behaviour   : pyautogui.moveTo + mouseDown + moveTo + mouseUp. Both
-              coordinate pairs are translated through the same scale/offset
-              as mouse_click. 50 ms post-click settle delay applied.
 
 --------------------------------------------------------------------------------
-4.9  open_application
+5.10  open_application
 --------------------------------------------------------------------------------
 Description : Launch an application by common name or full path.
-Inputs      : name (string — known names like "chrome", "notepad++", "code",
-                            or a full executable path)
-              args (string, optional — arguments such as a file path to open)
+Inputs      : name (string, required)
+              args (string, optional — e.g. a file to open)
 Returns     : "Opened <name> (command: <command>)"
-OS          : Different KNOWN_APPS dictionaries per platform:
-  * Windows known names: chrome, firefox, edge, notepad, notepad++,
-                         calculator (calc), excel, word, powerpoint,
-                         explorer, cmd, powershell, vscode (code), spotify,
-                         discord, slack, teams
-  * macOS known names:   chrome, firefox, edge, safari, calculator (calc),
-                         terminal, finder, explorer, vscode (code), spotify,
-                         discord, slack, teams
-  * Subprocess flags:    Windows uses CREATE_NO_WINDOW so the launcher
-                         console does not flash; macOS uses default flags.
-                         Both use Popen so the call returns immediately.
+OS          : A different table of known names per platform:
+  * Windows: chrome, firefox, edge, notepad, notepad++, calculator (calc),
+             excel, word, powerpoint, explorer, cmd, powershell, vscode
+             (code), spotify, discord, slack, teams
+  * macOS:   chrome, firefox, edge, safari, calculator (calc), terminal,
+             finder, explorer, vscode (code), spotify, discord, slack, teams
+  * With args: Windows builds a cmd.exe line with the argument always
+             double-quoted, so its metacharacters stay literal; macOS builds
+             an argument list. No console window flashes on Windows.
 
 --------------------------------------------------------------------------------
-4.10  find_window
+5.11  find_window
 --------------------------------------------------------------------------------
-Description : Find windows matching a title pattern (case-insensitive
-              substring). Optionally activate (bring to foreground) the
-              first match.
-Inputs      : title (string — pattern to match)
+Description : Find windows whose title contains the given text; optionally
+              bring the first match to the front.
+Inputs      : title (string, required)
               activate (boolean, default false)
-Returns     : List of matching windows with title, position, and size
+Returns     : Each match's title, position and size
 OS          :
-  * Windows: pygetwindow.getWindowsWithTitle. Activation calls
-             window.activate() (and window.restore() if minimised).
-  * macOS:   Quartz CGWindowListCopyWindowInfo enumeration. Activation uses
-             AppleScript ("tell application X to activate").
+  * Windows: pygetwindow; activation restores a minimised window, then
+             activates it.
+  * macOS:   the on-screen windows from Quartz CGWindowListCopyWindowInfo,
+             matched on the app name, the window name or both; activation
+             is AppleScript ("tell application X to activate").
 
 --------------------------------------------------------------------------------
-4.11  wait_for_window
+5.12  wait_for_window
 --------------------------------------------------------------------------------
-Description : Poll for a window matching the given title until it appears
-              or times out.
-Inputs      : title (string)
-              timeout (number, default 10 seconds)
-Returns     : Window info once found, or "Timed out" message
-OS          : Uses the same per-platform window enumeration as find_window.
-              Polls every 0.5 seconds.
+Description : Wait for a window with the given title to appear.
+Inputs      : title (string, required)
+              timeout (number, default 10 — seconds)
+Returns     : The window's title, position and size, or "Timed out after
+              Ns ..."
+OS          : The same per-platform window search as find_window, polled
+              every 0.5 seconds.
 
 --------------------------------------------------------------------------------
-4.12  clipboard_read
+5.13  clipboard_read
 --------------------------------------------------------------------------------
-Description : Read the current text contents of the system clipboard.
+Description : Read the text on the system clipboard.
 Inputs      : (none)
-Returns     : "Clipboard contents:\n<text>" or an error if empty / non-text
-OS          : Uses tkinter's clipboard_get() — works identically on both
-              platforms via the Tk integration. Returns an error message if
-              the clipboard is empty or contains non-text data
-              (TclError).
+Returns     : "Clipboard contents:" and the text, or a line saying the
+              clipboard is empty or holds something that is not text
+OS          : Through tkinter, the same on both platforms.
 
 --------------------------------------------------------------------------------
-4.13  clipboard_write
+5.14  clipboard_write
 --------------------------------------------------------------------------------
-Description : Write text to the system clipboard, replacing any current
-              content.
-Inputs      : text (string)
+Description : Put text on the system clipboard, replacing what is there.
+Inputs      : text (string, required)
 Returns     : "Copied to clipboard (N chars): <preview>"
-OS          : Uses tkinter's clipboard_clear() + clipboard_append() — works
-              identically on both platforms.
+OS          : Through tkinter, the same on both platforms.
 
 --------------------------------------------------------------------------------
-4.14  read_screen_text
+5.15  read_screen_text
 --------------------------------------------------------------------------------
-Description : OCR a region of the screen and return the recognised text.
-Inputs      : x, y, width, height (integers, image-space coordinates)
+Description : OCR a region of the screen.
+Inputs      : x, y, width, height (integers, required — image space)
               display (integer, optional)
-Returns     : "OCR text from (x,y w x h):\n<text>" or "OCR returned no text"
-OS          : Different OCR engines per platform:
-  * Windows: winocr (Windows.Media.Ocr — built into Windows 10/11). No
-             additional install needed beyond `pip install winocr`.
-  * macOS:   Vision framework (VNRecognizeTextRequest, recognition level 0
-             = accurate). Loaded via objc and Quartz bindings.
-  * Neither requires Tesseract.
+Returns     : "OCR text from (x,y WxH):" and the text, or "OCR returned no
+              text for the specified region."
+OS          : A different OCR engine per platform, neither needing
+              Tesseract:
+  * Windows: winocr (Windows.Media.Ocr, built into Windows 10 / 11)
+  * macOS:   the Vision framework (VNRecognizeTextRequest, accurate level)
 
 --------------------------------------------------------------------------------
-4.15  find_image_on_screen
+5.16  find_image_on_screen
 --------------------------------------------------------------------------------
-Description : Locate a reference image file on the screen using template
+Description : Locate a reference image file on the screen by template
               matching.
-Inputs      : image_path (string — absolute path to a PNG/JPG file)
-              confidence (number, 0.0–1.0, default 0.8)
-Returns     : Region location, screen-space center, AND image-space center
-              (so the model can pass the image-space center to mouse_click)
-OS          : Identical via pyautogui.locateOnScreen — but requires
-              `opencv-python` for confidence-based matching. Without
-              opencv-python, only exact-match works.
+Inputs      : image_path (string, required)
+              confidence (number 0.0–1.0, default 0.8)
+Returns     : The matched region, its centre in screen coordinates and its
+              centre in image coordinates (the pair to pass to mouse_click)
+OS          : pyautogui.locateOnScreen on both platforms; matching by
+              confidence needs opencv-python.
 
 --------------------------------------------------------------------------------
-4.16  find_element  (Gemini-only)
+5.17  find_element  (Google provider only)
 --------------------------------------------------------------------------------
-Description : Locate a UI element on the most recent screenshot using
-              Gemini's native spatial pointing API. Filtered out of the
-              tool list for non-Gemini providers via _get_tools().
-Inputs      : description (string — natural language, e.g. "the X close
-                            button in the top-right corner of the Notepad++
-                            window")
-              display (integer, optional — CRITICAL for multi-display setups
-                       so the cached image lookup hits the right display)
-Returns     : "Found '<label>' at pixel (px, py) in the WxH <display N>.
-              Call mouse_click(x=px, y=py, display=N) to click on it."
-Provider    : Gemini only
-OS          : Identical on Windows / macOS
+Description : Locate a UI element on a captured screenshot from a
+              natural-language description, using Gemini's pointing
+              capability.
+Inputs      : description (string, required)
+              display (integer, optional — on a multi-display machine, the
+                       display whose screenshot to search)
+Returns     : "Found '<label>' at pixel (px, py) in the WxH <which capture>.
+              Call mouse_click(x=px, y=py[, display=N]) to click on it."
+Provider    : Google only. It is removed from the tool list for every other
+              provider, and a stray call is refused in words. SelfBot never
+              offers it.
+Model       : The question is put to the run's own Gemini model at
+              temperature 0.
 Implementation:
-              myagent/gemini_mixin.py:do_gemini_find_element. Uses Google's
-              documented OFFICIAL pointing prompt format:
+              do_gemini_find_element sends the cached screenshot with
+              Google's documented pointing prompt, word for word:
                 "Point to the X. The answer should follow the json format:
-                 [{\"point\": <point>, \"label\": <label1>}, ...]. The points
+                 [{"point": <point>, "label": <label1>}, ...]. The points
                  are in [y, x] format normalized to 0-1000."
-              Using the exact official phrasing is essential — the trained
-              spatial pointing capability only activates with that prompt.
-              Custom prompts produce hallucinated coordinates.
-              Parses both the official array shape and a single-object
-              fallback. Calls gemini_client.models.generate_content() with
-              temperature=0.0 and the cached image bytes from
-              _display_images[display]. Converts [0, 1000] to image pixels
-              internally and tells the model to call mouse_click with those
-              pixel values.
-Notes       : Older Gemini models (e.g. gemini-2.5-pro) have weaker spatial
-              perception and may misidentify small UI elements. The Weak
-              Combo Warning (Section 6) flags gemini-2.x models when desktop
-              tools are enabled. gemini-3.1-pro-preview is significantly
-              more accurate.
+              The code notes that only this phrasing triggers the trained
+              pointing behaviour. It accepts the documented array and a
+              single object, converts the 0–1000 answer to image pixels,
+              and needs a screenshot to have been taken first.
+
+--------------------------------------------------------------------------------
+5.18  view_image
+--------------------------------------------------------------------------------
+Description : Read an image FILE into the conversation as a picture — a
+              photo, a scan, a saved screenshot, a chart.
+Inputs      : path (string, required)
+Returns     : Text and an image block: "Image file — <name>, <format> WxH
+              pixels[, shown at wxh], N bytes", with a reminder that the
+              picture is not the screen.
+Formats     : JPEG, PNG, GIF, BMP, WebP, TIFF. A file over 100 MB is
+              refused before it is decoded.
+Behaviour   : EXIF orientation is applied. The picture is resized — never
+              enlarged — to the provider's image cap (Section 5.3) and sent
+              as PNG, or as JPEG (quality 85) when the PNG would exceed
+              1.2 MB. A 16- or 32-bit grey picture is scaled to 8 bits for
+              the copy that is sent.
+Parallel    : Yes
+Notes       : Not a click surface: it reads and writes none of the
+              screenshot state above.
+
+--------------------------------------------------------------------------------
+5.19  edit_image
+--------------------------------------------------------------------------------
+Description : Edit an image FILE with Pillow, as a list of steps applied in
+              order — the alternative to driving an image editor with
+              clicks.
+Inputs      : path (string, required)
+              operations (array, required — each an object with "op" and
+                          that op's fields):
+                rotate        degrees (CLOCKWISE; multiples of 90 are exact)
+                flip          direction ("horizontal" / "vertical")
+                crop          left, top, right, bottom
+                resize        width and / or height (one alone keeps the
+                              proportions)
+                grayscale     —
+                brightness, contrast, saturation, sharpness
+                              factor (1 = unchanged; 0 to 10)
+                blur          radius (0.1 to 100)
+                auto_contrast —
+                text          text, position (one of nine) or x and y,
+                              margin, size, color, outline, outline_width,
+                              background, font
+              save_path (string, optional — another name or format; the
+                         extension decides: .jpg .png .webp .bmp .gif .tif)
+              overwrite (boolean, default false)
+Returns     : The result as a picture, the way view_image returns one, with
+              a summary: where it was saved, its format and size, and what
+              each step did. A refused edit reads "edit_image error: ...
+              Nothing was written."
+Behaviour   : * The source is left unchanged unless overwrite is true: the
+                result is saved beside it as <name>_edited.<ext>, or at
+                save_path (refused if that file exists).
+              * Every step is checked before anything is written; one bad
+                step refuses the whole edit.
+              * Crop, resize and text numbers are pixels of the FULL-size
+                image as it stands at that step, not of the preview.
+              * A rotation that is not a multiple of 90 grows the canvas;
+                the new corners are white for an opaque picture, and
+                transparent for one with an alpha channel when the result
+                is PNG, WebP, TIFF or GIF.
+              * A phone photo's EXIF orientation is applied first; its
+                other EXIF details and colour profile are kept where the
+                format and colour family allow.
+              * A multi-frame file is refused.
+Parallel    : No (it writes). No confirmation, as write_file has none.
+Notes       : The full rules for transparency, deep grey pictures and each
+              file format are in docs/edit-image-tool-2026-12-11.md.
 
 
 ================================================================================
-SECTION 5 — BROWSER TOOLS (Browser checkbox required)
+SECTION 6 — BROWSER TOOLS (Browser checkbox required)
 ================================================================================
 
-The eleven browser tools live in BROWSER_TOOLS in myagent/constants.py.
-Implementation lives in myagent/browser_mixin.py and uses Playwright's CDP
-(Chrome DevTools Protocol) connection to a system-installed Chrome or Edge
-browser. NO `playwright install` is required because the bundled browser
+The twelve browser tools are BROWSER_TOOLS in myagent/constants.py,
+implemented in myagent/browser_mixin.py. They drive a system-installed
+Chromium-family browser through Playwright's CDP (Chrome DevTools Protocol)
+connection; no `playwright install` is needed, because the bundled browser
 binaries are not used.
 
-Connection lifecycle (`_ensure_browser`):
-  1. Probe port 9222 for an existing CDP-enabled browser
-  2. If not found, launch Chrome/Edge with --remote-debugging-port=9222 and
-     a separate temp --user-data-dir to avoid conflicts with the user's
-     normal browser session
-  3. Wait up to 15 seconds for the debug port to open
-  4. Connect Playwright via CDP and reuse the first open tab as the active page
-  5. If the connection dies between tool calls, the next tool call
-     auto-reconnects
+Connection lifecycle (_ensure_browser):
+  1. If a browser is already listening on 127.0.0.1:9222, connect to it.
+  2. Otherwise launch the first browser found (table below) with
+     --remote-debugging-port=9222 and its own persistent --user-data-dir, so
+     logins made in the automation browser survive from run to run and the
+     user's everyday browser profile is left alone.
+  3. Wait up to 15 seconds for the port to open.
+  4. Connect Playwright over CDP and use the first open tab as the page.
+  5. If the connection has died between calls, the next call reconnects.
 
 OS differences:
-  * Windows: launches Microsoft Edge by default. Can also launch Chrome.
-             Common install paths checked:
-             "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
-             "C:\Program Files\Google\Chrome\Application\chrome.exe"
-  * macOS:   launches Google Chrome by default. Can also launch Edge.
-             Common install paths checked:
-             "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-             "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"
+
+  Platform | Browsers tried, in order   | Automation profile folder
+  ---------|----------------------------|--------------------------------------
+  Windows  | Google Chrome, then        | %TEMP%\myagent_browser_debug
+           | Microsoft Edge             |
+  macOS    | Brave, then Google Chrome, | ~/Library/Application Support/
+           | then Microsoft Edge        |   MyAgent/browser_profile
 
 Browser tool inventory:
 
-  browser_open          Connect or launch a browser, navigate to a URL
-  browser_navigate      Navigate the current page to a new URL
-  browser_click         Click an element by CSS selector or visible text
-  browser_fill          Fill a form field instantly (no per-character typing)
-  browser_get_text      Read the page or element text (truncated to 20 KB)
-  browser_run_js        Execute JavaScript on the page; supports `return`
-                        statements for value extraction
-  browser_screenshot    Take a visual screenshot (max 1280 px wide)
-  browser_close         Disconnect the Playwright connection (browser stays
-                        open with all tabs intact)
-  browser_wait_for      Wait for an element to appear via page.wait_for_selector
-  browser_select        Select an option from a <select> by value or label
-  browser_get_elements  Get tag, text, attributes, visibility, and bounding
-                        rect for elements matching a CSS selector
-                        (default limit: 10)
+  browser_open          url — connect or launch, then load the URL. If the
+                        current tab is not blank, a new tab is opened for it.
+  browser_navigate      url — load a URL in the current tab.
+  browser_click         selector or text — click an element by CSS selector,
+                        or the first element containing the visible text.
+  browser_download      save_path, selector or text, timeout_s (default 60,
+                        5–600) — click a download trigger and save the file.
+                        A folder as save_path keeps the site's own file name
+                        and never overwrites ("statement (2).pdf"); a file
+                        path saves to exactly that path.
+  browser_fill          selector, value — fill a form field at once.
+  browser_get_text      selector (optional) — the element's text, or the
+                        whole page's; truncated at 20,000 characters.
+  browser_run_js        code — run JavaScript in the page; code starting
+                        with "return" is wrapped so the value comes back, as
+                        JSON.
+  browser_screenshot    (none) — the page as a picture, at most 2048 px wide.
+  browser_close         (none) — drop the Playwright connection; the browser
+                        and its tabs stay open.
+  browser_wait_for      selector, timeout (ms, default 10,000) — wait for an
+                        element; returns the first 500 characters of its
+                        text.
+  browser_select        selector, value or label — choose an option of a
+                        <select>.
+  browser_get_elements  selector, limit (default 10) — tag, text, attributes,
+                        visibility and bounding rectangle of each match.
 
-All browser tools work identically across providers (Anthropic / OpenAI /
-Gemini) since they do not depend on any provider-specific image processing.
+Why browser_download exists: a browser attached over CDP names every
+unmanaged download with a random GUID in a temporary folder and shows it as
+failed. The tool arms Playwright's download capture before the click and
+saves the file under a real name.
 
+A page load waits for the DOM (30-second limit); a click, fill or select
+waits up to 5 seconds for its element.
 
-================================================================================
-SECTION 6 — META TOOLS (Meta checkbox required)
-================================================================================
+Providers: the twelve tools behave identically for all six. Only
+browser_screenshot returns a picture, delivered as Section 5.3 describes.
 
-Three tools that let the agent manage its own instruction library, shared
-skills, and launch other agent processes. All three are conditionally added
-to the tool list when the Meta checkbox is enabled in the Instruction Editor.
-None are parallel-safe (they mutate shared state or spawn processes).
+Wording to know: the descriptions the model is sent still speak of "Edge" and
+of "the user's real browser profile". The behaviour is the one described
+here.
 
---------------------------------------------------------------------------------
-6.1  manage_instructions
---------------------------------------------------------------------------------
-Description : List, read, create, update, or delete saved instructions on
-              disk (`agent_instructions.json`). Can read or update the
-              currently-running instruction — changes are saved to disk and
-              take effect the next time it is loaded (the live session is
-              not affected).
-Inputs      : action ("list" / "read" / "create" / "update" / "delete")
-              name (string — required for all except list)
-              text (string — required for create, optional for update)
-              desktop, browser, meta (boolean, optional)
-              provider ("Anthropic" / "OpenAI" / "Gemini", optional)
-              model (string, optional)
-              temperature (number, optional)
-              thinking_enabled (boolean, optional)
-              thinking_effort (string, optional)
-              thinking_budget (integer, optional)
-              thinking_mode (string, optional)
-              skill_modes (object, optional — map of skill names to
-                           "disabled"/"enabled"/"on_demand")
-Returns     : Action-specific text response
-Notes       : The `read` action returns all model parameters. The `update`
-              action accepts the same parameters as optional fields. Skill
-              modes use merge semantics — omitted skills keep their current
-              mode. The `create` action inherits the agent's current
-              provider/model/thinking settings as defaults.
-
---------------------------------------------------------------------------------
-6.2  manage_skills
---------------------------------------------------------------------------------
-Description : List, read, create, update, or delete entries in the shared
-              skills library (`skills.json`).
-Inputs      : action ("list" / "read" / "create" / "update" / "delete")
-              name (string — required for all except list)
-              content (string — skill text)
-              mode ("disabled" / "enabled" / "on_demand")
-Returns     : Action-specific text response
-Notes       : Updates the in-memory skills dict and triggers a thread-safe
-              UI refresh via _post_skill_ui_refresh() so the Skills button
-              label updates immediately.
-
---------------------------------------------------------------------------------
-6.3  run_instruction
---------------------------------------------------------------------------------
-Description : Launch a saved instruction as a separate MyAgent process
-              (fire-and-forget). The child process runs independently and
-              returns immediately.
-Inputs      : name (string — name of the saved instruction)
-              headless (boolean, default true — set false to show the GUI
-                        window)
-Returns     : "Launched <name> (PID <pid>) headless=<bool>"
-OS          : Uses subprocess.Popen with sys.executable and the parent's
-              MyAgent.py path. Works identically on Windows and macOS.
-Notes       : Use manage_instructions(action="list") first to see available
-              names. None of the meta tools are parallel-safe.
+close_chrome.ps1 / close_chrome.sh (repo root) close the automation browser,
+and only it, at the end of a browser instruction.
 
 
 ================================================================================
-SECTION 7 — DYNAMIC TOOLS
+SECTION 7 — EXCEL TOOLS (Excel checkbox required)
+================================================================================
+
+The twelve Excel tools are EXCEL_TOOLS in myagent/constants.py, implemented
+in myagent/excel_mixin.py on xlwings. They drive the RUNNING Excel
+application — the workbook the user has open changes on screen, formulas
+recalculate and existing VBA macros can run. They are not a file-level .xlsx
+editor. Every tool but excel_open takes an optional `workbook` (default: the
+active workbook), and those that act on one sheet an optional `sheet`
+(default: the active sheet); the lists below give the other inputs.
+
+  excel_open           path, create, password, write_res_password,
+                       ignore_read_only_recommended
+                       Attach to the running Excel, or launch it, optionally
+                       opening or creating a workbook. Reports the open
+                       workbooks, their sheets and the active sheet's used
+                       range. Called first.
+  excel_read           range, formulas, max_cells (default 4,000)
+                       A range as a table labelled with the real row numbers
+                       and column letters; values, or formula text with
+                       formulas=true.
+  excel_write          start_cell (required), values (required — a 2D array
+                       of strings)
+                       Each cell exactly as it would be typed: "42" a
+                       number, "2026-08-01" a date, "=SUM(B2:B9)" a live
+                       formula. A small write returns the recalculated
+                       result.
+  excel_format         range (required), bold, italic, font_size,
+                       font_color, fill_color, number_format, column_width,
+                       autofit
+  excel_sheet          action (required: list / add / rename / delete /
+                       activate / clear / move), name, new_name, before,
+                       after
+  excel_table          action (required: list / create / update /
+                       convert_to_range), name, range, new_name, style,
+                       banded_rows, banded_columns, first_column,
+                       last_column, total_row, filter_buttons
+                       The named "Format as Table" ranges; list gives each
+                       column's letter and header.
+  excel_freeze_panes   rows, columns
+                       Freeze the top rows and / or left columns; 0 and 0
+                       unfreezes; with neither, reports the sheet's panes.
+  excel_zoom           percent (a whole number, 10–400)
+                       Set a sheet's zoom; without percent, report it.
+  excel_find           text (required), max_results (default 50)
+                       Text (case-insensitive substring) or a number (exact)
+                       in one sheet or every sheet.
+  excel_run_macro      macro (required), args
+                       Run an existing VBA macro; it cannot create VBA.
+  excel_save           path
+                       Save, or Save As when path is given.
+  excel_close          save (default true), quit_app
+                       Close a workbook. quit_app quits Excel only when no
+                       other workbook remains open.
+
+Guard rails, because the tools may be attached to the user's own Excel:
+  * excel_close without a workbook refuses while several are open.
+  * A workbook is matched by its exact name; a different extension never
+    matches, and a file whose name is already open from another path is
+    refused.
+  * Every write is verified against a read-back, because a long-running
+    Excel can silently discard writes.
+  * A file opened read-only is reported at once, not at the first save.
+  * A table's name and a new sheet's name are checked against Excel's rules
+    before anything is created.
+  * Panes are frozen and zoom is set through the workbook's own window,
+    never the application's active one; a freeze over hidden rows is
+    refused.
+  * A sheet move is checked by reading the whole tab order back.
+  * Nothing is cached between calls; every call re-attaches.
+
+OS differences:
+  * Windows: xlwings drives Excel over COM. Nothing beyond xlwings is needed.
+  * macOS:   xlwings drives Excel through AppleScript. Excel for Mac must be
+             activated, and the first use needs the Automation permission.
+             excel_run_macro reports a macro as "dispatched" (AppleScript
+             cannot tell a missing macro from one that returned nothing).
+             An unattended Mac also needs Excel's start-screen gallery
+             switched off, or the first call never returns.
+  * The layout tools of 2026-11-18 (excel_table, excel_freeze_panes,
+    excel_zoom, a sheet's position) were verified on Windows; their macOS
+    paths have not been run.
+
+Providers: identical for all six. Cells travel as strings, which sidesteps
+differences in the providers' JSON-schema handling.
+
+The full contract is README.md, "Excel live-workbook integration".
+
+
+================================================================================
+SECTION 8 — PHYSICAL TOOLS (Physical checkbox required)
+================================================================================
+
+Two tools in PHYSICAL_TOOLS (myagent/constants.py), implemented in
+myagent/physical_mixin.py: senses for the room the computer is in. They have
+a checkbox of their own, apart from Desktop, because a camera sees the room
+and whoever is in it. Each tool is offered only when its own package is
+installed.
+
+--------------------------------------------------------------------------------
+8.1  camera_capture
+--------------------------------------------------------------------------------
+Description : Take a still photo with a camera attached to the computer and
+              return it to the model as a picture.
+Inputs      : camera (integer, optional — index; default 0)
+              delay_seconds (number, optional — 0 to 600; wait, THEN take
+                             the photo)
+              save_path (string, optional — also keep the full-resolution
+                         frame as .jpg or .png; never overwrites)
+Returns     : Text and an image block (JPEG), delivered as a screenshot is
+              (Section 5.3) but introduced as a photo, not a click surface.
+Needs       : opencv-python
+Behaviour   : * The camera is opened, read and released inside the one call;
+                1920x1080 is requested and the driver answers with its
+                nearest mode.
+              * Frames are read until auto-exposure has held still for
+                0.75 s, for at most 4 s.
+              * The whole grab has a 25-second ceiling; STOP ends it.
+              * The picture is sized to the provider's image cap; save_path
+                keeps the full frame.
+              * An almost-black photo comes back with a warning naming the
+                likely cause (a closed shutter or lens cover).
+              * delay_seconds is a self-timer and the way to pace a
+                monitoring loop: one call is one wait and one photo.
+OS          :
+  * Windows: OpenCV's Media Foundation backend first, DirectShow second.
+  * macOS:   AVFoundation. The first call asks for camera permission and
+             waits up to 60 s for the answer.
+Model       : A text-only model cannot see the photo; with Physical on and
+              Desktop off, such a model gets a note at run start (Section
+              14).
+
+--------------------------------------------------------------------------------
+8.2  microphone_listen
+--------------------------------------------------------------------------------
+Description : Record through the microphone for a number of seconds and
+              return what was said, as text.
+Inputs      : seconds (number, optional — default 5, at most 600)
+Returns     : The transcript. Silence is reported as silence and is sent to
+              no transcription service.
+Needs       : sounddevice, and the API key of the transcription provider
+Provider    : The transcript is made by the provider and model chosen in
+              Voice Setup (OpenAI, xAI or Google) — NOT by the run's own
+              provider. This holds for an Anthropic or Ollama run, and for
+              SelfBot.
+Notes       : Listening is itself the wait: a watch-and-listen loop
+              alternates camera_capture and microphone_listen with no sleep
+              command. STOP ends the listening. The transcription's cost is
+              an estimate reported in the result, outside the run's token
+              accounting (conversation_cost adds it up).
+
+
+================================================================================
+SECTION 9 — MAIL TOOLS (Gmail / IMAP / Outlook checkboxes)
+================================================================================
+
+Three families of sixteen tools with the same shape, each behind a checkbox
+of its own: gmail_* (GOOGLE_TOOLS, myagent/gmail_mixin.py), proton_*
+(PROTON_TOOLS, myagent/protonmail_mixin.py — the IMAP checkbox) and
+outlook_* (OUTLOOK_TOOLS, myagent/outlook_mixin.py). They are native tools,
+not MCP servers.
+
+Every tool takes `account`, whose allowed values are filled in at run time
+from that family's accounts.json — multi-account work is one parameter.
+
+--------------------------------------------------------------------------------
+9.1  The sixteen tools of each family
+--------------------------------------------------------------------------------
+Each name below exists three times: gmail_<name>, proton_<name> and
+outlook_<name>.
+
+  Name            | What it does                              | Confirms
+  ----------------|-------------------------------------------|---------
+  search          | Find messages                             | No
+  read            | One message: headers, body, attachments   | No
+  get_attachment  | Save one attachment to a local file       | No
+  send            | Send a new message                        | Yes
+  reply           | Reply inside the original's thread        | Yes
+  create_draft    | Create a draft; nothing is sent           | No
+  list_drafts     | List recent drafts                        | No
+  send_draft      | Send an existing draft                    | Yes
+  trash           | Move messages to the trash (recoverable)  | Yes
+  untrash         | Restore messages from the trash           | No
+  list_labels     | List labels / folders / categories        | No
+  create_label    | Create one                                | No
+  delete_label    | Delete one                                | Yes
+  modify_labels   | Add or remove labels on messages          | (see 9.3)
+  mark_read       | Mark messages read or unread              | No
+  list_threads    | List conversations                        | No
+
+Shared behaviour:
+  * read returns the body as text (default), html or both, each cut at
+    50,000 characters, plus the attachments' metadata.
+  * send, reply and create_draft take to, subject, body, an optional
+    body_html, cc, bcc and attachments (a list of file paths).
+  * get_attachment refuses to overwrite an existing file unless
+    overwrite=true.
+  * Nothing is deleted for good: trash is a recoverable move in all three.
+
+--------------------------------------------------------------------------------
+9.2  What differs between the families
+--------------------------------------------------------------------------------
+                 | gmail_*           | proton_* (IMAP)    | outlook_*
+  ---------------|-------------------|--------------------|-------------------
+  Transport      | Google API client | stdlib IMAP + SMTP | Microsoft Graph
+  Sign-in        | OAuth, in the     | Per-account        | MSAL OAuth, in
+                 | browser, once     | password in the    | the browser, once
+                 |                   | config file        |
+  Config folder  | ~/.config/        | ~/.config/         | ~/.config/
+                 |  myagent-google   |  myagent-protonmail|  myagent-msmail
+  A message is   | message_id        | folder + uid       | message_id
+  Search syntax  | Gmail queries     | IMAP SEARCH keys   | Graph $search;
+                 | (from:, is:unread)| (SUBJECT "x")      | none = most recent
+  "Labels" are   | Labels, by ID     | IMAP folders;      | Categories, by
+                 |                   | Labels/x is a tag  | display NAME
+  Trash is       | Gmail's Trash     | A move to Trash    | A move to Deleted
+                 |                   |                    | Items (new id)
+  Attachments    | about 20 MB       | about 20 MB        | about 3 MB
+  (combined)     |                   |                    |
+  HTML body      | Sent beside the   | Sent beside the    | Sent INSTEAD of
+                 | plain text        | plain text         | the plain text
+
+Notes:
+  * Gmail: the OAuth scope is gmail.modify only, so a permanent delete is
+    impossible by scope.
+  * IMAP: the proton_* tools work with Proton Mail through Proton Bridge
+    (which must be running) and with any other IMAP / SMTP account — hence
+    the checkbox's label. UIDs are per folder, and a move gives a message a
+    new UID. Search tokens should be wrapped in an IMAP key: a bare token
+    works on Bridge but is an error on a dovecot server.
+  * Outlook: trashing returns the messages' new ids (moved_ids), which are
+    what outlook_untrash takes. Only file attachments can be downloaded.
+  * The first Gmail or Outlook call for an account opens a browser sign-in
+    and waits at most 5 minutes; a headless run refuses it, since nobody
+    could complete it.
+
+--------------------------------------------------------------------------------
+9.3  Confirmations
+--------------------------------------------------------------------------------
+The five "Yes" rows above — send, reply, send_draft, trash, delete_label —
+open a confirmation dialog in each family (fifteen tools in all). So does a
+gmail_modify_labels that adds TRASH or SPAM, and a proton_modify_labels into
+Trash or Spam. Each can be bypassed per instruction in the Safety dialog; a
+bypass writes a ⚠ line. The dialogs appear in headless runs too: Section 12
+has the rules for a run nobody is watching.
+
+--------------------------------------------------------------------------------
+9.4  Parameters, by tool
+--------------------------------------------------------------------------------
+Every tool also takes account (required). (r) marks a required parameter.
+
+  search          gmail:   q (r), max_results (default 25, at most 500)
+                  proton:  q (r), folder (default INBOX), max_results
+                           (default 25, at most 500)
+                  outlook: q (optional), max_results (default 25, at most
+                           250)
+  read            gmail:   message_id (r), format (text / html / both)
+                  proton:  uid (r), folder (default INBOX), format
+                  outlook: message_id (r), format
+  get_attachment  gmail:   message_id (r), attachment_id (r), save_to (r),
+                           overwrite
+                  proton:  uid (r), folder, attachment_id (r — "part:N"),
+                           save_to (r), overwrite
+                  outlook: message_id (r), attachment_id (r), save_to (r),
+                           overwrite
+  send            all:     to (r), subject (r), body (r), body_html, cc,
+                           bcc, attachments
+  reply           gmail:   message_id (r), body (r), body_html, to, cc,
+                           bcc, attachments
+                  proton:  uid (r), folder (default INBOX), body (r),
+                           body_html, to, cc, bcc, attachments
+                  outlook: message_id (r), body (r), body_html, to, cc,
+                           bcc, attachments
+  create_draft    all:     to (r), subject (r), body (r), body_html, cc,
+                           bcc, attachments
+  list_drafts     gmail:   max_results (default 25, at most 100)
+                  proton:  max_results (default 25, at most 500)
+                  outlook: max_results (default 25, at most 100)
+  send_draft      gmail:   draft_id (r)
+                  proton:  uid (r — in the Drafts folder)
+                  outlook: draft_id (r)
+  trash           gmail:   message_ids (r)
+                  proton:  uids (r), folder (default INBOX; one source
+                           folder per call)
+                  outlook: message_ids (r)
+  untrash         gmail:   message_ids (r)
+                  proton:  uids (r — in Trash), to_folder (default INBOX)
+                  outlook: message_ids (r — as they are in Deleted Items)
+  list_labels     all:     (nothing more)
+  create_label    gmail:   name (r), label_list_visibility,
+                           message_list_visibility
+                  proton:  name (r), parent ("Labels", the default;
+                           "Folders"; or "" for a top-level folder)
+                  outlook: name (r), color (preset0..preset24 or "none")
+  delete_label    gmail:   label_id (r)
+                  proton:  name (r — the full folder path)
+                  outlook: label_id (r)
+  modify_labels   gmail:   message_ids (r), add_labels, remove_labels
+                           (label IDs)
+                  proton:  uids (r), add_to (r — the destination folder),
+                           folder (default INBOX)
+                  outlook: message_ids (r), add_labels, remove_labels
+                           (category NAMES)
+  mark_read       gmail:   message_ids (r), read
+                  proton:  uids (r), folder (default INBOX), read
+                  outlook: message_ids (r), read
+  list_threads    gmail:   q (r), max_results (default 25, at most 500)
+                  proton:  q (r), folder (default INBOX), max_results
+                           (default 25, at most 200)
+                  outlook: q (optional), max_results (default 25, at most
+                           250)
+
+Providers: identical for all six. OS: no platform-specific tool behaviour;
+the config folders are the same paths on both.
+
+
+================================================================================
+SECTION 10 — META TOOLS (Meta checkbox required)
+================================================================================
+
+Six tools in META_TOOLS (myagent/constants.py) that let a run manage the
+instruction library, the skills, the memories and the named system prompts,
+launch other runs and change its own model. They are MyAgent's; SelfBot's
+Meta checkbox offers a different pair (Section 17).
+
+--------------------------------------------------------------------------------
+10.1  manage_instructions
+--------------------------------------------------------------------------------
+Description : List, read, create, update or delete saved instructions.
+Inputs      : action ("list" / "read" / "create" / "update" / "delete",
+                      required)
+              name (string — required for all but list)
+              text (string — required for create)
+              Tool toggles (booleans): desktop, browser, excel, physical,
+                  meta, mcp, google, proton, outlook; conversational
+              Agent Request settings (booleans): dictation_auto_send,
+                  announce_request, hands_free
+              memory (boolean), memory_name (string)
+              system_prompt (string — a named prompt, or "default")
+              notes (string — never sent to the model)
+              Model settings: provider (one of the six), model, temperature,
+                  thinking_enabled, thinking_effort, thinking_budget,
+                  thinking_mode, text_verbosity, fast_mode
+              upgrade_target (object: model, level, fast)
+              blocked_tools (array of tool names — Section 12)
+              skill_modes (object: skill name -> "disabled" / "enabled" /
+                           "on_demand")
+              section (string — where to file it in the Instructions list)
+Returns     : Action-specific text. read returns every stored setting.
+Notes       : * It can read and update the instruction that is running;
+                changes are saved to disk and take effect the next time the
+                instruction is loaded, never in the live run.
+              * create stores the model settings the call names and the
+                calling run's for those it leaves out, and its reply says
+                which were which. A provider other than the run's needs a
+                model with it.
+              * On update, skill_modes changes only the skills listed, and
+                blocked_tools replaces the whole list.
+              * delete asks no confirmation: an unattended run has nobody to
+                answer one.
+
+--------------------------------------------------------------------------------
+10.2  manage_skills
+--------------------------------------------------------------------------------
+Description : Manage the shared skills library — one folder per skill
+              holding a SKILL.md — and the resource files a skill's folder
+              may carry beside it.
+Inputs      : action ("list" / "read" / "create" / "update" / "delete" /
+                      "list_files" / "read_file" / "write_file" /
+                      "delete_file", required)
+              name (string — required for all but list; on create it must
+                    be kebab-case, at most 64 characters)
+              content (string — the skill text)
+              description (string — what the skill does and when to use it)
+              mode ("disabled" / "enabled" / "on_demand"; default disabled
+                    on create)
+              section (string — where to file it in the Skills Manager)
+              file_path (string — a RELATIVE path inside the skill's folder,
+                         for the three file actions)
+              file_content (string — for write_file)
+Returns     : Action-specific text
+Notes       : * A change that the system prompt carries reaches it at the
+                next run; get_skill always returns the current text.
+              * File paths are confined to the skill's folder: no absolute
+                path, no "..", never the SKILL.md itself.
+              * SelfBot has a tool of the same name over the same store,
+                without the section parameter.
+
+--------------------------------------------------------------------------------
+10.3  manage_memories
+--------------------------------------------------------------------------------
+Description : Look at and add to the memories — what an instruction's runs
+              remember from one run to the next.
+Inputs      : action ("list" / "read" / "remember" / "edit" / "copy",
+                      required)
+              name (string — "shared" or a memory's name; omitted, the
+                    memory this run woke with)
+              text (string — for remember: one or two sentences)
+              content (string — for edit: the whole memory)
+              new_name (string — for copy)
+Returns     : Action-specific text
+Notes       : It cannot delete a memory or return one to an earlier state;
+              those are the owner's, in the Memories window. A change is
+              saved at once but is part of a run's prompt only from the next
+              run. Not offered by SelfBot.
+
+--------------------------------------------------------------------------------
+10.4  manage_system_prompts
+--------------------------------------------------------------------------------
+Description : List, read, create, update, copy and delete the named system
+              prompts an instruction can be sent in place of the built-in
+              one.
+Inputs      : action ("list" / "read" / "create" / "update" / "copy" /
+                      "delete", required)
+              name (string — a prompt's name, or "default" for the built-in
+                    one)
+              content (string — for create and update)
+              new_name (string — for copy)
+Returns     : Action-specific text
+Notes       : The built-in prompt can be read and copied, never changed or
+              deleted. The text a prompt had before an update or a delete is
+              kept on disk. A change reaches the next run of each
+              instruction that names the prompt. Not offered by SelfBot.
+
+--------------------------------------------------------------------------------
+10.5  run_instruction
+--------------------------------------------------------------------------------
+Description : Launch a saved instruction as a separate MyAgent process.
+Inputs      : name (string, required)
+              headless (boolean, default true — no window)
+              wait (boolean, default false)
+              timeout_seconds (integer, default 600 — with wait)
+              extra_text (string — appended to the child's instruction for
+                          this run, as an ADDITIONAL TASK CONTEXT block)
+              prepend_text (string — put in front of the child's instruction
+                            for this run)
+              show_window (boolean — keep a headless child's window on
+                           screen)
+              answers (array of strings — replies to the child's Agent
+                       Requests, in order)
+Returns     : Without wait: confirmation that the child was launched. With
+              wait: the child's final report (cut at 20,000 characters), or
+              an error if the time ran out, in which case the child is
+              terminated.
+Parallel    : Yes — several calls in ONE assistant turn run concurrently,
+              waited ones included, so the total wait is the slowest child.
+Notes       : * The child is the same interpreter running MyAgent.py; a
+                waited child writes a JSON result file that the parent reads.
+              * When `answers` runs out, the child's next question gets the
+                empty reply, which stops it cleanly. A child given `answers`
+                is also launched with --confirm-wait 0: an action of its
+                that needs a person's approval is refused at once.
+              * Without `answers`, a child's question opens a dialog on this
+                machine and waits for a person.
+              * The saved instruction on disk is never changed by extra_text
+                or prepend_text.
+
+--------------------------------------------------------------------------------
+10.6  upgrade_model
+--------------------------------------------------------------------------------
+Description : Move this run to the instruction's upgrade model — a model of
+              the same provider, named in Model Setup — for the rest of the
+              run. It does what ticking the Upgrade box in an Agent Request
+              dialog does.
+Inputs      : (none)
+Returns     : Which model the run moved to, or why nothing changed (no
+              upgrade model set, already on it, already upgraded).
+Provider    : All six; the upgrade stays within the run's provider.
+Notes       : A run upgrades once. Nothing is written to the saved
+              instruction. Not offered by the Claude Code MCP server.
+
+
+================================================================================
+SECTION 11 — DYNAMIC TOOLS
 ================================================================================
 
 --------------------------------------------------------------------------------
-7.1  get_skill
+11.1  get_skill
 --------------------------------------------------------------------------------
 Description : Retrieve the full content of an on-demand skill by name.
-Inputs      : skill_name (string — constrained via enum to the list of
-                          on-demand skills)
-Returns     : The skill's content text, or an error if not found
-Provider    : All providers
-OS          : Identical
-Parallel    : Yes (parallel-safe)
-Conditional : Only added to the tool list when at least one skill has mode
-              "on_demand". The enum is dynamically generated from the
-              current on-demand skill names. If no on-demand skills exist,
-              this tool is not sent to the API.
-Skills modes:
-  * disabled  — Skill exists in skills.json but is not used
-  * enabled   — Skill content is appended to the system prompt on every
-                API call as `## Skill: <name>` sections
-  * on_demand — Skill name is listed in the system prompt; content is
-                fetched via get_skill when needed (saves prompt tokens for
-                large skill libraries)
+Inputs      : skill_name (string, required — an enum of the on-demand
+                          skills' names)
+Returns     : The skill's text, or an error if no skill of that name is on
+              demand
+Provider    : All six
+Parallel    : Yes
+Conditional : Added only when at least one skill is on demand.
+Per run     : The list of names the tool offers is fixed when a run starts
+              (in SelfBot, when a reply starts), like the system prompt that
+              lists them: the tool list heads the provider's prompt cache,
+              and changing it mid-run rewrites the cache. The lookup itself
+              reads the live skills, so a skill switched to on-demand during
+              a run is still returned when asked for by name.
+Skill modes :
+  * disabled  — kept, not used
+  * enabled   — its text is part of the system prompt on every call
+  * on_demand — its name and description are listed in the system prompt,
+                and the text is fetched with get_skill when needed
+
+--------------------------------------------------------------------------------
+11.2  MCP tools (MCP checkbox required)
+--------------------------------------------------------------------------------
+Description : Every tool of every connected Model Context Protocol server,
+              passed through the same loop as the native tools
+              (myagent/mcp_mixin.py).
+Names       : <server>__<tool> (a double underscore)
+Config      : mcp_servers.json at the repo root, under a top-level "servers"
+              key; a server whose name starts with "_" is disabled.
+Returns     : The server's result as text (an image result appears as a byte
+              count).
+Provider    : All six. Every connected server's catalogue rides along on
+              each call, which matters most under Ollama's capped context.
+Notes       : * Servers connect in the background after the window opens; a
+                run that offers MCP tools waits for them first.
+              * A call may take up to 120 seconds; STOP or the limit cancels
+                it.
+              * The checkbox gates only whether the tools are offered.
+              * Needs the `mcp` package.
 
 
 ================================================================================
-SECTION 8 — PROVIDER-SPECIFIC BEHAVIOUR SUMMARY
+SECTION 12 — SAFETY: BLOCKED COMMANDS, CONFIRMATIONS, THE BLOCKLIST
 ================================================================================
 
 --------------------------------------------------------------------------------
-8.1  Anthropic
+12.1  run_command's two tiers
 --------------------------------------------------------------------------------
-SDK              : `anthropic` package
-Endpoint         : client.beta.messages.stream() with beta headers:
-                   - web-search-2025-03-05
-                   - code-execution-2025-08-25
-                   - files-api-2025-04-14
-Server-side tools: web_search_20250305, code_execution_20250825
-Web/fetch tools  : Stripped from local TOOLS list (replaced by server-side)
+Every command is checked against two lists of regular expressions
+(COMMAND_BLOCKED and COMMAND_CONFIRM in myagent/constants.py), a different
+pair per platform. As of this commit:
+
+  Platform | Blocked | Confirm | Shaped for
+  ---------|---------|---------|-----------
+  Windows  | 17      | 39      | PowerShell
+  macOS    | 11      | 22      | bash / Unix
+
+  * Tier 1 — hard-blocked, never run:
+      Windows: Format-Volume, Stop-Computer, Restart-Computer,
+               Set-ExecutionPolicy, reg delete, registry deletes under HKLM
+               / HKCU, shutdown (any switch but /a), bcdedit, diskpart, ...
+      macOS:   sudo rm -rf /, mkfs, dd of=/dev/, shutdown, reboot,
+               diskutil eraseDisk, csrutil disable, ...
+  * Tier 2 — confirmation required (a Yes / No dialog):
+      Windows: Remove-Item, del, rm, Move-Item, Rename-Item, Set-Content,
+               Out-File, Stop-Process, taskkill, Invoke-Expression,
+               Start-Process, -Recurse, -Force, the cmdlets' built-in
+               aliases at command position (ri, mi, sc, ...), and reads of
+               the credential vault (keyring, cmdkey, vaultcmd, ...)
+      macOS:   rm, mv, kill, chmod, chown, sudo, curl -o, wget, launchctl,
+               defaults write, brew / pip / npm install, open -a, diskutil,
+               and reads of the Keychain (keyring, security find-...)
+
+A command is confirmed when ANY confirm pattern it matches is still ticked.
+
+Per-instruction bypass: the Safety button in the Instruction Editor lists the
+confirm patterns — and the mail tools that confirm — as checkboxes. An
+unticked entry is bypassed: the action runs without a dialog and a
+"⚠ Confirm bypassed" line is written, whatever the Activity setting.
+Blocked patterns cannot be bypassed.
+
+--------------------------------------------------------------------------------
+12.2  A confirmation nobody answers
+--------------------------------------------------------------------------------
+  * A run at its window: the dialog waits for the user, with no limit.
+  * An unattended run (--headless, or any run with --result-file): the
+    dialog waits 300 seconds, then the action is REFUSED. The dialog says
+    which run is asking and counts down; a key or a click restarts the
+    count.
+  * --confirm-wait SECONDS|forever sets the limit for one run; 0 means never
+    ask — refuse at once.
+  * After one confirmation has gone unanswered, the same run's later ones
+    are refused without a dialog, so a run stalls once, not once per
+    command.
+  * The model is told the truth: that the action needs a person's approval
+    and that nobody approved or refused it — not that the user rejected it.
+
+The Agent Request dialog (user_prompt) is separate and waits in every kind of
+run.
+
+--------------------------------------------------------------------------------
+12.3  blocked_tools — the per-instruction hard blocklist
+--------------------------------------------------------------------------------
+A list of tool names stored with an instruction (set through
+manage_instructions or in the store), enforced twice:
+  1. The names are removed from the assembled tool list, MCP and mail tools
+     included, so the model never sees them.
+  2. A call to a blocked name is refused first, ahead of all routing, with a
+     firm "HARD-BLOCKED" result and a ⚠ line.
+
+It holds whatever the model does, which a prompt directive cannot promise
+and a confirmation dialog cannot in an unattended run. It does NOT cover the
+providers' server-side tools (Section 4), which are appended later and run
+in the provider's infrastructure. SelfBot has no blocklist.
+
+--------------------------------------------------------------------------------
+12.4  Other guards in the dispatch
+--------------------------------------------------------------------------------
+  * A tool of a group whose checkbox is off is refused in words (Desktop,
+    Browser, Excel, Physical and the three mail families each check again at
+    dispatch).
+  * An exception raised inside a tool becomes an error result naming it, so
+    the model can correct the argument and retry; the run goes on.
+  * STOP pressed during a turn leaves the turn's remaining sequential tools
+    unrun; each is answered "[Not run: the user pressed STOP]".
+
+
+================================================================================
+SECTION 13 — PROVIDER-SPECIFIC BEHAVIOUR SUMMARY (tools only)
+================================================================================
+
+Only what bears on tools is listed. Model parameters — thinking, reasoning,
+temperature, verbosity, fast mode — are in README.md, "Providers & model
+controls".
+
+--------------------------------------------------------------------------------
+13.1  Anthropic
+--------------------------------------------------------------------------------
+SDK / endpoint   : `anthropic`; client.beta.messages.stream()
+Server-side tools: web_search, web_fetch, code_execution (Section 4.1)
+Local web pair   : Removed (replaced by the server-side tools)
 Image cap        : 1568 px long edge, 1.15 MP
-Image delivery   : Embedded inside tool_result block
-Coordinate basis : Pixel coordinates (image-space)
-Thinking         : Adaptive (Opus 4.6, Sonnet 4.6) with mode combobox, or
-                   Manual (Sonnet 4.5, Haiku 4.5, Opus 4.5, Sonnet 3.5)
-                   with token-budget combobox. Thinking blocks (and
-                   redacted_thinking blocks with cryptographic signatures)
-                   are preserved during tool-use loops for reasoning
-                   continuity. Stripped from saved chats unless Save
-                   Thinking is enabled.
-Click accuracy   : Excellent across all current models. No known weak combos.
+Image delivery   : Inside the tool result
+Code sandbox     : Declared with or without Desktop
+Tool rejection   : A 400 naming the current server-tool set switches the
+                   session to the fallback set and retries
+find_element     : Not offered
+Model            : Claude Haiku below version 5 gets the fallback server-tool
+                   set
 
 --------------------------------------------------------------------------------
-8.2  OpenAI
+13.2  OpenAI
 --------------------------------------------------------------------------------
-SDK              : `openai` package
-Endpoint         : openai_client.responses.stream() (Responses API)
-Server-side tools: web_search_preview, code_interpreter (with auto container)
-Web/fetch tools  : Stripped from local TOOLS list (replaced by server-side)
-Image cap        : 2048 px long edge, 5 MP (matches OpenAI's actual API limit
-                   — verified by gpt-5.2's code_interpreter PIL inspection)
-Image delivery   : Separate user message AFTER function_call_output items
-Coordinate basis : Pixel coordinates (image-space)
-Reasoning        : * GPT-5.1+: Reasoning combobox (None / Low / Medium /
-                                High / Xhigh for 5.2+/codex-max).
-                                Mini/nano variants cap at High.
-                   * GPT-5.0:  Effort levels (minimal / low / medium / high)
-                   * o1/o3/o4: Effort levels (low / medium / high)
-                   * GPT-5.x-chat-* Instant variants: no reasoning, only
-                                Verbosity (Low / Medium / High)
-                   All gpt-5 family models show a Verbosity combobox that
-                   maps to text.verbosity in the API.
-Temperature      : Hidden for OpenAI reasoning models (API rejects it).
-                   GPT-5.0–5.3 always hide it. GPT-5.4+ shows it only when
-                   reasoning effort is "None". GPT-5.x-chat-* never shows
-                   it (API rejects). Standard models (gpt-4o, gpt-4.1) show
-                   it normally.
-Code interpreter : Stripped automatically when Desktop checkbox is enabled
-                   (prevents the model from inspecting image dims via PIL
-                   and pre-scaling coordinates). Available for non-desktop
-                   tasks.
-Tool rejection   : When a model rejects a server-side tool with HTTP 400
-                   ("Tool 'X' is not supported"), the offending tool is
-                   regex-extracted, removed from the request, retried, and
-                   cached in self._openai_unsupported_tools[model_id] for
-                   the rest of the session. Currently auto-handles
-                   gpt-5.2-pro rejecting code_interpreter.
-Click accuracy   : * gpt-5.2 with reasoning >=low: good (with iteration)
-                   * gpt-5.2 with reasoning=none/minimal: WEAK on small
-                     UI targets — flagged by Weak Combo Warning
-                   * gpt-5.x-chat-* Instant variants: WEAK — flagged
-                   * gpt-4o, gpt-4.1: good
-Stream timeout   : 180-second first-content timeout cancels the stream if
-                   the model produces no visible output (thinking, text,
-                   or tool calls) within that window.
+SDK / endpoint   : `openai`; responses.stream() (the Responses API)
+Server-side tools: web_search_preview, code_interpreter (Section 4.2)
+Local web pair   : Removed
+Image cap        : 2048 px long edge, 5 MP
+Image delivery   : A follow-up user message after the tool output
+Code sandbox     : Left out while Desktop is ticked
+Tool rejection   : A rejected server-side tool is removed, the call retried
+                   and the rejection remembered per model for the session
+find_element     : Not offered
+Model            : gpt-5-family ids at reasoning none / minimal, and the
+                   "-chat" variants, get the weak-desktop note (Section 14)
 
 --------------------------------------------------------------------------------
-8.3  Gemini
+13.3  Google (Gemini)
 --------------------------------------------------------------------------------
-SDK              : `google-genai` package
-Endpoint         : gemini_client.models.generate_content_stream()
-Server-side tools: NONE — Gemini API forbids combining built-in tools
-                   (google_search, code_execution) with custom function
+SDK / endpoint   : `google-genai`; models.generate_content_stream()
+Server-side tools: None — the API cannot mix built-in tools with function
                    declarations
-Web/fetch tools  : Local DuckDuckGo (`ddgs`) and httpx-based fetch retained
-Image cap        : 2048 px long edge, 4 MP (Gemini's tile system supports
-                   higher resolution than Anthropic; bumped to give older
-                   models more pixel density on small UI elements)
-Image delivery   : Separate user Content block AFTER the function_response
-                   Content (Gemini does not reliably handle mixed image +
-                   function_response Parts in the same Content)
-Coordinate basis : Pixel coordinates (image-space) — switched in this
-                   session from the previous [0, 1000] normalized convention
-                   because the [0, 1000] abstraction forced mental
-                   arithmetic that introduced systematic ~1-pixel drift on
-                   Gemini 3 with reasoning enabled
-Thinking         : Gemini 2.5+ supports ThinkingConfig with effort mapping:
-                       low    -> 1024 tokens
-                       medium -> 8192 tokens
-                       high   -> 24576 tokens
-                       max    -> 32768 tokens
-                   Models with "lite" in the name are excluded from thinking
-                   support.
-Tool argument    : Protobuf Struct returns all numbers as float64. Edge
-normalization      cases produce string-encoded numbers like "500.0";
-                   _normalize_gemini_args() converts these back to int/float
-                   so downstream int(x) calls do not break.
-find_element     : Gemini-only spatial pointing tool (Section 4.16)
-Click accuracy   : * gemini-3.1-pro-preview: good
-                   * gemini-2.x (any model): WEAK on small UI targets
-                     — flagged by Weak Combo Warning
+Local web pair   : Kept (DuckDuckGo search, httpx fetch)
+Image cap        : 2048 px long edge, 4 MP
+Image delivery   : A follow-up user message after the function response
+find_element     : Offered (Section 5.17) — the only provider that has it
+Tool arguments   : Gemini returns numbers as floats and sometimes as
+                   strings; they are converted back by each parameter's
+                   declared type, and a declared string is never parsed as a
+                   number
+Model            : Ids starting "gemini-2." get the weak-desktop note
+
+--------------------------------------------------------------------------------
+13.4  xAI (Grok)
+--------------------------------------------------------------------------------
+SDK / endpoint   : `openai`, base URL https://api.x.ai/v1;
+                   responses.create(stream=True)
+Server-side tools: web_search, x_search, code_interpreter (Section 4.3)
+Local web pair   : Removed
+Image cap        : 1568 px long edge, 1.15 MP
+Image delivery   : A follow-up user message (OpenAI's translator)
+Code sandbox     : Left out while Desktop is ticked
+Tool rejection   : A 400 naming a server-side tool strips it from that
+                   request and retries
+find_element     : Not offered
+Model            : A text-only model gets the cannot-see-screenshots note
+
+--------------------------------------------------------------------------------
+13.5  Moonshot (Kimi)
+--------------------------------------------------------------------------------
+SDK / endpoint   : `openai`, base URL https://api.moonshot.ai/v1;
+                   chat.completions.create() (Chat Completions only)
+Server-side tools: None
+Local web pair   : Kept
+Image cap        : 1568 px long edge, 1.15 MP
+Image delivery   : A follow-up user message
+find_element     : Not offered
+Model            : A text-only model gets the cannot-see-screenshots note
+
+--------------------------------------------------------------------------------
+13.6  Ollama (local)
+--------------------------------------------------------------------------------
+SDK / endpoint   : `ollama`; Client.chat() against the local server
+Server-side tools: None
+Local web pair   : Kept
+Image cap        : 1568 px long edge, 1.15 MP
+Image delivery   : A follow-up user message
+find_element     : Not offered
+Model            : Tools are sent only to a model whose capabilities name
+                   "tools" (or are unknown); the model picker lists only
+                   such models, and an instruction pinned to another runs
+                   with no tools behind a warning. A model without the
+                   "vision" capability gets the cannot-see-screenshots note.
+Context          : The tool catalogue is part of every prompt, and Ollama's
+                   context is capped (num_ctx), so each ticked group costs
+                   room; MCP catalogues most of all.
 
 
 ================================================================================
-SECTION 9 — WEAK DESKTOP COMBO WARNING
+SECTION 14 — WEAK DESKTOP COMBO WARNING
 ================================================================================
 
-When the Desktop checkbox is enabled and the active provider/model has
-known-weak spatial precision for small UI click targets,
-_weak_desktop_combo_warning() in myagent/streaming_mixin.py posts a single
-"⚠ ..." line to the activity output at agent start. Informational only —
-does not change behaviour or override the model.
+When the Desktop checkbox is ticked and the provider / model is known to be
+poor at desktop work, _weak_desktop_combo_warning() in
+myagent/streaming_mixin.py returns a sentence that is written once, as a
+"⚠ ..." line, when the run starts. It is an Activity line — shown while the
+Activity checkbox is ticked — and informational only: it changes nothing
+about the run.
 
-Currently flagged combinations:
+Flagged combinations:
 
-  Provider   | Condition                           | Warning
-  -----------|-------------------------------------|--------------------
-  OpenAI     | gpt-5 family + reasoning='none'     | "limited spatial
-             | OR reasoning='minimal'              |  precision... use
-             |                                     |  reasoning='low' or
-             |                                     |  higher"
-  OpenAI     | gpt-5.x-chat-* (Instant variants)   | "no reasoning
-             |                                     |  capacity... use
-             |                                     |  non-chat gpt-5"
-  Gemini     | model.startswith("gemini-2.")       | "weaker spatial
-             |                                     |  perception... use
-             |                                     |  gemini-3.1-pro-
-             |                                     |  preview"
+  Provider   | Condition                           | The note says
+  -----------|-------------------------------------|----------------------
+  OpenAI     | an id starting "gpt-5" (not -chat)  | limited spatial
+             | with reasoning "none" or "minimal"  | precision; use "low"
+             |                                     | or higher
+  OpenAI     | an id starting "gpt-5" containing   | no reasoning capacity;
+             | "-chat" (the Instant variants)      | use a non-chat model
+  Google     | an id starting "gemini-2."          | limited spatial
+             |                                     | precision; use a
+             |                                     | gemini-3.x model
+  xAI        | a model without image input         | text-only: it cannot
+  Moonshot   | a model without image input         | see screenshots
+  Ollama     | a model without the vision          |
+             | capability                          |
 
-Combinations that pass without warning:
-  * Anthropic (all current models)
-  * gpt-4.1, gpt-4o, o-series
-  * gpt-5 family with reasoning >=low
-  * gemini-3.x
+Whether an xAI or Moonshot model takes images is read from the provider's
+live model listing, and an Ollama model's from its capabilities; static
+tables answer only when a listing is unavailable.
+
+Everything else passes without a note, Anthropic's models included.
+
+A twin note covers the camera: with Physical ticked and Desktop not, a
+text-only xAI, Moonshot or Ollama model is told that camera_capture will not
+work with it.
 
 
 ================================================================================
-SECTION 10 — DIAG CHECKBOX
+SECTION 15 — DIAG CHECKBOX
 ================================================================================
 
-The Diag checkbox in MyAgent's main window (added in this session) gates
-[DIAG capture] and [DIAG click] lines that surface the full coordinate-mapping
-trail to the activity output. Defaults ON; persisted in agent_state.json as
-diag_enabled. Independent of the Debug checkbox (which controls full API
-JSON payload display).
+The Diag checkbox — on MyAgent's main window, and on SelfBot's — makes the
+desktop tools write the whole coordinate-mapping trail as [DIAG capture] and
+[DIAG click] lines. It is OFF by default and saved as diag_enabled in the
+app's state file. The lines are Activity lines, so they show only while
+Activity is ticked as well. It is independent of the Debug checkbox, which
+shows the full API payloads.
 
-Sample output when Diag is ON:
+Sample output:
 
   [DIAG capture] display_idx=0 region=None all_display_rects=...
   [DIAG capture] phys=2560x1440 logical=2560x1440 sent_to_model=2048x1152
@@ -936,89 +1706,187 @@ Sample output when Diag is ON:
   [DIAG click] computed: image_clamped=(994,175) → screen=(1242,219)
                via 994*1.2500+0, 175*1.2500+0
 
-Use it to debug coordinate issues; toggle off when not needed for less noise.
+Use it to debug coordinate problems.
 
 
 ================================================================================
-SECTION 11 — PARALLEL TOOL EXECUTION
+SECTION 16 — PARALLEL TOOL EXECUTION
 ================================================================================
 
-When the model requests multiple tools in a single turn, MyAgent partitions
-them into parallel-safe and sequential tools. Parallel-safe tools run
-concurrently via concurrent.futures.ThreadPoolExecutor; sequential tools run
-one at a time in their original order. Results are placed into a pre-allocated
-list indexed by original position so the API sees them in the expected order.
+When the model asks for several tools in one turn, MyAgent splits them into
+parallel-safe and sequential. Parallel-safe tools run concurrently on a
+concurrent.futures.ThreadPoolExecutor; sequential tools then run one at a
+time in the order asked. Results are placed in a list indexed by original
+position, so the API receives them in the order it expects.
 
 PARALLEL_SAFE_TOOLS = {
-    "web_search",      # Network I/O, stateless
-    "fetch_webpage",   # Network I/O, stateless
-    "csv_search",      # Read-only file access
-    "get_skill",       # Read-only dict lookup
+    "web_search",       # network I/O, stateless
+    "fetch_webpage",    # network I/O, stateless
+    "csv_search",       # read-only file access
+    "read_document",    # read-only file access
+    "read_file",        # read-only file access
+    "glob_files",       # read-only walk
+    "grep_files",       # read-only walk
+    "view_image",       # a file read: no device, no screenshot state
+    "get_skill",        # read-only lookup
+    "run_instruction",  # each spawn is an independent child process
 }
 
-Everything else runs sequentially because it interacts with shared state
-(screen, browser session, filesystem, user attention, OS process spawn, etc.).
+Everything else runs sequentially, because it touches shared state: the
+screen, the browser session, Excel, the camera and microphone, the file
+system, a mailbox, the stores, or the user's attention.
 
-A "Running N tools in parallel..." status message appears in the Activity
-output when more than one parallel tool is in flight at once.
+run_instruction's membership is what gives parallel waited children: several
+spawns in one turn overlap, each wait honouring STOP and its own timeout.
 
+A "Running N tools in parallel..." Activity line appears when more than one
+parallel-safe tool is in flight.
 
-================================================================================
-SECTION 12 — SELFBOT.PY DIFFERENCES
-================================================================================
-
-SelfBot is a single-file (~4100 line) tkinter chatbot for Anthropic only. It
-shares most desktop and browser tools with MyAgent (the implementations were
-extracted into the myagent/ package for the modular split, but SelfBot still
-has its own copies in SelfBot.py). Differences:
-
-  * SelfBot is Anthropic-only — no Provider combobox
-  * SelfBot has NO meta tools (manage_instructions, manage_skills,
-    run_instruction)
-  * SelfBot has NO find_element tool (Gemini-only feature)
-  * SelfBot has NO Diag checkbox
-  * SelfBot uses v1 DPI awareness (SetProcessDpiAwareness(2)) on Windows.
-    MyAgent uses v2 (SetProcessDpiAwarenessContext(-4)). The v2 upgrade
-    fixes broken multi-monitor mixed-DPI behaviour and was added to MyAgent
-    in this session for the cross-monitor click testing.
-  * SelfBot has NO per-display state tracking (_display_states /
-    _display_full_states); it uses single-shot _screenshot_scale /
-    _screenshot_offset / _screenshot_dims state. Multi-display targeting
-    is therefore less robust on SelfBot than on MyAgent.
-  * SelfBot's TOOLS count is 27 + 2 server-side + 1 dynamic = 30 (no meta,
-    no find_element)
-  * SelfBot has dual-instance mode (two Claude instances chatting to each
-    other) which MyAgent does not have
-  * SelfBot has the same PowerShell Safety system as MyAgent but without
-    the per-instruction bypass dialog (PS Safety button is MyAgent-only)
+SelfBot's set is its own csv_search and get_skill plus the set above.
 
 
 ================================================================================
-SECTION 13 — COMMON OS-LEVEL TABLE
+SECTION 17 — SELFBOT.PY DIFFERENCES
+================================================================================
+
+SelfBot is a single-file tkinter chatbot for Anthropic only. Since 2026-10-14
+it has no tool implementations of its own for the shared families: its App
+class inherits MyAgent's mixins (MCP, Gmail, IMAP, Outlook, document, file,
+desktop, browser, Excel, physical, voice) and imports their schemas from
+myagent/constants.py, so those tools behave as described above. Without the
+myagent package beside it, SelfBot is left with the tools that are its own:
+run_command, csv_search, conversation_cost, its two Meta tools and
+exit_conversation.
+
+What SelfBot offers:
+
+  Always          run_command, csv_search, conversation_cost (its own
+                  schemas), read_document, the five file tools
+  Server-side     Anthropic's set, chosen exactly as in Section 4.1
+  Desktop box     15 tools — MyAgent's sixteen without find_element
+  Browser box     MyAgent's 12
+  Excel box       MyAgent's 12
+  Physical box    camera_capture, microphone_listen
+  Meta box        manage_skills, manage_prompts (its own pair)
+  MCP box         the connected servers' tools
+  Google box      the 16 gmail_* tools
+  IMAP box        the 16 proton_* tools
+  Outlook box     the 16 outlook_* tools
+  Exit box        exit_conversation (its own)
+  Dynamic         get_skill, when a skill is on demand
+
+  The most a request can carry, with no MCP server: 102 local tools and the
+  three server-side ones.
+
+What it never offers: web_search and fetch_webpage (the local pair),
+user_prompt, find_element, manage_instructions, manage_memories,
+manage_system_prompts, run_instruction, upgrade_model.
+
+Its own tools:
+
+  * manage_prompts — SelfBot's counterpart of manage_instructions: list /
+    read / create / update / delete / apply on its saved system prompts
+    (system_prompts.json). A SelfBot system prompt is a whole environment:
+    the text plus the model, the thinking settings, the skill modes, the
+    tool-row toggles, the Safety bypasses and the two names. "apply" loads
+    one into the live session; the other actions touch disk only.
+  * manage_skills — the same skills store and the same nine actions as
+    MyAgent's tool, without the section parameter.
+  * exit_conversation (optional reason) — the model-callable [X]: when the
+    turn ends, the instance saves its chat, logs its cost and closes. In a
+    duo the partner instance is closed with it (WM_CLOSE on Windows,
+    SIGTERM on macOS).
+  * conversation_cost — reports the current CHAT (from New Chat, or from
+    when a saved chat was loaded), where MyAgent's reports a run.
+
+Other differences:
+
+  * No provider switching. microphone_listen still transcribes through the
+    Voice Setup provider (OpenAI, xAI or Google); that is the one use of a
+    non-Anthropic client in SelfBot.
+  * No instructions, so: the tool toggles live on the main window's tool row
+    and are saved in app_state.json and in each system prompt; the Safety
+    bypasses are one top-level set, not per instruction; and there is no
+    blocked_tools list.
+  * The confirm and block patterns are MyAgent's lists exactly (a test pins
+    them equal). SelfBot's confirmation dialog has no time limit, and it has
+    no --confirm-wait.
+  * No STOP button: a tool that polls for STOP (a camera self-timer, a long
+    file walk) runs to its own ceiling.
+  * The file tools' read-before-edit memory lasts for a chat and is reset by
+    New Chat; in MyAgent it lasts for a run.
+  * The names get_skill offers are fixed per reply (per run in MyAgent).
+  * Desktop automation pauses 0.3 s between pyautogui actions (0.1 s in
+    MyAgent).
+  * SelfBot has the Diag checkbox and the same per-display screenshot state
+    as MyAgent, and the same DPI awareness (Section 19).
+  * Dual-instance mode — two SelfBot windows talking to each other — exists
+    only in SelfBot.
+
+
+================================================================================
+SECTION 18 — THE CLAUDE CODE MCP SERVER (claude_code_mcp/)
+================================================================================
+
+claude_code_mcp/server.py serves MyAgent's tools to Claude Code as a Model
+Context Protocol server. It builds a headless host from MyAgent's own mixins
+and routes every call through MyAgent's dispatcher, so a tool behaves there
+as it does in MyAgent. The parts that need a window are replaced: the
+confirmations (below), and the two clipboard tools, which use the platform's
+clipboard commands. Tools appear in Claude Code as mcp__myagent__<name>.
+
+  Offered  : 105 tools — the 108 built-in schemas and get_skill, less the
+             four below. The list is taken with every group on and as the
+             Google provider's, the one that keeps every tool, so it
+             includes web_search and fetch_webpage.
+  Left out : find_element (Gemini's pointing API), user_prompt,
+             upgrade_model and conversation_cost (controls and the account
+             of a MyAgent run — there is no run here), and MyAgent's own MCP
+             servers.
+
+Confirmations: no dialog can open in the server, so by default every action
+MyAgent would ask about — a confirm-pattern command, a mail send or trash —
+is REFUSED, with a result naming the dialog that would have been shown.
+Registering the server with MYAGENT_MCP_CONFIRM=allow lets it grant them,
+Claude Code's own per-call prompt then being the gate. Blocked patterns are
+refused either way.
+
+manage_memories must name its memory there ("shared", or a memory's name),
+because the server is not a run of an instruction.
+
+Details: claude_code_mcp/README.md.
+
+
+================================================================================
+SECTION 19 — COMMON OS-LEVEL TABLE
 ================================================================================
 
 Feature                       | Windows                  | macOS
 ------------------------------|--------------------------|---------------------
-Shell tool                    | run_powershell           | run_shell
-                              | (PowerShell)             | (bash)
+run_command's shell           | powershell -NoProfile    | /bin/bash -c
+                              | -Command                 |
+                              |                          |
+Killing a timed-out command   | taskkill /T /F (the      | killpg (the child
+                              | whole tree)              | has its own session)
+                              |                          |
+Command safety lists          | PowerShell patterns      | bash / Unix patterns
+                              | (17 blocked, 39 confirm) | (11 blocked, 22
+                              |                          | confirm)
                               |                          |
 Screenshot capture            | ImageGrab.grab           | CGWindowListCreate-
-                              | (bbox=, all_screens=     | Image (Quartz)
-                              |  True)                   |
+                              | (bbox=, all_screens=     | Image (Quartz) per
+                              |  True)                   | display; pyautogui
+                              |                          | for a region
                               |                          |
 Display enumeration           | Win32                    | CoreGraphics
                               | EnumDisplayMonitors      | CGGetActiveDisplay-
                               |                          | List
                               |                          |
-DPI awareness (MyAgent)       | SetProcessDpiAwareness-  | Not needed (macOS
-                              | Context(-4) i.e.         | handles scaling
+DPI awareness                 | SetProcessDpiAwareness-  | Not needed (macOS
+(MyAgent and SelfBot)         | Context(-4), i.e.        | handles scaling
                               | PER_MONITOR_AWARE_V2     | natively)
                               | (falls back to v1, then  |
-                              |  legacy SetProcessDPIA-  |
-                              |  ware)                   |
-                              |                          |
-DPI awareness (SelfBot)       | SetProcessDpiAwareness(2)| (same as MyAgent)
-                              | i.e. PER_MONITOR (v1)    |
+                              |  the legacy call)        |
                               |                          |
 Window enumeration            | pygetwindow              | Quartz CGWindowList-
                               |                          | CopyWindowInfo
@@ -1031,33 +1899,7 @@ OCR engine                    | winocr                   | Vision framework
                               | (Windows.Media.Ocr —     | (VNRecognizeText-
                               | built into Win 10/11)    | Request)
                               |                          |
-Subprocess flags              | CREATE_NO_WINDOW (so     | (default — no
-                              | console launchers do     | console flash on
-                              | not flash a console)     | macOS)
-                              |                          |
-Browser default               | Microsoft Edge           | Google Chrome
-                              | (also supports Chrome)   | (also supports Edge)
-                              |                          |
-Dialog transient(parent)      | Used (works across       | Skipped entirely
-                              | screens correctly)       | (macOS restricts
-                              |                          | transient dialogs
-                              |                          | to parent's screen,
-                              |                          | preventing drag to
-                              |                          | secondary monitors)
-                              |                          |
-Instance detection (SelfBot)  | Named mutex              | Lock file + PID
-                              | (CreateMutexW)           | verification
-                              |                          |
-Stale lock cleanup (MyAgent)  | OpenProcess +            | os.kill(pid, 0) +
-                              | psapi.GetModuleBase-     | ps -p verification
-                              | NameW verification of    |
-                              | PID's executable         |
-                              |                          |
-Monospace font                | Consolas                 | Menlo
-                              |                          |
-Image attachment paste        | Ctrl+V                   | Cmd+V
-                              | (in type_text non-ASCII  | (in type_text non-
-                              | path)                    | ASCII path)
+Non-ASCII typing (type_text)  | clipboard + Ctrl+V       | clipboard + Cmd+V
                               |                          |
 Key alias normalisation       | "windows"->"win",        | "windows"/"win"/
                               | "control"->"ctrl",       | "cmd"->"command",
@@ -1065,6 +1907,118 @@ Key alias normalisation       | "windows"->"win",        | "windows"/"win"/
                               | "esc"->"escape"          | "option"->"alt",
                               |                          | "return"->"enter",
                               |                          | "esc"->"escape"
+                              |                          |
+open_application names        | notepad, notepad++,      | safari, terminal,
+(beside the shared ones)      | excel, word, powerpoint, | finder
+                              | cmd, powershell          |
+                              |                          |
+Subprocess flags              | CREATE_NO_WINDOW (so     | (default — no
+                              | launched programs do     | console flash on
+                              | not flash a console)     | macOS)
+                              |                          |
+Automation browser            | Chrome, then Edge;       | Brave, then Chrome,
+                              | profile in %TEMP%\       | then Edge; profile
+                              | myagent_browser_debug    | in ~/Library/
+                              |                          | Application Support/
+                              |                          | MyAgent/
+                              |                          | browser_profile
+                              |                          |
+Excel automation (xlwings)    | COM                      | AppleScript; needs
+                              |                          | the Automation
+                              |                          | permission
+                              |                          |
+Camera backend (OpenCV)       | Media Foundation, then   | AVFoundation; a
+                              | DirectShow               | camera permission
+                              |                          | prompt on first use
+                              |                          |
+File walks never enter        | the OneDrive folders     | OneDrive, iCloud
+(glob_files, grep_files)      |                          | Drive, /Volumes,
+                              |                          | other apps' sandbox
+                              |                          | containers
+                              |                          |
+Agent Request and             | transient to the main    | not transient: the
+confirmation dialogs          | window                   | dialog floats as a
+                              |                          | window of its own
+                              |                          |
+Instance detection (SelfBot)  | Named mutex              | Lock file + PID
+                              | (CreateMutexW)           | verification (ps)
+                              |                          |
+Instance slots (MyAgent)      | Lock file per instance;  | Lock file per
+                              | a stale one is judged by | instance; a stale
+                              | OpenProcess + psapi.     | one is judged by
+                              | GetModuleBaseNameW and   | os.kill(pid, 0) +
+                              | the process's command    | ps -p
+                              | line                     |
+                              |                          |
+Closing the duo partner       | WM_CLOSE                 | SIGTERM
+(SelfBot exit_conversation)   |                          |
+                              |                          |
+Monospace font                | Consolas                 | Menlo
+
+
+================================================================================
+SECTION 20 — EVERY TOOL NAME, BY GROUP
+================================================================================
+
+The 108 built-in schemas, by the list that holds them in
+myagent/constants.py, in the order the lists are defined there.
+
+Core (TOOLS, 7):
+  web_search, fetch_webpage, run_command, csv_search, read_document,
+  user_prompt, conversation_cost
+
+File (FILE_TOOLS, 5):
+  read_file, edit_file, write_file, glob_files, grep_files
+
+Meta (META_TOOLS, 6):
+  manage_instructions, manage_skills, manage_memories,
+  manage_system_prompts, run_instruction, upgrade_model
+
+Desktop (DESKTOP_TOOLS, 16):
+  screenshot, mouse_click, type_text, press_key, mouse_scroll,
+  open_application, find_window, clipboard_read, clipboard_write,
+  wait_for_window, read_screen_text, find_image_on_screen, mouse_drag,
+  find_element, view_image, edit_image
+
+Browser (BROWSER_TOOLS, 12):
+  browser_open, browser_navigate, browser_click, browser_download,
+  browser_fill, browser_get_text, browser_run_js, browser_screenshot,
+  browser_close, browser_wait_for, browser_select, browser_get_elements
+
+Excel (EXCEL_TOOLS, 12):
+  excel_open, excel_read, excel_write, excel_format, excel_sheet,
+  excel_table, excel_freeze_panes, excel_zoom, excel_find, excel_run_macro,
+  excel_save, excel_close
+
+Physical (PHYSICAL_TOOLS, 2):
+  camera_capture, microphone_listen
+
+Gmail (GOOGLE_TOOLS, 16):
+  gmail_search, gmail_read, gmail_get_attachment, gmail_send, gmail_reply,
+  gmail_create_draft, gmail_list_drafts, gmail_send_draft, gmail_trash,
+  gmail_untrash, gmail_list_labels, gmail_create_label, gmail_delete_label,
+  gmail_modify_labels, gmail_mark_read, gmail_list_threads
+
+Outlook (OUTLOOK_TOOLS, 16):
+  outlook_search, outlook_read, outlook_get_attachment, outlook_send,
+  outlook_reply, outlook_create_draft, outlook_list_drafts,
+  outlook_send_draft, outlook_trash, outlook_untrash, outlook_list_labels,
+  outlook_create_label, outlook_delete_label, outlook_modify_labels,
+  outlook_mark_read, outlook_list_threads
+
+IMAP (PROTON_TOOLS, 16):
+  proton_search, proton_read, proton_get_attachment, proton_send,
+  proton_reply, proton_create_draft, proton_list_drafts, proton_send_draft,
+  proton_trash, proton_untrash, proton_list_labels, proton_create_label,
+  proton_delete_label, proton_modify_labels, proton_mark_read,
+  proton_list_threads
+
+Dynamic:
+  get_skill; MCP tools, named <server>__<tool>
+
+SelfBot's own (SelfBot.py):
+  manage_prompts, exit_conversation — and its own schemas for run_command,
+  csv_search, conversation_cost and manage_skills
 
 
 ================================================================================

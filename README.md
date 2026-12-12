@@ -7,7 +7,7 @@ The main residents:
 | App | One-liner |
 |---|---|
 | **SelfBot.py** | Full-featured Claude chatbot (Anthropic-only) that can also run as *two instances talking to each other* |
-| **MyAgent.py** + **myagent/** | Fire-and-forget autonomous task agent — Anthropic, OpenAI, Google (Gemini), xAI (Grok), Moonshot (Kimi) and Ollama (local) providers, 107 built-in tools, MCP, native Gmail / IMAP / Outlook mail, live Excel automation, a webcam and a microphone, dictated and hands-free replies, a memory and a system prompt per instruction, a mid-run model upgrade, and a per-run cost ledger shared by every machine |
+| **MyAgent.py** + **myagent/** | Fire-and-forget autonomous task agent — Anthropic, OpenAI, Google (Gemini), xAI (Grok), Moonshot (Kimi) and Ollama (local) providers, 108 built-in tools, MCP, native Gmail / IMAP / Outlook mail, live Excel automation, a webcam and a microphone, dictated and hands-free replies, a memory and a system prompt per instruction, a mid-run model upgrade, and a per-run cost ledger shared by every machine |
 | **UnreadSummary.py** | Zero-token daily unread-email digest across Gmail / IMAP / Outlook accounts (a launchd / Task Scheduler job) |
 | **Heartbeat.py** | Zero-token agent dispatcher driven from your phone — message a machine's Telegram bot and it launches MyAgent and replies with the run's result; a resident listener started at logon (Task Scheduler / launchd KeepAlive), not a periodic job — the email trigger and the every-few-minutes pass it began with were retired 2026-10-26 |
 | **CSVEditor.py** | Spreadsheet-style CSV editor with filtering, sorting and dialect preservation |
@@ -273,7 +273,7 @@ The repo ships one **custom Modelfile**, `Gemma3-tools.Modelfile`, which grafts 
 
 ### Tool catalog
 
-**107 built-in tools in ten families** — core 7 · file 5 · desktop 15 · browser 12 · meta 6 · mail 3 × 16 · Excel 12 · physical 2 — plus dynamic MCP tools and `get_skill` for on-demand skills. Core and file tools are always offered; every other family has its own checkbox in the Instruction Editor, and a per-instruction `blocked_tools` list can remove any tool by name (see [Other niceties](#other-niceties)).
+**108 built-in tools in ten families** — core 7 · file 5 · desktop 16 · browser 12 · meta 6 · mail 3 × 16 · Excel 12 · physical 2 — plus dynamic MCP tools and `get_skill` for on-demand skills. Core and file tools are always offered; every other family has its own checkbox in the Instruction Editor, and a per-instruction `blocked_tools` list can remove any tool by name (see [Other niceties](#other-niceties)).
 
 - **Core (always on)**
   - `run_command` — PowerShell on Windows, bash on macOS, with an optional model-set `timeout` (default 30 s, clamped to 5–600). A timed-out command has its **whole process tree** killed, so a nested shell or build cannot keep the run waiting; output is read as UTF-8; every command passes the safety layer (blocked and confirm patterns — see *Safety dialog* under [Other niceties](#other-niceties)).
@@ -1281,7 +1281,8 @@ Everything the apps share between machines lives in two OneDrive trees, both **o
 | `merge_system_prompts.py` | Standalone key-level union merger for the name-keyed JSON stores, for one-off manual merges |
 | `make_icon.py`, `myagent.ico`, `selfbot.ico`, `selfbot_duo.ico`, `todolist.ico` | A Windows icon generator and its icons |
 | `make_weather_pdf.py`, `make_weather_pdf_print.py`, `plot*.py`, `create_chart.py`, `move_window.py`, `agent_demo.py` (+ `plot.png`, `plot_negative.png`, `gaussian_plot.png`, `graph.png`, `population_chart.png`) | One-off agent-written scripts and their outputs, kept as testbed samples |
-| `TOOLS_REFERENCE.txt`, `MyAgent_Tools_Reference.{txt,pdf}`, `Tools.txt`, `Tools_Windows.txt`, `Tools_macOS.txt` | Agent-written tool references from the early three-provider version — superseded; the live catalog is `myagent/constants.py` and the [Tool catalog](#tool-catalog) above |
+| `TOOLS_REFERENCE.txt` | The tool reference for MyAgent and SelfBot: every tool — the 108 built-in schemas, `get_skill`, the MCP and server-side tools, SelfBot's own — with its inputs and what differs by provider, model, OS and checkbox. First written 2026-04-11 for three providers; rewritten 2026-12-13 against the code and stamped with that date and commit. A snapshot: the live catalog is `myagent/constants.py` and the [Tool catalog](#tool-catalog) above |
+| `MyAgent_Tools_Reference.{txt,pdf}`, `Tools.txt`, `Tools_Windows.txt`, `Tools_macOS.txt` | Agent-written tool references from the early three-provider version — superseded; the live catalog is `myagent/constants.py` and the [Tool catalog](#tool-catalog) above |
 | `README_old.md`, `Markdown_Cheat_Sheet_2.md`, `Launch.txt`, `MyTest_autostart.txt` | Archive: an earlier README, a GitHub-flavoured Markdown cheat sheet, and two saved launch-command snippets |
 | `agent_instructions.json`, `system_prompts.json`, `skills/` | The instruction / prompt / skill libraries — in `<OneDrive>/MyAppShare/` (repo-root fallback without OneDrive; gitignored) |
 | `app_state*.json`, `agent_state*.json`, `agent_run_*.json`, `todo_state.json`, `TodoList.exe`, `*.lock`, `APICostLog.txt*`, `heartbeat.log*`, `unread_summary.log*`, `unread_summary.txt`, `unread_summary_unquoted.json*` | Runtime state, build artifacts and logs — created automatically and gitignored (TodoList's `todos.json` and the live `APICostLog_<machine>.txt` files live in `<OneDrive>/MyAppShare/`) |

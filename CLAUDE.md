@@ -45,7 +45,8 @@ One line per item; each item's full contract and history: `docs/claude/project-s
 - `claude_code_mcp/` — MyAgent's tools and skills served to Claude Code over MCP (deny-by-default confirms)
 - `desktop_launchers/` — Desktop shortcuts and icons; `close_chrome.ps1` / `.sh` — close the automation browser
 - `tests/` — the characterization suite; `docs/` — dated write-ups; `skills/` — repo-root fallback of the OneDrive skills tree
-- Historical / sample files (`TOOLS_REFERENCE.txt`, `Tools*.txt`, `plot*.py`, …) are never cited for current behaviour — the live tool catalogue is `myagent/constants.py`
+- `TOOLS_REFERENCE.txt` — the tool reference for MyAgent and SelfBot: every tool, and what differs by provider, model, OS and checkbox; rewritten 2026-12-13 against the code and stamped with its date and commit — a snapshot, so where it and the code disagree `myagent/constants.py` is right
+- Historical / sample files (`MyAgent_Tools_Reference.{txt,pdf}`, `Tools*.txt`, `plot*.py`, …) are never cited for current behaviour — the live tool catalogue is `myagent/constants.py`
 
 
 Per-app architecture deep-dives live in `.claude/rules/` and load automatically (via their `paths` frontmatter) whenever the matching files are touched — read them explicitly when discussing an app without editing it:
