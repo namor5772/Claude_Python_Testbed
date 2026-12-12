@@ -2,7 +2,7 @@
 MyAgent / SelfBot — Complete Tool Reference
 ================================================================================
 
-Updated 2026-12-13 against commit da69295. First written 2026-04-11 for the
+Updated 2026-12-13 against commit de3ab42. First written 2026-04-11 for the
 three-provider version of MyAgent; rewritten on this date for the current
 code. The tool schemas in myagent/constants.py and the dispatch in
 myagent/streaming_mixin.py remain the authority: where this file and the code
