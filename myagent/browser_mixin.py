@@ -5,6 +5,7 @@ import base64
 import socket
 import io
 import json
+from urllib.parse import urlsplit
 
 from PIL import Image
 
@@ -30,19 +31,85 @@ class BrowserMixin:
     #: browsers' internal New Tab addresses. (A tab with no address, and
     #: about:blank, count too: _is_empty_tab.) chrome://new-tab-page joined on
     #: 2026-12-13: Chrome 159 starts there, the list did not know it, and a
-    #: first browser_open left the New Tab page beside its own tab. A New Tab
-    #: page served from the WEB is deliberately not here (Edge 160 starts on
-    #: https://ntp.msn.com/edge/ntp?…, with a locale in its query): it is met
-    #: by launching on about:blank (_ensure_browser), so that no vendor's web
-    #: address has to be known.
+    #: first browser_open left the New Tab page beside its own tab. These are
+    #: PREFIXES of internal addresses; a New Tab page served from the web is
+    #: in EMPTY_TAB_WEB_PAGES, matched whole.
     EMPTY_TAB_PREFIXES = ("chrome://newtab", "chrome://new-tab-page", "edge://newtab")
+
+    #: New Tab pages that are served from the WEB, as (scheme, host, path) —
+    #: matched WHOLE, never as a prefix and never by the query. One entry,
+    #: observed once (2026-12-13, Edge 160, en-GB): Edge starts on
+    #: https://ntp.msn.com/edge/ntp?locale=en-GB&title=New+tab&…, and that is
+    #: also what the browser itself calls the tab (Chrome calls its own
+    #: chrome://newtab/), so there is no internal address to know instead.
+    #: Whole, because a service worker lives under the same prefix
+    #: (/edge/ntp/service-worker.js) and the query carries the locale. A fresh
+    #: launch never meets this page — the browser is started on about:blank —
+    #: but an Edge that was already running on it got a second tab (the user:
+    #: "fix the Edge new-tab page issue").
+    EMPTY_TAB_WEB_PAGES = (("https", "ntp.msn.com", "/edge/ntp"),)
 
     @classmethod
     def _is_empty_tab(cls, url):
         """Whether a tab at `url` holds nothing that a browser_open must
-        leave alone. Narrow on purpose: any other page gets a new tab."""
+        leave alone. Narrow on purpose: any other page gets a new tab — and a
+        dialog of the browser's own is never called empty here (the task page
+        must not be loaded into one): _first_tab passes it over instead."""
         url = url or ""
-        return url in ("", "about:blank") or url.startswith(cls.EMPTY_TAB_PREFIXES)
+        if url in ("", "about:blank") or url.startswith(cls.EMPTY_TAB_PREFIXES):
+            return True
+        try:
+            parts = urlsplit(url)
+        except ValueError:
+            return False
+        return (parts.scheme.lower(), parts.netloc.lower(), parts.path) in cls.EMPTY_TAB_WEB_PAGES
+
+    def _first_tab(self, pages):
+        """The first of `pages` that is a TAB — a page that sits in a browser
+        window — or the first page when none can be told to be one.
+
+        The connection's first page was taken as the tools' page, whatever it
+        was. On a fresh Edge profile that is, as often as not, a first-run
+        dialog: edge://sync-confirmation-dialog/, a page target with NO
+        browser window (measured 2026-12-13 on scratch profiles, Edge 160:
+        the dialog came first in about half the connections, the tab in the
+        rest; Browser.getWindowForTarget answers such a target with an error
+        and every ordinary Chrome and Edge tab with its window). The tools
+        then worked on the dialog, and browser_open — finding a "page" that
+        was not empty — opened a second tab beside the blank one.
+
+        Still the FIRST tab, not the emptiest: which tab is taken in a
+        browser with several is what callers' ownership checks stand on. The
+        dialog is passed over, not dismissed. And when no page passes, or the
+        browser cannot be asked at all, the answer is the old one — the first
+        page — never a new tab: a failed check must not cost an ordinary
+        browser a second tab."""
+        try:
+            root = self._browser.new_browser_cdp_session()
+        except Exception:
+            return pages[0]
+        try:
+            for page in pages:
+                try:
+                    session = page.context.new_cdp_session(page)
+                    try:
+                        target_id = session.send("Target.getTargetInfo")["targetInfo"]["targetId"]
+                    finally:
+                        self._detach(session)
+                    root.send("Browser.getWindowForTarget", {"targetId": target_id})
+                except Exception:
+                    continue
+                return page
+        finally:
+            self._detach(root)
+        return pages[0]
+
+    @staticmethod
+    def _detach(session):
+        try:
+            session.detach()
+        except Exception:
+            pass
 
     @staticmethod
     def _close_automation_command(debug_profile):
@@ -183,8 +250,9 @@ class BrowserMixin:
         self._playwright = sync_playwright().start()
         self._browser = self._playwright.chromium.connect_over_cdp("http://127.0.0.1:9222")
         contexts = self._browser.contexts
-        if contexts and contexts[0].pages:
-            self._page = contexts[0].pages[0]
+        pages = contexts[0].pages if contexts else []
+        if pages:
+            self._page = self._first_tab(pages)
         else:
             ctx = contexts[0] if contexts else self._browser.new_context()
             self._page = ctx.new_page()

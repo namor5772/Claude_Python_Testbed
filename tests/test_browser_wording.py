@@ -45,6 +45,15 @@ know, so a first browser_open loaded its page into a second tab and left two.
 The browser is launched on about:blank now, and Chrome's New Tab page counts
 as empty for a browser that was already running (FirstTabTests); a tab that
 holds a page is still left alone.
+
+And Edge ("fix the Edge new-tab page issue"), measured on scratch profiles:
+its New Tab page is served from the web and is what the browser itself calls
+the tab, so it is known by scheme, host and path, whole (FirstTabTests); and a
+fresh Edge profile lists a windowless first-run dialog among its pages, often
+first, which was taken as the tools' page — the page taken is now the first
+that sits in a browser window (PageChoiceTests). The stand-in browser's pages
+say whether they have a window, and its CDP sessions answer as the real ones
+did.
 """
 
 import inspect
@@ -91,11 +100,18 @@ def _launch_paths():
 
 
 class _Page:
-    """A stand-in for a Playwright page: records where it was sent."""
+    """A stand-in for a Playwright page: records where it was sent. `window`
+    says whether it sits in a browser window — whether it is a TAB; a page
+    target without one is a dialog of the browser's own."""
 
-    def __init__(self, url="about:blank"):
+    _ids = 0
+
+    def __init__(self, url="about:blank", window=True):
         self.url = url
+        self.window = window
         self.went = []
+        _Page._ids += 1
+        self.target_id = "TARGET-%d" % _Page._ids
 
     def goto(self, url, **kwargs):
         self.went.append(url)
@@ -103,6 +119,34 @@ class _Page:
 
     def title(self):
         return "A title"
+
+
+class _Session:
+    """A CDP session of the stand-in browser. Attached to a page it answers
+    Target.getTargetInfo; the browser's own answers Browser.getWindowForTarget,
+    with an error for a target that has no window — as Edge 160 answered for
+    its first-run dialog. Every session notes whether it was detached."""
+
+    def __init__(self, harness, page=None):
+        self.harness = harness
+        self.page = page
+        self.detached = False
+        harness.sessions.append(self)
+
+    def send(self, method, params=None):
+        if self.page is not None:
+            if method != "Target.getTargetInfo":
+                raise AssertionError(method)
+            return {"targetInfo": {"targetId": self.page.target_id, "type": "page"}}
+        if method != "Browser.getWindowForTarget":
+            raise AssertionError(method)
+        page = next(p for p in self.harness.context.pages if p.target_id == params["targetId"])
+        if not page.window:
+            raise RuntimeError("Protocol error (Browser.getWindowForTarget): Browser window not found")
+        return {"windowId": 7, "bounds": {"windowState": "normal"}}
+
+    def detach(self):
+        self.detached = True
 
 
 class _Closable:
@@ -463,13 +507,31 @@ class _ConnectedHarness(_BrowserHarness):
         self.context.pages = [self.page]
         self.context.new_page.return_value = self.new_page
         self.page.context = self.context
+        # The browser can be asked whether a page sits in a window, the way
+        # _ensure_browser asks: through CDP sessions. `can_ask` switches the
+        # two ways of asking off, for a browser that cannot be asked.
+        self.sessions = []
+        self.can_ask = {"page": True, "browser": True}
         test = self
+
+        def page_session(page):
+            if not test.can_ask["page"]:
+                raise RuntimeError("no session for this page")
+            return _Session(test, page)
+
+        def browser_session():
+            if not test.can_ask["browser"]:
+                raise RuntimeError("no browser session")
+            return _Session(test)
+
+        self.context.new_cdp_session = page_session
 
         class _Chromium:
             def connect_over_cdp(self, address):
                 test.connected_to = address
                 browser = mock.Mock()
                 browser.contexts = [test.context]
+                browser.new_browser_cdp_session = browser_session
                 return browser
 
         class _Playwright:
@@ -565,12 +627,20 @@ class FirstTabTests(_ConnectedHarness):
             self.assertIn(flag, argv)
         self.assertEqual(len(argv), 8)
 
+    #: Edge 160's New Tab page as the connection saw it (en-GB), and as it
+    #: would read with another locale: one page, whatever its query.
+    EDGE_NEW_TAB = ("https://ntp.msn.com/edge/ntp?locale=en-GB&title=New+tab&dsp=1&sp=Bing"
+                    "&isFREModalBackground=1&startpage=1&PC=U531")
+    EDGE_NEW_TAB_ELSEWHERE = "https://ntp.msn.com/edge/ntp?locale=pl-PL&title=Nowa+karta"
+
     def test_a_first_open_loads_into_the_empty_tab(self):
         for start in ("about:blank",                    # what a launch gives now
                       "chrome://new-tab-page/",         # Chrome 159's New Tab page
                       "chrome://new-tab-page-third-party/",
                       "chrome://newtab/",
                       "edge://newtab/",
+                      self.EDGE_NEW_TAB,                # Edge 160's, served from the web
+                      self.EDGE_NEW_TAB_ELSEWHERE,
                       ""):
             with self.subTest(first_tab_at=start):
                 self._reset(WINDOWS_COST)
@@ -587,7 +657,8 @@ class FirstTabTests(_ConnectedHarness):
     def test_a_tab_holding_a_page_gets_a_new_tab_beside_it(self):
         # "Empty" stays narrow: a page somebody is on is never navigated away.
         for start in ("https://example.com/account",
-                      "https://ntp.msn.com/edge/ntp?locale=en-GB&title=New+tab",   # a web address
+                      "https://ntp.msn.com/",                       # the same host, another page
+                      "https://example.com/?next=" + self.EDGE_NEW_TAB,
                       "chrome://settings/", "chrome://downloads/",
                       "data:text/html,<p>x</p>", "file:///C:/notes.html"):
             with self.subTest(first_tab_at=start):
@@ -606,16 +677,50 @@ class FirstTabTests(_ConnectedHarness):
     def test_what_counts_as_an_empty_tab(self):
         empty = ("", None, "about:blank", "chrome://newtab/", "chrome://new-tab-page/",
                  "chrome://new-tab-page-third-party/", "edge://newtab/")
-        held = ("https://example.com/", "https://ntp.msn.com/edge/ntp?locale=en-GB",
-                "https://www.google.com/", "chrome://settings/", "edge://settings/",
-                "about:blank#frame", "data:text/html,x", "file:///C:/x.html")
+        held = ("https://example.com/", "https://www.google.com/", "chrome://settings/",
+                "edge://settings/", "about:blank#frame", "data:text/html,x", "file:///C:/x.html")
         for url in empty:
             self.assertTrue(BrowserMixin._is_empty_tab(url), url)
         for url in held:
             self.assertFalse(BrowserMixin._is_empty_tab(url), url)
-        # No web address is in the list: a New Tab page served from the web
-        # (Edge's) is met by launching on about:blank, not by knowing it.
+
+    def test_edges_new_tab_page_is_known_by_host_and_path(self):
+        # 2026-12-13, the user's "fix the Edge new-tab page issue". Edge's
+        # New Tab page is served from the web, and that web address is what
+        # the browser itself calls the tab (Chrome calls its own
+        # chrome://newtab/): it is known by scheme, host and path, WHOLE —
+        # whatever its query, which carries the locale.
+        for url in (self.EDGE_NEW_TAB, self.EDGE_NEW_TAB_ELSEWHERE,
+                    "https://ntp.msn.com/edge/ntp", "https://NTP.MSN.COM/edge/ntp?x=1",
+                    "https://ntp.msn.com/edge/ntp#top"):
+            self.assertTrue(BrowserMixin._is_empty_tab(url), url)
+        # Everything that merely looks like it holds a page.
+        for url in ("https://ntp.msn.com/",                                    # another page of that host
+                    "https://ntp.msn.com/edge/ntp/service-worker.js?bundles=x",   # under the same prefix
+                    "https://ntp.msn.com/edge/ntpx",
+                    "https://ntp.msn.com/edge/ntp/",
+                    "https://ntp.msn.com/edge",
+                    "https://www.msn.com/edge/ntp",                            # another host
+                    "https://ntp.msn.com.example.org/edge/ntp",
+                    "https://example.org/edge/ntp",
+                    "https://ntp.msn.com:8443/edge/ntp",
+                    "https://user@ntp.msn.com/edge/ntp",
+                    "http://ntp.msn.com/edge/ntp",                             # another scheme
+                    "https://example.com/?next=https://ntp.msn.com/edge/ntp",   # inside another address
+                    "https://example.com/#https://ntp.msn.com/edge/ntp",
+                    "view-source:https://ntp.msn.com/edge/ntp"):
+            self.assertFalse(BrowserMixin._is_empty_tab(url), url)
+        # One web address, no more, and matched whole: not a prefix.
+        self.assertEqual(BrowserMixin.EMPTY_TAB_WEB_PAGES, (("https", "ntp.msn.com", "/edge/ntp"),))
         self.assertFalse([p for p in BrowserMixin.EMPTY_TAB_PREFIXES if p.startswith("http")])
+
+    def test_a_dialog_of_the_browser_is_never_an_empty_tab(self):
+        # The task page must never be loaded into a windowless dialog: the
+        # dialog is passed over when the page is chosen (PageChoiceTests),
+        # never called empty.
+        for url in ("edge://sync-confirmation-dialog/", "chrome://sync-confirmation/",
+                    "edge://signin-dice-web-intercept/", "chrome://profile-picker/"):
+            self.assertFalse(BrowserMixin._is_empty_tab(url), url)
 
     def test_a_tab_that_cannot_say_where_it_is_is_used_as_it_is(self):
         lost = _LostPage()
@@ -626,6 +731,119 @@ class FirstTabTests(_ConnectedHarness):
         self.assertEqual(result, f"Navigated to {self.URL} — page title: A title")
         self.context.new_page.assert_not_called()
         self.assertEqual(lost.went, [self.URL])
+
+
+class PageChoiceTests(_ConnectedHarness):
+    """Which of the browser's pages the tools take when they connect
+    (2026-12-13, the user's "fix the Edge new-tab page issue"). It was the
+    first page the connection listed. On a fresh Edge profile that is, as
+    often as not, a first-run dialog — edge://sync-confirmation-dialog/, a
+    page target with NO browser window (measured, Edge 160: the dialog first
+    in two launches of three, the tab first in the third) — so browser_open
+    found a "page" that was not empty and opened a second tab beside the
+    blank one. The page taken is now the first that sits in a browser WINDOW:
+    the first tab. Still the FIRST one, not the emptiest: which tab is taken
+    in a browser with several is what the bank helpers' ownership check
+    stands on. And a browser that cannot be asked gets the old choice, never
+    a new tab."""
+
+    URL = "https://example.com/start"
+    DIALOG = "edge://sync-confirmation-dialog/"
+
+    def _connect(self, *pages):
+        for page in pages:
+            page.context = self.context
+        self.context.pages = list(pages)
+        _Port.opens_at = self.clock.now               # a browser already listening
+        return self.host._ensure_browser()
+
+    def test_a_page_without_a_window_is_passed_over(self):
+        # Both orders were seen on the real browser.
+        for dialog_first in (True, False):
+            with self.subTest(dialog_first=dialog_first):
+                self._reset(WINDOWS_COST)
+                dialog, tab = _Page(self.DIALOG, window=False), _Page("about:blank")
+                taken = self._connect(*((dialog, tab) if dialog_first else (tab, dialog)))
+                self.assertIs(taken, tab)
+                self.assertIs(self.host._page, tab)
+                self.context.new_page.assert_not_called()
+
+    def test_browser_open_then_loads_into_the_tab_beside_the_dialog(self):
+        # A fresh Edge profile, started on about:blank: one tab afterwards.
+        dialog, tab = _Page(self.DIALOG, window=False), _Page("about:blank")
+        self._connect(dialog, tab)
+        self.host._page = None                        # as browser_open finds the host
+        _Port.opens_at = self.clock.now
+        result = self.host.do_browser_open(self.URL)
+        self.assertEqual(result, f"Navigated to {self.URL} — page title: A title")
+        self.assertEqual(tab.went, [self.URL])
+        self.assertEqual(dialog.went, [])             # nothing is ever loaded into the dialog
+        self.context.new_page.assert_not_called()     # and no second tab
+
+    def test_edge_already_on_its_new_tab_page_keeps_one_tab(self):
+        # A fresh Edge profile started on its own New Tab page: dialog and tab.
+        dialog = _Page(self.DIALOG, window=False)
+        tab = _Page(FirstTabTests.EDGE_NEW_TAB)
+        for page in (dialog, tab):
+            page.context = self.context
+        self.context.pages = [dialog, tab]
+        _Port.opens_at = self.clock.now
+        result = self.host.do_browser_open(self.URL)
+        self.assertEqual(result, f"Navigated to {self.URL} — page title: A title")
+        self.assertEqual(tab.went, [self.URL])
+        self.assertEqual(dialog.went, [])
+        self.context.new_page.assert_not_called()
+
+    def test_it_is_the_first_tab_not_the_emptiest(self):
+        held, empty = _Page("https://example.com/account"), _Page("about:blank")
+        taken = self._connect(held, empty)
+        self.assertIs(taken, held)
+        # ...so a browser_open there opens its own tab, as it always did.
+        self.host._page = None
+        result = self.host.do_browser_open(self.URL)
+        self.assertEqual(result, f"Navigated to {self.URL} — page title: A title")
+        self.context.new_page.assert_called_once_with()
+        self.assertEqual(self.new_page.went, [self.URL])
+        self.assertEqual((held.went, empty.went), ([], []))
+
+    def test_an_ordinary_browser_is_untouched(self):
+        # Chrome: every page a tab. The first is taken, as before.
+        first, second = _Page("https://example.com/a"), _Page("https://example.com/b")
+        self.assertIs(self._connect(first, second), first)
+
+    def test_when_no_page_has_a_window_the_first_is_taken_as_before(self):
+        one, two = _Page(self.DIALOG, window=False), _Page("edge://other-dialog/", window=False)
+        self.assertIs(self._connect(one, two), one)
+        self.context.new_page.assert_not_called()     # never a new tab for that
+
+    def test_a_browser_that_cannot_be_asked_gets_the_old_choice(self):
+        # Neither way of asking works: the first page, and no new tab — a
+        # failed check must not cost an ordinary browser a second tab.
+        for broken in ("browser", "page"):
+            with self.subTest(cannot_open=broken):
+                self._reset(WINDOWS_COST)
+                self.can_ask = {"page": True, "browser": True, broken: False}
+                dialog, tab = _Page(self.DIALOG, window=False), _Page("about:blank")
+                self.assertIs(self._connect(dialog, tab), dialog)
+                self.context.new_page.assert_not_called()
+
+    def test_no_pages_at_all_still_opens_one(self):
+        self.context.pages = []
+        _Port.opens_at = self.clock.now
+        self.assertIs(self.host._ensure_browser(), self.new_page)
+        self.context.new_page.assert_called_once_with()
+
+    def test_every_session_it_opens_is_closed_again(self):
+        dialog, tab = _Page(self.DIALOG, window=False), _Page("about:blank")
+        self._connect(dialog, tab)
+        self.assertGreaterEqual(len(self.sessions), 3)    # the browser's, and one a page asked
+        self.assertTrue(all(s.detached for s in self.sessions), self.sessions)
+
+    def test_it_asks_no_further_than_the_first_tab(self):
+        first, second, third = _Page("https://example.com/a"), _Page("about:blank"), _Page("about:blank")
+        self._connect(first, second, third)
+        asked = [s.page for s in self.sessions if s.page is not None]
+        self.assertEqual(asked, [first])
 
 
 class LaunchFailureTests(_BrowserHarness):

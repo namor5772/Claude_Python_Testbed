@@ -2,7 +2,7 @@
 MyAgent / SelfBot — Complete Tool Reference
 ================================================================================
 
-Updated 2026-12-13 against commit 473d331 and the browser's first-tab change
+Updated 2026-12-13 against commit d4a5f0d and the Edge first-tab change
 committed after it that day. First written 2026-04-11 for the
 three-provider version of MyAgent; rewritten on this date for the current
 code. The tool schemas in myagent/constants.py and the dispatch in
@@ -886,7 +886,10 @@ Connection lifecycle (_ensure_browser):
      about ten looks; where a closed port is refused at once, thirty. (Until
      2026-12-13 the wait was thirty looks, which took 45 seconds on
      Windows.)
-  4. Connect Playwright over CDP and use the first open tab as the page.
+  4. Connect Playwright over CDP and use the first open TAB as the page:
+     the first page that sits in a browser window. (A fresh Edge profile
+     lists a windowless first-run dialog among its pages, often first; it is
+     passed over, not dismissed.)
   5. If the connection has died between calls, the next call reconnects.
 
 If the port never opens, the error says which browser was launched and how
@@ -912,9 +915,10 @@ OS differences:
 Browser tool inventory:
 
   browser_open          url — connect or launch, then load the URL: into the
-                        current tab when that tab is empty (blank, or
-                        Chrome's New Tab page), otherwise into a new tab, so
-                        a page already open is never navigated away.
+                        current tab when that tab is empty (blank, or the
+                        New Tab page of Chrome or Edge), otherwise into a
+                        new tab, so a page already open is never navigated
+                        away.
   browser_navigate      url — load a URL in the current tab.
   browser_click         selector or text — click an element by CSS selector,
                         or the first element containing the visible text.
