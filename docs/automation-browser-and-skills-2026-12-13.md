@@ -25,7 +25,7 @@ With a Chrome that is ALREADY running on its New Tab page the marker now lands i
 
 One fact explains why the helpers' own lists knew the New Tab page and MyAgent's did not: `/json/list` reports that tab as `chrome://newtab/`, Playwright's `page.url` reports the same tab as `chrome://new-tab-page/`.
 
-## The skills, four rounds
+## The skills, five rounds
 
 A skill is text a run reads. The skills are in `<OneDrive>/MyAppShare/skills/`, outside git, and reach the other machines through OneDrive at once, while the code reaches them only at their next `git pull` — so each sentence changed below is written to hold on both sides of that gap.
 
@@ -67,11 +67,19 @@ Second, the passages that still said in the present tense that `browser_close` a
 
 The files as they were before this round are in `<MyAppShare>/skills_backups/20261213_closer_and_edge_wording/`.
 
+### 5. The YouTube skill's own closing recipe
+
+Found while every mention of `browser_close` was being read for the round before, reported, and fixed at the user's next word. reliable-youtube-music-playback closed "the browser" by name: every `chrome` and `msedge` process that had a main window was asked to close, the user's own browser among them. Looked at before the fix, read-only: with no automation browser running, that selector matched exactly one process on the machine — the user's Chrome — and MyAgent's safety check passes the command without a confirmation.
+
+The recipe is gone. The closing section now sends the run to browser-task-cleanup: its guarded close of the one browser this run launched, or, in a browser that was already open, the close of the tab this run opened, by its id. The workflow's first step takes that skill's baseline before the first `browser_open`, because ownership cannot be shown afterwards; a run with no baseline pauses the video, closes nothing and reports. The skill's tool list names what that needs.
+
+Two things a user will notice: in an automation browser left by an earlier run, "close the browser" now closes the tab the music is in, not the window; and without a baseline the run only pauses. Nothing was run for this round — the section carries no command of its own, and the steps it cites are the ones tried above. It has not been run from this skill, with a video playing, or on a Mac. The file as it was is in `<MyAppShare>/skills_backups/20261213_youtube_closing_recipe/`.
+
 ## How the skill files were edited
 
 How it was done with two Claude Code MCP servers holding the old texts in memory: the reference files were simply edited (a server holds only the SKILL.md texts), and each SKILL.md was edited and then sent whole through `manage_skills` to this session's server before the next was touched — its save is whole-dict, so syncing one of several edited files would have written the old text back over the others — and proved by the file's unchanged hash and time stamp (five bodies of 11 to 30 thousand characters, each exact at the first attempt; a closing no-op save changed nothing, and no other file of the tree changed).
 
-That was the first round. The later ones were done the same way: fourteen bodies sent in all, each exact at the first attempt, one of them carrying a changed description in the same call. The rule for more than one file — one at a time, and why — is now in `claude_code_mcp/README.md` (**Editing a SKILL.md from a Claude Code session**).
+That was the first round. The later ones were done the same way: fifteen bodies sent in all, each exact at the first attempt, one of them carrying a changed description in the same call. The rule for more than one file — one at a time, and why — is now in `claude_code_mcp/README.md` (**Editing a SKILL.md from a Claude Code session**).
 
 ## The first instruction run
 
@@ -81,7 +89,9 @@ The run worked from the edited runbook and ownership reference. What one clean r
 
 ## Found and left
 
-Left and reported: an instruction memory of JustChat that quotes the old answer as "not proof" (a memory is its instruction's own, and the rule in it is sound), and reliable-youtube-music-playback's own closing recipe, which closes the main window of every `chrome` and `msedge` process that has one — the user's own browser among them (that skill is disabled in the tree).
+Left and reported: an instruction memory of JustChat that quotes the old answer as "not proof" (a memory is its instruction's own, and the rule in it is sound).
+
+Two saved instructions, `Weather_Agent` and `Weather_Report_Generator_v2`, carry what the YouTube skill carried, and harder: their browser cleanup is a forced stop of every Chrome and Edge process by name. MyAgent asks before a `Stop-Process`, but both instructions have that confirmation switched off. Found by searching the instruction store and SelfBot's saved prompts for the pattern once the skill was fixed (the prompts have none); reported, not changed — the instructions are the user's.
 
 `weather-report-generator` still offers `window.close()` as one way to close a tab its run created, with a verify after it. On the laptop three skills added since 2026-11-07 were not linked as Claude Code skills (25 links under `~/.claude/skills`, 28 skills in the tree) — `skill-creator` on purpose, Claude Code having one of its own. The other two were linked that day at the user's word, by hand as `link_skills.ps1` links them, since the script itself would have linked all three: 27 junctions, and the open session listed both skills at once (`claude_code_mcp/README.md`, **Linking some skills only**).
 
@@ -91,9 +101,9 @@ Left and reported: an instruction memory of JustChat that quotes the old answer 
 - **Brave:** unobserved.
 - **Edge:** one version and one locale, on scratch profiles only — never on the automation profile, and never launched by the mixin on this machine, where Chrome is found first. The tab closer's only-tab guard may not hold on a fresh Edge profile.
 - **The wait's failure path and the launch-failure error** have not been met by an instruction.
-- **A tab that was already there:** its reuse by `browser_open`, and `browser-task-cleanup`'s two rules for it (navigate it back; close a tab of the run's own by its id), were tried on a scratch-profile Chrome only — no instruction has taken that path.
+- **A tab that was already there:** its reuse by `browser_open`, and `browser-task-cleanup`'s two rules for it (navigate it back; close a tab of the run's own by its id), were tried on a scratch-profile Chrome only — no instruction has taken that path. The YouTube skill's closing section, which now rests on those rules, has not been run since it was changed.
 - **Old skill texts in memory:** the other machines' running apps, and any other Claude Code session's MCP server on this one (one was open all day), hold the texts they loaded and write them back on their next skills save. The passages would then be stale again, and `browser-task-cleanup` would have its old closing rule back. A restart of the app, or a reconnect of the server, ends it.
 
 ## Totals
 
-Twelve files of the skills tree changed: nine `SKILL.md` (anz-login, browser-task-cleanup, cba-login, cba-pay-anyone, reliable-youtube-music-playback, weather-report-generator, westpac-login, westpac-recon, westpac-transaction-export) and three reference files (two of westpac-login's, one of weather-report-generator's). Four backup folders under `<MyAppShare>/skills_backups/`, one per round, each with the files as they were before that round. Ten of the 23 saved SelfBot prompts in the share. In the repository: `myagent/browser_mixin.py`, `myagent/constants.py`, `SelfBot.py`, `tests/test_browser_wording.py`, `TOOLS_REFERENCE.txt` and the docs.
+Twelve files of the skills tree changed: nine `SKILL.md` (anz-login, browser-task-cleanup, cba-login, cba-pay-anyone, reliable-youtube-music-playback, weather-report-generator, westpac-login, westpac-recon, westpac-transaction-export) and three reference files (two of westpac-login's, one of weather-report-generator's). Five backup folders under `<MyAppShare>/skills_backups/`, one per round, each with the files as they were before that round. Ten of the 23 saved SelfBot prompts in the share. In the repository: `myagent/browser_mixin.py`, `myagent/constants.py`, `SelfBot.py`, `tests/test_browser_wording.py`, `TOOLS_REFERENCE.txt` and the docs.
