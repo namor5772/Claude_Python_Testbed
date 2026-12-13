@@ -252,8 +252,9 @@ after checking that the skill's folder holds a `SKILL.md` and that no entry of
 that name exists under `~\.claude\skills`. A junction made this way is one of
 the script's own to it (a junction whose target lies inside the skills tree),
 so a later run keeps it — and adds every skill still unlinked. Done on
-2026-12-13 for the two skills added since the first run: 27 junctions, each
-checked through its link, and the open session listed both at once.
+2026-12-13 for two of the three skills added since the first run: 27
+junctions, each checked through its link, `skill-creator` the one skill
+without, and the open session listed both new ones at once.
 
 The server registration on Windows, from the repo root in PowerShell:
 
