@@ -220,8 +220,8 @@ real stdout, and fd 1 is pointed at stderr so child processes cannot corrupt it.
 
 ## Skills
 
-MyAgent's skills are Claude Code skills too, since 2026-11-07 (25 then; the
-tree had 28 on 2026-12-13, when the laptop still had 25 linked): one symlink
+MyAgent's skills are Claude Code skills too, since 2026-11-07 (25 then; on
+the laptop 27 of the tree's 28 since 2026-12-13 — see below): one symlink
 per skill folder directly under `~/.claude/skills/`, made by `link_skills.sh` (`link_skills.ps1` on Windows).
 Claude Code follows a top-level symlink and tolerates the `mode` / `section` /
 `order` frontmatter keys, but does NOT scan a nested folder (all three probed
@@ -239,8 +239,23 @@ skills tree. First run on Windows 2026-11-07, on the laptop: 25 junctions
 added under `~\.claude\skills`, a real folder already there left alone, a skill
 readable through its junction, the second run `0 added, 0 removed, 25
 unchanged`, and the open Claude Code session listed all 25 skills at once,
-no restart. The server registration on Windows, from the
-repo root in PowerShell:
+no restart.
+
+**Linking some skills only.** The script links every skill in the tree. To
+keep one out — on the laptop `skill-creator` is left unlinked on purpose,
+Claude Code having a skill of that name of its own — do not run the script:
+make the wanted junctions one by one, as the script does,
+
+    New-Item -ItemType Junction -Path "$HOME\.claude\skills\<name>" -Target "<OneDrive>\MyAppShare\skills\<name>"
+
+after checking that the skill's folder holds a `SKILL.md` and that no entry of
+that name exists under `~\.claude\skills`. A junction made this way is one of
+the script's own to it (a junction whose target lies inside the skills tree),
+so a later run keeps it — and adds every skill still unlinked. Done on
+2026-12-13 for the two skills added since the first run: 27 junctions, each
+checked through its link, and the open session listed both at once.
+
+The server registration on Windows, from the repo root in PowerShell:
 
     claude mcp add --scope user myagent -- "$PWD\.venv\Scripts\python.exe" "$PWD\claude_code_mcp\server.py"
 

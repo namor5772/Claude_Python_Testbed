@@ -83,7 +83,7 @@ The run worked from the edited runbook and ownership reference. What one clean r
 
 Left and reported: an instruction memory of JustChat that quotes the old answer as "not proof" (a memory is its instruction's own, and the rule in it is sound), and reliable-youtube-music-playback's own closing recipe, which closes the main window of every `chrome` and `msedge` process that has one — the user's own browser among them (that skill is disabled in the tree).
 
-`weather-report-generator` still offers `window.close()` as one way to close a tab its run created, with a verify after it. On the laptop three skills added since 2026-11-07 are not linked as Claude Code skills (25 links under `~/.claude/skills`, 28 skills in the tree) — `skill-creator` on purpose, Claude Code having one of its own; `link_skills.ps1` was not re-run.
+`weather-report-generator` still offers `window.close()` as one way to close a tab its run created, with a verify after it. On the laptop three skills added since 2026-11-07 were not linked as Claude Code skills (25 links under `~/.claude/skills`, 28 skills in the tree) — `skill-creator` on purpose, Claude Code having one of its own. The other two were linked that day at the user's word, by hand as `link_skills.ps1` links them, since the script itself would have linked all three: 27 junctions, and the open session listed both skills at once (`claude_code_mcp/README.md`, **Linking some skills only**).
 
 ## Open
 
