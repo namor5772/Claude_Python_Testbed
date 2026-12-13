@@ -2085,6 +2085,11 @@ class StreamingMixin(PaneNotesMixin):
             # Set when a reply was cut off (stop_reason max_tokens / context
             # window): the result file then says why the run ended early.
             truncated_note = ""
+            # The reply of the newest call. Empty until a call has been made:
+            # a STOP pressed before the first one (while an earlier
+            # conversation was being remembered, say) leaves the loop with no
+            # reply, and the lines after the loop read this name.
+            full_text = ""
             while True:
                 # Check stop request between API calls
                 if self.stop_requested:
