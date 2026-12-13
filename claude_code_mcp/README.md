@@ -220,7 +220,8 @@ real stdout, and fd 1 is pointed at stderr so child processes cannot corrupt it.
 
 ## Skills
 
-MyAgent's 25 skills are Claude Code skills too, since 2026-11-07: one symlink
+MyAgent's skills are Claude Code skills too, since 2026-11-07 (25 then; the
+tree had 28 on 2026-12-13, when the laptop still had 25 linked): one symlink
 per skill folder directly under `~/.claude/skills/`, made by `link_skills.sh` (`link_skills.ps1` on Windows).
 Claude Code follows a top-level symlink and tolerates the `mode` / `section` /
 `order` frontmatter keys, but does NOT scan a nested folder (all three probed
@@ -285,3 +286,26 @@ done for `email-attachment-processing` that day:
 Close a running MyAgent or SelfBot first — only a restart reaches their copy —
 and remember the apps on the other machines. The record of that day is
 `docs/show-documents-qr-attachment-2026-11-17.md`.
+
+**More than one SKILL.md (2026-12-13): one at a time.** The save in step 3 is
+of the whole tree, so with several files edited the first one sent writes the
+server's old text back over all the others. Take each file through steps 1–4
+before touching the next — smallest first, so the likeliest slip has no later
+save behind it. A slip cannot be left for later either: the server then holds
+the wrong body and every later save rewrites that file with it, so send the
+body again until the file equals the copy kept after the `Edit`. Finish with
+the no-op update, then compare every file with its kept copy and check that
+no other file in the tree changed.
+
+- A skill's bundled files (`references/…`, `scripts/…`) are not in the
+  server's copy: edit them directly.
+- A changed frontmatter `description` goes in the same update, as
+  `description`.
+- Every other Claude Code session on the machine has a server of its own,
+  holding the old text. This does not reach it; tell the user.
+- Look for a running MyAgent or SelfBot again before every round — the user
+  may have started one since the last.
+
+Nine SKILL.md files were changed this way that day, in four rounds, fourteen
+bodies in all, each exact at the first attempt:
+`docs/automation-browser-and-skills-2026-12-13.md`.
