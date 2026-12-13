@@ -15,7 +15,7 @@ The code's contract — what each change does, what was measured before it and t
 | `d4a5f0d` | The first tab: the browser is launched on `about:blank` and Chrome's New Tab page counts as empty, so a first `browser_open` no longer leaves a second tab |
 | `8bf4f4b` | Edge: its New Tab page, which is served from the web, is known by host and path, and a windowless first-run dialog is passed over when the tools' page is chosen |
 
-All of it is pinned in `tests/test_browser_wording.py` (50 tests). No code changed after `8bf4f4b`: everything below is in the skills tree or in the docs.
+All of it is pinned in `tests/test_browser_wording.py` (50 tests). No product code changed after `8bf4f4b` (`774e563` corrected a constant in that test module and a count in the docs): everything below is in the skills tree or in the docs.
 
 ## What the first-tab change meant for the skills
 
