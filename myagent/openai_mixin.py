@@ -338,9 +338,13 @@ class OpenAIMixin(PaneNotesMixin):
 
     def _openai_place_system_prompt(self, payload, system_prompt):
         """Put the system prompt into a Responses request where this model
-        caches it — the ONE place behind the live request
+        caches it — the ONE place behind a run's calls
         (_stream_responses_attempts) and the Debug dump
         (_payload_for_display), so the dump shows what the wire carries.
+        (The remembering call — memory_mixin._memory_ask_openai, one request
+        at the end of a run with a short instruction of its own — keeps
+        `instructions`: nothing of it is sent twice, so there is nothing to
+        cache, and a cache write would cost more than the plain rate.)
         Top-level `instructions` for every model that caches it there; from
         GPT-6.2 on (_openai_prompt_in_input) no `instructions` at all and a
         `developer` message as the FIRST item of `input`, ahead of the whole

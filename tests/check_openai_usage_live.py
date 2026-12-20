@@ -17,7 +17,21 @@ pricing row as in a real run) makes of it:
     C  the conversation grown by one exchange           -> read + written + a few
     D  a prompt under the cache floor                   -> nothing cached at all
 
-    python tests/check_openai_usage_live.py [MODEL]     (default gpt-6-luna)
+    python tests/check_openai_usage_live.py [MODEL] [--instructions]   (default gpt-6-luna)
+
+The long text is the request's system prompt, and it is sent WHERE MYAGENT SENDS
+IT to that model (OpenAIMixin._openai_place_system_prompt, since 2026-12-21):
+top-level `instructions`, or from GPT-6.2 on a `developer` message heading
+`input` — so what this prints is what a MyAgent run's cost line will read.
+``--instructions`` sends it as top-level `instructions` whatever the model: the
+question of 2026-12-21, "does this tier cache `instructions` at all?". That day
+gpt-6-astra, gpt-6.1-sol and gpt-6.1-terra did (3 left over, as below), while
+gpt-6.2-sol and gpt-6.3-astra cached NONE of it — 3,145 and 3,130 of 3,145 and
+3,130 input tokens uncached on the first call and on the repeat, 3,524 and 3,509
+on the grown conversation — which is why MyAgent stopped sending it that way
+from GPT-6.2 on (docs/gpt-6-3-astra-2026-12-21.md). Run it with the flag on any
+new OpenAI tier: a tier that prints its whole prompt as uncached there must be
+covered by OpenAIMixin._openai_prompt_in_input.
 
 On 2026-11-17 the "few" was 3 on every call over the floor (3,130 input tokens
 with 3,127 written; 3,130 with 3,127 read; 3,509 = 3,127 read + 379 written
@@ -47,7 +61,9 @@ import openai  # noqa: E402
 
 from myagent.openai_mixin import OpenAIMixin  # noqa: E402
 
-MODEL = sys.argv[1] if len(sys.argv) > 1 else "gpt-6-luna"
+_NAMED = [arg for arg in sys.argv[1:] if not arg.startswith("--")]
+MODEL = _NAMED[0] if _NAMED else "gpt-6-luna"
+RAW_INSTRUCTIONS = "--instructions" in sys.argv[1:]
 
 # A fresh nonce at the very start of the prompt: this probe's cache is cold
 # whatever was probed before.
@@ -73,16 +89,29 @@ def main():
     host = OpenAIMixin.__new__(OpenAIMixin)      # no Tk, no store: only .model is read
     host.model = MODEL
     billed = host._openai_bills_cache_writes()
-    print(f"model {MODEL} — cache writes billed by its pricing row: {billed}\n")
+    print(f"model {MODEL} — cache writes billed by its pricing row: {billed}")
+    if RAW_INSTRUCTIONS:
+        where = "top-level `instructions` (--instructions"
+        where += ": NOT where MyAgent sends it to this model)" if host._openai_prompt_in_input() \
+            else ": also where MyAgent sends it to this model)"
+    else:
+        where = ("a developer message heading `input`" if host._openai_prompt_in_input()
+                 else "top-level `instructions`") + " — where MyAgent sends it to this model"
+    print(f"system prompt sent as {where}\n")
     ok = True
-    for label, instructions, convo in (
+    for label, prompt, convo in (
             ("A  cold prompt over the cache floor", LONG, ASK),
             ("B  the identical request again", LONG, ASK),
             ("C  the conversation grown by one exchange", LONG, GROWN),
             ("D  a prompt under the cache floor", SHORT, ASK)):
-        resp = client.responses.create(
-            model=MODEL, instructions=instructions, input=convo, tools=TOOLS, store=False,
-            reasoning={"effort": "low"}, text={"verbosity": "low"}, max_output_tokens=200)
+        request = {"model": MODEL, "input": list(convo), "tools": TOOLS, "store": False,
+                   "reasoning": {"effort": "low"}, "text": {"verbosity": "low"},
+                   "max_output_tokens": 200}
+        if RAW_INSTRUCTIONS:
+            request["instructions"] = prompt
+        else:
+            host._openai_place_system_prompt(request, prompt)     # as a run's call carries it
+        resp = client.responses.create(**request)
         raw = resp.usage.model_dump()
         norm = OpenAIMixin._openai_usage_dict(resp.usage, cache_write_billed=billed)
         gross = raw["input_tokens"]

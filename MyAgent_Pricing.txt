@@ -228,9 +228,11 @@
   THE SYSTEM PROMPT FROM GPT-6.2 ON (2026-12-21): gpt-6.2-astra, gpt-6.2-sol
   and gpt-6.3-astra append a request's top-level `instructions` AFTER the
   conversation and bill it at the full input rate on every call, cache hit
-  or not — nothing of it is ever written or read (that probe on
-  gpt-6.3-astra: 3,130 of 3,130 input tokens uncached on each call, where
-  gpt-6-astra, gpt-6.1-sol and gpt-6.1-terra leave 3). MyAgent sent its
+  or not — nothing of it is ever written or read (that probe with its
+  --instructions flag on gpt-6.3-astra: 3,130 of 3,130 input tokens uncached
+  on each call, where gpt-6-astra, gpt-6.1-sol and gpt-6.1-terra leave 3;
+  without the flag it sends the prompt where MyAgent does, and reads 3
+  there too). MyAgent sent its
   system prompt that way until 2026-12-21; since then those models get it as
   a `developer` message at the head of the conversation, cached like the
   rest of the prefix, and their cost lines read uncached:3 too. A GPT-6.2 /

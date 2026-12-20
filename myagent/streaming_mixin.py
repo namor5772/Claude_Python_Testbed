@@ -52,7 +52,10 @@ class StreamingMixin(PaneNotesMixin):
         """Convert internal Anthropic-format messages to Responses API input format.
 
         Key differences from Chat Completions:
-        - No system message (system prompt moves to 'instructions' parameter)
+        - No system message: the CALLER places the system prompt — the
+          'instructions' parameter, or for OpenAI from GPT-6.2 on a developer
+          message it puts ahead of this list
+          (OpenAIMixin._openai_place_system_prompt)
         - User images use input_text/input_image content types
         - Assistant tool calls become top-level function_call items
         - Tool results become top-level function_call_output items
