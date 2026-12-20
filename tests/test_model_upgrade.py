@@ -52,7 +52,8 @@ from unittest import mock
 from tests._util import stub
 from tests.test_agent_request_display import _Dictation, _walk
 from tests.test_state_skill_modes import _Host as _StateHost
-from myagent.constants import META_TOOLS, UPGRADE_DEFAULT_TARGETS, UPGRADE_NO_MODEL_LABEL
+from myagent.constants import (META_TOOLS, OPENAI_FALLBACK_MODELS, UPGRADE_DEFAULT_TARGETS,
+                               UPGRADE_NO_MODEL_LABEL)
 from myagent.gemini_mixin import GeminiMixin
 from myagent.instructions_mixin import InstructionsMixin
 from myagent.kimi_mixin import KimiMixin
@@ -187,8 +188,11 @@ class TargetTests(unittest.TestCase):
         # ...at standard speed: the defaults name no speed (fast False).
         self.assertEqual(host()._upgrade_target(),
                          {**UPGRADE_DEFAULT_TARGETS["Anthropic"], "fast": False})
+        # OpenAI's default: GPT-6.3 Astra at Max since 2026-12-21, the day it
+        # was wired (gpt-6-astra, one of the user's two examples, until then)
         self.assertEqual(host(provider="OpenAI", model="gpt-5.6-terra")._upgrade_target(),
-                         {"model": "gpt-6-astra", "level": "Max", "fast": False})
+                         {"model": "gpt-6.3-astra", "level": "Max", "fast": False})
+        self.assertEqual(UPGRADE_DEFAULT_TARGETS["OpenAI"], {"model": "gpt-6.3-astra", "level": "Max"})
         # Google's default: Gemini 4 Carbon at High, the top of its ladder —
         # since 2026-12-04, when the deprecated Argon (the default from
         # 2026-10-17) left the picker and the price table
@@ -377,6 +381,14 @@ class LevelTests(unittest.TestCase):
     def test_openai_families(self):
         self.assertEqual(self.levels("OpenAI", "gpt-6-astra"),
                          ["Low", "Medium", "High", "Xhigh", "Max"])       # always-reasoning
+        # the OpenAI default's level is a rung its model offers, and the
+        # model is one a run can be costed on (2026-12-21: gpt-6.3-astra)
+        default = UPGRADE_DEFAULT_TARGETS["OpenAI"]
+        self.assertEqual(self.levels("OpenAI", default["model"]),
+                         ["Low", "Medium", "High", "Xhigh", "Max"])
+        self.assertIn(default["level"], self.levels("OpenAI", default["model"]))
+        self.assertIn(default["model"], OPENAI_FALLBACK_MODELS)
+        self.assertIsNotNone(StreamingMixin._get_pricing("OpenAI", default["model"]))
         self.assertEqual(self.levels("OpenAI", "gpt-5.6-terra"),
                          ["None", "Low", "Medium", "High", "Xhigh", "Max"])
         self.assertEqual(self.levels("OpenAI", "gpt-5.5-pro"), ["Medium", "High", "Xhigh"])
@@ -434,6 +446,11 @@ class ParamTests(unittest.TestCase):
             "thinking_enabled": True, "thinking_effort": "max", "thinking_budget": 8192,
             "thinking_mode": "max"})
         self.assertEqual(self.params("OpenAI", "gpt-6-astra", "Xhigh")["thinking_mode"], "xhigh")
+        # the OpenAI default (gpt-6.3-astra Max since 2026-12-21), as the wire sees it
+        default = UPGRADE_DEFAULT_TARGETS["OpenAI"]
+        self.assertEqual(self.params("OpenAI", default["model"], default["level"]), {
+            "thinking_enabled": True, "thinking_effort": "max", "thinking_budget": 8192,
+            "thinking_mode": "max"})
 
     def test_adaptive_enables_at_the_internal_default_effort(self):
         p = self.params("Anthropic", "claude-sonnet-5", "Adaptive")

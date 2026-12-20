@@ -657,7 +657,7 @@ META_TOOLS = [
                         "in Anthropic fast mode, honoured only on a model that has it "
                         "(Fable 5.2, Opus 5.5 / 5). model '' = no upgrade. Absent = "
                         "the provider default at standard speed (Anthropic claude-fable-5-2 "
-                        "Max, OpenAI gpt-6-astra Max)."
+                        "Max, OpenAI gpt-6.3-astra Max)."
                     ),
                     "properties": {
                         "model": {"type": "string"},
@@ -5101,10 +5101,18 @@ PROVIDERS =["Anthropic", "OpenAI", "Google", "xAI", "Moonshot", "Ollama"]
 # gemini-4-carbon on 2026-12-04, the pricing audit's doing: Argon was
 # deprecated on 2026-12-01 and left the picker and the price table that day,
 # Carbon is Google's own replacement at the same $4/$20, and High is the top
-# of Carbon's ladder too (xhigh is a 400 on it, probed). OpenAI's stays on
-# gpt-6-astra: gpt-6.2-astra (2026-11-17) is cheaper, but nobody chose it.
+# of Carbon's ladder too (xhigh is a 400 on it, probed). OpenAI's moved from
+# gpt-6-astra — one of the user's two examples — to gpt-6.3-astra on
+# 2026-12-21, the day it was wired at the user's "integrate 6.3-astra fully":
+# OpenAI's flagship since 2026-12-11, the same tier and the same Max rung,
+# cheaper ($8/$40 against $10/$50) — the move Anthropic's default made the
+# day Fable 5.2 was wired. Not asked for by name: the wiring's decision.
+# (gpt-6.2-astra, as cheap since 2026-11-17, had been passed over — nobody
+# had chosen it.) A switch to it was probed that day from gpt-5.6-terra,
+# gpt-6.1-terra and gpt-6.2-sol: HTTP 200 with no history edit, the earlier
+# model's reasoning item dropped by the API, as gpt-6-astra drops it too.
 UPGRADE_DEFAULT_TARGETS = {"Anthropic": {"model": "claude-fable-5-2", "level": "Max"},
-                           "OpenAI": {"model": "gpt-6-astra", "level": "Max"},
+                           "OpenAI": {"model": "gpt-6.3-astra", "level": "Max"},
                            "Google": {"model": "gemini-4-carbon", "level": "High"}}
 UPGRADE_NO_MODEL_LABEL = "(none — no upgrade for this instruction)"
 DEFAULT_GEOMETRY = "1050x930"

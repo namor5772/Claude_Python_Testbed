@@ -159,7 +159,7 @@ gpt-5.6-luna
   Standard     : Input $0.20/mio, Out $1.20/mio, cached $0.02, write $0.25
   Prompt >272K : Input $0.40/mio, Out $1.80/mio, cached $0.04, write $0.50
 
-gpt-6.3-astra
+gpt-6.3-astra                                     (the Model upgrade default)
   Reasoning = Low | Medium | High | Xhigh | Max   (no None: always reasoning)
   Temp      = not sent
   Standard     : Input $8.00/mio, Out $40.00/mio, cached $0.40, write $10.00
@@ -177,7 +177,7 @@ gpt-6.2-sol
   Standard     : Input $2.00/mio, Out $10.00/mio, cached $0.10, write $2.50
   Prompt >272K : Input $4.00/mio, Out $15.00/mio, cached $0.20, write $5.00
 
-gpt-6-astra                                       (the Model upgrade default)
+gpt-6-astra                                       (the upgrade default until 2026-12-21)
   Reasoning = Low | Medium | High | Xhigh | Max   (no None: always reasoning)
   Temp      = not sent
   Standard     : Input $10.00/mio, Out $50.00/mio, cached $1.00, write $12.50

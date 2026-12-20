@@ -175,7 +175,8 @@ class ListsAndDefaultsTests(unittest.TestCase):
         from myagent.constants import META_TOOLS
         props = next(t for t in META_TOOLS
                      if t["name"] == "manage_instructions")["input_schema"]["properties"]
-        self.assertIn("Anthropic claude-fable-5-2 Max, OpenAI gpt-6-astra Max",
+        # (OpenAI's default is gpt-6.3-astra since 2026-12-21)
+        self.assertIn("Anthropic claude-fable-5-2 Max, OpenAI gpt-6.3-astra Max",
                       props["upgrade_target"]["description"])
         self.assertIn("Anthropic fast mode (Fable 5.2 / Opus 5.5 / Opus 5 only)",
                       props["fast_mode"]["description"])
