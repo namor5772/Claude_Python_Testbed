@@ -198,6 +198,9 @@ providers.
   is the whole of it, every call. The prices are right; the request shape
   costs more than it needs to. Not changed here: it is a change to the
   OpenAI request builder, not to a price.
+  **Closed 2026-12-21**, when GPT-6.3 Astra was wired and measured to do the
+  same: from GPT-6.2 on MyAgent sends the system prompt as that leading
+  `developer` message (`docs/gpt-6-3-astra-2026-12-21.md`).
 - **`xhigh`** is a thinking level on Neon and Hydrogen. MyAgent's Gemini
   ladder ends at High and does not offer it.
 - **Dates to re-read**: the Healthcare configurations' promotional prices

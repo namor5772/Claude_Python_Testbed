@@ -225,6 +225,17 @@
   as "in:" itself and every line of an OpenAI run read in:3
   (docs/openai-cost-line-in3-2026-11-17.md; re-probe with the hand-run
   tests/check_openai_usage_live.py, about US$0.001).
+  THE SYSTEM PROMPT FROM GPT-6.2 ON (2026-12-21): gpt-6.2-astra, gpt-6.2-sol
+  and gpt-6.3-astra append a request's top-level `instructions` AFTER the
+  conversation and bill it at the full input rate on every call, cache hit
+  or not — nothing of it is ever written or read (that probe on
+  gpt-6.3-astra: 3,130 of 3,130 input tokens uncached on each call, where
+  gpt-6-astra, gpt-6.1-sol and gpt-6.1-terra leave 3). MyAgent sent its
+  system prompt that way until 2026-12-21; since then those models get it as
+  a `developer` message at the head of the conversation, cached like the
+  rest of the prefix, and their cost lines read uncached:3 too. A GPT-6.2 /
+  6.3 run logged before that day is priced correctly — it really cost that —
+  but cost more than the same run does now.
 
   2026-07-31 RATE AUDIT — eight entries were wrong and are corrected below:
   gpt-5.2, gpt-5.2-pro, gpt-5.1, gpt-4.1-mini, gpt-4.1-nano and codex-mini all

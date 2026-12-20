@@ -10,6 +10,7 @@ from myagent.constants import (
     OPENAI_DEPRECATED_MODEL_IDS,
     OPENAI_DEPRECATED_MODEL_PREFIXES,
     OPENAI_PRICING,
+    OPENAI_PROMPT_IN_INPUT_MIN_MINOR,
     OPENAI_REASONING_PREFIXES,
     OPENAI_RESPONSES_INCLUDE,
     OPENAI_RESPONSES_PREFIXES,
@@ -322,6 +323,47 @@ class OpenAIMixin(PaneNotesMixin):
         mid = model_id or self.model or ""
         return mid.startswith(OPENAI_ALWAYS_REASONING_PREFIXES) and "-chat" not in mid
 
+    def _openai_prompt_in_input(self, model_id=None):
+        """True from GPT-6.2 on (gpt-6.2-astra / -sol, gpt-6.3-astra, their
+        Healthcare configurations and any later 6.x tier): the system prompt
+        travels as a `developer` message at the head of `input`, because
+        these models append the request's top-level `instructions` AFTER
+        `input` and bill it at the full input rate on every call, cache hit
+        or not (OpenAI's caching guide; measured 2026-12-21 — see
+        OPENAI_PROMPT_IN_INPUT_MIN_MINOR). False for everything older,
+        gpt-6-astra, gpt-6.1-sol and gpt-6.1-terra included, which cache
+        `instructions` (measured the same day) and keep it."""
+        m = re.match(r"gpt-6\.(\d+)", model_id or self.model or "")
+        return bool(m) and int(m.group(1)) >= OPENAI_PROMPT_IN_INPUT_MIN_MINOR
+
+    def _openai_place_system_prompt(self, payload, system_prompt):
+        """Put the system prompt into a Responses request where this model
+        caches it — the ONE place behind the live request
+        (_stream_responses_attempts) and the Debug dump
+        (_payload_for_display), so the dump shows what the wire carries.
+        Top-level `instructions` for every model that caches it there; from
+        GPT-6.2 on (_openai_prompt_in_input) no `instructions` at all and a
+        `developer` message as the FIRST item of `input`, ahead of the whole
+        conversation, where the provider's prefix cache covers it with the
+        tool definitions. The system prompt is frozen for the run, so that
+        first item never changes between a run's calls — it could not be
+        cached if it did, and from GPT-6.2 on an edit to it would also make
+        the API drop the reasoning items replayed after it.
+
+        Idempotent: a developer message already at the head is replaced, not
+        doubled — the replay-refusal rung rebuilds `input` from the history
+        and calls this again. An empty prompt adds no message."""
+        if not self._openai_prompt_in_input():
+            payload["instructions"] = system_prompt
+            return
+        payload.pop("instructions", None)
+        items = list(payload.get("input") or ())
+        if items and isinstance(items[0], dict) and items[0].get("role") == "developer":
+            del items[0]
+        if system_prompt:
+            items.insert(0, {"role": "developer", "content": system_prompt})
+        payload["input"] = items
+
     _OPENAI_EFFORT_LADDER = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
 
     @staticmethod
@@ -550,6 +592,9 @@ class OpenAIMixin(PaneNotesMixin):
             "store": False,
             "include": self._responses_include(OPENAI_RESPONSES_INCLUDE),
         }
+        # From GPT-6.2 on the system prompt leaves `instructions` for a
+        # developer message at the head of `input`, where it is cached
+        self._openai_place_system_prompt(api_kwargs, system_prompt)
         # reasoning / temperature / text.verbosity — the shared per-family
         # builder (also feeds the Debug payload); commit=True writes a
         # floor-coerced GPT-6 effort back to the live state and hands back
@@ -588,6 +633,9 @@ class OpenAIMixin(PaneNotesMixin):
                 # pre-2026-09-30 shape for the rest of the session (the rung
                 # both Responses callers share; streaming_mixin)
                 if self._responses_drop_replay(e, api_kwargs, messages):
+                    # ...which rebuilt `input` from the history: the system
+                    # prompt goes back to its head where it lives there
+                    self._openai_place_system_prompt(api_kwargs, system_prompt)
                     continue
                 # Some models reject temperature — retry without it
                 if "temperature" in err_str and "temperature" in api_kwargs:

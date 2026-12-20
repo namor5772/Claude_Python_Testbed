@@ -203,7 +203,11 @@ class StreamingMixin(PaneNotesMixin):
         reasoning replayed to gpt-6-astra and gpt-6-sol was consumed (input
         tokens rose by its size), to gpt-5.6-terra and gpt-4.1 silently
         dropped; grok-4.3's to grok-4.7, grok-4.6, grok-build-0.1 and the
-        pinned grok-4.20 reasoning variant consumed; every call 200."""
+        pinned grok-4.20 reasoning variant consumed; every call 200.
+        Probed again 2026-12-21, for gpt-6.3-astra: its OWN reasoning
+        replayed to it is consumed; another OpenAI model's (gpt-5.6-terra,
+        gpt-6.1-terra, gpt-6.2-sol) is silently dropped — by gpt-6-astra and
+        gpt-6.2-astra too, that day — and every call was still a 200."""
         if self.provider in getattr(self, "_responses_replay_off", ()):
             return None
         for block in content:
@@ -375,6 +379,9 @@ class StreamingMixin(PaneNotesMixin):
                 "store": False,
             }
             if self.provider == "OpenAI":
+                # Where the live call puts the system prompt: `instructions`,
+                # or from GPT-6.2 on a developer message heading `input`
+                self._openai_place_system_prompt(payload, system_prompt)
                 payload["include"] = self._responses_include(OPENAI_RESPONSES_INCLUDE)
                 # The same per-family builder _stream_responses_call uses
                 # (reasoning / temperature / text.verbosity), read-only here —

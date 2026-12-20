@@ -2097,6 +2097,26 @@ OPENAI_FALLBACK_MODELS = ["gpt-5.6-terra", "gpt-6.3-astra", "gpt-6.2-astra", "gp
                           "gpt-6-luna",
                           "gpt-5.6-sol", "gpt-5.6-luna", "gpt-5.5", "gpt-5.4"]
 OPENAI_DEFAULT_MODEL = OPENAI_FALLBACK_MODELS[0]
+# From GPT-6.2 on, MyAgent sends its system prompt as a `developer` message at
+# the head of `input`, not as the request's top-level `instructions`
+# (OpenAIMixin._openai_prompt_in_input / _openai_place_system_prompt,
+# 2026-12-21). OpenAI's caching guide: "In the Responses API, models starting
+# with GPT-6.2 append top-level `instructions` after `input` and bill those
+# tokens at the uncached input rate, even on a cache hit. Put reusable
+# instructions in the first `developer` message in `input`." Measured that
+# day with tests/check_openai_usage_live.py, a 3,100-token text sent as
+# `instructions`: gpt-6-astra, gpt-6.1-sol and gpt-6.1-terra write it to the
+# cache and read it back (3 tokens left uncached on each call); gpt-6.2-sol
+# and gpt-6.3-astra cache none of it on any call (gpt-6.2-astra: 214 uncached
+# a call in the 2026-12-04 audit's run — its whole system prompt). So until
+# that day a GPT-6.2 / 6.3 run paid the full input rate for its system prompt,
+# enabled skills and memory included, on EVERY call.
+# The provider's VERSION rule, not a per-tier list: a later 6.x tier gets the
+# developer message unmeasured. That is the safe side — a leading developer
+# message is cached by every Responses model, while `instructions` on a tier
+# that appends it costs the whole prompt each call with nothing to say so.
+# Everything older keeps `instructions`, which it caches.
+OPENAI_PROMPT_IN_INPUT_MIN_MINOR = 2      # gpt-6.<this> and every later 6.x
 # The Responses API `include` values the OpenAI and xAI requests carry (the
 # live calls and the Debug dump read these tuples; StreamingMixin.
 # _responses_include drops the reasoning entry once replay is off for the
