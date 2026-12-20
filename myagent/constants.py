@@ -625,8 +625,9 @@ META_TOOLS = [
                         "Fable 5+; 'max' Opus 4.6+/Fable 5+). Fable 5 / 5.1 / 5.2, Mythos 5 / 5.1 / 5.2 "
                         "and Opus 5.5+ have ALWAYS-ON thinking — 'off' is invalid for them; use 'adaptive'. "
                         "OpenAI gpt-5.1+ reasoning: none/low/medium/high/xhigh (max on 5.6+); "
-                        "gpt-6-sol / gpt-6-luna / gpt-6.1-terra: none..max like 5.6; gpt-6-astra and "
-                        "gpt-6.1-sol are ALWAYS-reasoning — low/medium/high/xhigh/max, "
+                        "gpt-6-sol / gpt-6-luna / gpt-6.1-terra: none..max like 5.6; every Astra "
+                        "(gpt-6-astra, gpt-6.2-astra, gpt-6.3-astra), gpt-6.1-sol and gpt-6.2-sol "
+                        "are ALWAYS-reasoning — low/medium/high/xhigh/max, "
                         "'none' is invalid there. Lower-cased to match the stored value."
                     ),
                 },
@@ -2076,9 +2077,22 @@ BUDGET_PRESETS = {"1K": 1024, "4K": 4096, "8K": 8192, "16K": 16384, "32K": 32768
 # since 2026-11-24 (gpt-6.2-astra-healthcare, gpt-6.2-sol-healthcare,
 # gpt-6-astra-healthcare, gpt-6.1-sol-healthcare — each answered a call that
 # day) take their base model's contract by the same prefixes.
+# GPT-6.3 Astra (gpt-6.3-astra: the listing's entry is dated 2026-12-06, the
+# changelog's release 2026-12-11; wired 2026-12-21, ten days in the picker
+# with no price row): always-reasoning like every Astra before it — its model
+# page offers low / medium / high / xhigh / max, and probed live that day
+# "none" and "minimal" are HTTP 400 ("Supported values are: 'low', 'medium',
+# 'high', 'xhigh', and 'max'"), temperature is 400 "Unsupported parameter"
+# with a reasoning param and without one, every rung from low to max answers,
+# and MyAgent's own request shape (a function tool, web_search_preview,
+# code_interpreter, both `include` values, reasoning.summary, text.verbosity)
+# is a 200 with a billed cache write. gpt-6.3-astra-healthcare (2026-12-11,
+# answered a call) rides the same prefix.
 OPENAI_ALWAYS_REASONING_PREFIXES = ("gpt-6-astra", "gpt-6.1-sol",
-                                    "gpt-6.2-astra", "gpt-6.2-sol")
-OPENAI_FALLBACK_MODELS = ["gpt-5.6-terra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra",
+                                    "gpt-6.2-astra", "gpt-6.2-sol",
+                                    "gpt-6.3-astra")
+OPENAI_FALLBACK_MODELS = ["gpt-5.6-terra", "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol",
+                          "gpt-6-astra",
                           "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-sol",
                           "gpt-6-luna",
                           "gpt-5.6-sol", "gpt-5.6-luna", "gpt-5.5", "gpt-5.4"]
@@ -4476,7 +4490,10 @@ OPENAI_LONG_CONTEXT_PRICING = {
     # 2026-12-04: the gpt-6.2 cards and the two older Healthcare
     # configurations' (3-tuples, like their base rows above), and
     # gpt-5.6-sol's at its list price (it was 8 / 30 / 0.80 / 10 during the
-    # promotion).
+    # promotion). 2026-12-21: gpt-6.3-astra's, the same as gpt-6.2-astra's
+    # (model page: "Standard input costs $16, cached input costs $0.80, and
+    # output costs $60 ... Cache writes cost $20 for 30 minutes").
+    "gpt-6.3-astra": (272_000, (16.00, 60.00, 0.80, 20.00)),
     "gpt-6.2-astra": (272_000, (16.00, 60.00, 0.80, 20.00)),
     "gpt-6.2-sol":   (272_000, (4.00, 15.00, 0.20, 5.00)),
     "gpt-6-astra-healthcare": (272_000, (20.00, 75.00, 2.00)),
@@ -4575,6 +4592,16 @@ OPENAI_PRICING = {
     # price by these prefixes.
     "gpt-6.2-astra":       (8.00, 40.00, 0.40, 10.00),
     "gpt-6.2-sol":         (2.00, 10.00, 0.10, 2.50),
+    # GPT-6.3 Astra (released 2026-12-11; pricing page + model page read
+    # 2026-12-21, after ten days in the picker with no row): gpt-6.2-astra's
+    # card to the cent — $8 / $40, cached $0.40, 30-minute write $10.00.
+    # Always-reasoning (OPENAI_ALWAYS_REASONING_PREFIXES). The three
+    # Healthcare configurations released with it bill their base model's
+    # card, write price included, so each prices by its base prefix and
+    # needs no row: gpt-6.3-astra-healthcare by this one,
+    # gpt-6.1-terra-healthcare and gpt-6-luna-healthcare by theirs below
+    # (promotional "at least through December 31, 2026", like the others).
+    "gpt-6.3-astra":       (8.00, 40.00, 0.40, 10.00),
     # The two OLDER Healthcare configurations (released 2026-11-24) list NO
     # cache-write price on the card — 3-tuples, so a written token there is
     # ordinary input and their base rows' 4th element does not apply: each

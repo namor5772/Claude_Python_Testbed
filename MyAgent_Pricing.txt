@@ -196,8 +196,8 @@
   cached tier. Cache WRITES are BILLED from GPT-5.6 on at 1.25x input
   (terra $2.50 / sol $6.25 / luna $0.25 / gpt-6-astra $12.50 / gpt-6-sol
   $2.50 / gpt-6.1-sol $2.50 / gpt-6.1-terra $1.25 / gpt-6-luna $0.125 /
-  gpt-6.2-astra $10.00 / gpt-6.2-sol $2.50 per M — pricing page
-  re-read 2026-09-06, 2026-09-23, 2026-11-02 and 2026-12-04; the write premium arrived with GPT-5.6 GA on
+  gpt-6.2-astra $10.00 / gpt-6.2-sol $2.50 / gpt-6.3-astra $10.00 per M — pricing page
+  re-read 2026-09-06, 2026-09-23, 2026-11-02, 2026-12-04 and 2026-12-21; the write premium arrived with GPT-5.6 GA on
   2026-07-09 together with a 1,024-token cache floor, 2,048 on older models),
   carried as the 4th element of those rows and moved out of the input bucket
   only for rows that carry the rate. The 5.5 / 5.4 / 5.2 / 5.1 / 4.1 rows
@@ -254,6 +254,18 @@
     of its own. "Promotional pricing ... at least through December 31, 2026".
   - Every other row and card matches; no picker model is on the
     deprecations page.
+  2026-12-21 — GPT-6.3 ASTRA (released 2026-12-11; the pricing page, its
+  model page, the changelog and the deprecations page read; the model and
+  the new Healthcare ids probed live):
+  - gpt-6.3-astra was in the picker with NO row for ten days. Row and
+    long-context card added: gpt-6.2-astra's card to the cent. Always-
+    reasoning ("none" / "minimal" HTTP 400, temperature HTTP 400, low..max
+    accepted).
+  - Three more Healthcare configurations (2026-12-11) are served and answer:
+    gpt-6.3-astra-healthcare, gpt-6.1-terra-healthcare, gpt-6-luna-healthcare.
+    The page lists each at its base model's card, cache-write price
+    INCLUDED, so they price by their base prefix and need no row.
+  - No GPT-6 or GPT-5.6 tier is on the deprecations page.
   KNOWN STALE: this file still lists models the 2026-07 audit removed from
   OPENAI_PRICING (gpt-4o, gpt-4.5, the o-series, the gpt-5.0 base tiers) —
   constants.py is the source of truth for what actually prices.
@@ -266,6 +278,15 @@
   ──────────────────────────────────────────────────────────────────────────
   Model Prefix           Input    Output    Cached   Cache write
   ──────────────────────────────────────────────────────────────────────────
+  gpt-6.3-astra          $8.00    $40.00    $0.40    $10.00  ("our flagship model
+                                                              for your hardest
+                                                              projects"; released
+                                                              2026-12-11, row added
+                                                              2026-12-21; the card
+                                                              of gpt-6.2-astra;
+                                                              always-reasoning;
+                                                              >272K: $16 / $60 /
+                                                              $0.80 / $20)
   gpt-6.2-astra          $8.00    $40.00    $0.40    $10.00  ("our most capable
                                                               model"; released
                                                               2026-11-17, row added
@@ -279,7 +300,8 @@
                                                               same dates; always-
                                                               reasoning; >272K:
                                                               $4 / $15 / $0.20 / $5)
-  gpt-6.2-astra-healthcare, gpt-6.2-sol-healthcare
+  gpt-6.3-astra-healthcare, gpt-6.2-astra-healthcare, gpt-6.2-sol-healthcare,
+  gpt-6.1-terra-healthcare, gpt-6-luna-healthcare
                          (their base model's card, priced by its prefix)
   gpt-6-astra-healthcare $10.00   $50.00    $1.00    (none)  (>272K: $20 / $75 /
                                                               $2.00)
@@ -911,12 +933,15 @@
   - To update pricing: edit the tables in myagent/constants.py and regenerate
     this file.
 
-  Last updated: December 4, 2026 (the five-provider pricing audit: gpt-6.2-astra /
+  Last updated: December 21, 2026 (the gpt-6.3-astra row and long-context card; three more
+                Healthcare configurations priced by their base rows —
+                docs/gpt-6-3-astra-2026-12-21.md)
+  Before that:  December 4, 2026 (the five-provider pricing audit: gpt-6.2-astra /
                 gpt-6.2-sol and two Healthcare rows, gemini-4-carbon / -neon / -hydrogen
                 rows; gpt-5.6-sol back at its list price; gemini-3.5-flash at 3.6 Flash's
                 rate; Opus 4.5, Gemini 4 Argon, Opus 4.8's fast row and grok-build retired —
-                docs/model-pricing-audit-2026-12-04.md)
-  Before that:  November 10, 2026 (the Claude Fable 5.2 / Mythos 5.2 rows, standard and fast);
+                docs/model-pricing-audit-2026-12-04.md);
+                November 10, 2026 (the Claude Fable 5.2 / Mythos 5.2 rows, standard and fast);
                 November 2, 2026 (the five-provider audit: every picker model's
                 row re-read against its provider's card — all correct; gpt-6.1-terra
                 row; the OpenAI deprecation sweep; OPENAI_ and GEMINI_LONG_CONTEXT_PRICING);

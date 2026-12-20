@@ -55,6 +55,13 @@ EXPECTED = {
 # are BOTH always-reasoning ("none" and "minimal" HTTP 400, temperature 400,
 # max accepted), and their -healthcare configurations ride the same prefixes;
 # an unknown 6.2 tier still gets the None rung.
+# GPT-6.3 Astra (released 2026-12-11), probed live 2026-12-21, is
+# always-reasoning too ("none" and "minimal" HTTP 400, temperature 400 with
+# and without a reasoning param, low..max accepted), and so is its
+# -healthcare configuration ("none" is a 400 on it as well). The two other
+# Healthcare configurations released that day ride THEIR base tiers'
+# contract: gpt-6.1-terra-healthcare and gpt-6-luna-healthcare both took
+# "none", and temperature with it. An unknown 6.3 tier gets the None rung.
 # The columns are the same as above, plus a trailing always-reasoning flag.
 EXPECTED_GPT6 = {
     "gpt-6-astra":         (0, False, True,  False, True,  True,  False, False, True,  True),
@@ -70,6 +77,11 @@ EXPECTED_GPT6 = {
     "gpt-6-astra-healthcare":   (0, False, True,  False, True,  True,  False, False, True,  True),
     "gpt-6.1-sol-healthcare":   (0, False, True,  False, True,  True,  False, False, True,  True),
     "gpt-6.2-nova":        (0, False, True,  True,  True,  True,  True,  False, True,  False),
+    "gpt-6.3-astra":       (0, False, True,  False, True,  True,  False, False, True,  True),
+    "gpt-6.3-astra-healthcare": (0, False, True,  False, True,  True,  False, False, True,  True),
+    "gpt-6.1-terra-healthcare": (0, False, True,  True,  True,  True,  True,  False, True,  False),
+    "gpt-6-luna-healthcare":    (0, False, True,  True,  True,  True,  True,  False, True,  False),
+    "gpt-6.3-nova":        (0, False, True,  True,  True,  True,  True,  False, True,  False),
 }
 
 
@@ -179,7 +191,12 @@ class TestOpenAIDetect(unittest.TestCase):
                     "gpt-5.6-terra", "gpt-5.6-sol", "gpt-5.6-luna",
                     # 2026-12-04: the gpt-6.2 pair and its Healthcare configurations
                     "gpt-6.2-astra", "gpt-6.2-sol",
-                    "gpt-6.2-astra-healthcare", "gpt-6.2-sol-healthcare"):
+                    "gpt-6.2-astra-healthcare", "gpt-6.2-sol-healthcare",
+                    # 2026-12-21: gpt-6.3-astra, and the three Healthcare
+                    # configurations of 2026-12-11 — the pricing page lists a
+                    # write price for each, so they ride their base rows
+                    "gpt-6.3-astra", "gpt-6.3-astra-healthcare",
+                    "gpt-6.1-terra-healthcare", "gpt-6-luna-healthcare"):
             self.assertTrue(self.p._openai_bills_cache_writes(mid), mid)
         for mid in ("gpt-5.5", "gpt-5.4", "gpt-5.2", "gpt-5.1", "gpt-4.1",
                     "gpt-5.5-pro", "gpt-6-unpriced-tier", "o3",
@@ -203,6 +220,34 @@ class TestOpenAIDetect(unittest.TestCase):
         for mid in listing:
             self.assertIsNotNone(StreamingMixin._get_pricing("OpenAI", mid), mid)
             self.assertIsNone(StreamingMixin._unpriced_model_warning("OpenAI", mid), mid)
+
+    def test_gpt_6_3_astra_and_the_healthcare_configurations_of_december_reach_the_picker(self):
+        # 2026-12-21: the listing serves gpt-6.3-astra (released 2026-12-11)
+        # and three more Healthcare configurations; each answered a live
+        # call, so they stay in the picker — and every one prices by a row,
+        # the Healthcare three by their base model's.
+        listing = ["gpt-6.3-astra", "gpt-6.3-astra-healthcare",
+                   "gpt-6.1-terra-healthcare", "gpt-6-luna-healthcare", "gpt-6.2-astra"]
+        data = [SimpleNamespace(id=mid) for mid in listing]
+        host = stub(OpenAIMixin, openai_client=SimpleNamespace(
+            models=SimpleNamespace(list=lambda: SimpleNamespace(data=data))))
+        self.assertEqual(host._fetch_openai_models(), sorted(listing))
+        for mid in listing:
+            self.assertIsNotNone(StreamingMixin._get_pricing("OpenAI", mid), mid)
+            self.assertIsNone(StreamingMixin._unpriced_model_warning("OpenAI", mid), mid)
+        # ...while a 6.3 tier nobody has priced is unpriced AND says so: there
+        # is still no gpt-6 family row to price it by a neighbour's card
+        self.assertIsNone(StreamingMixin._get_pricing("OpenAI", "gpt-6.3-sol"))
+        self.assertIsNotNone(StreamingMixin._unpriced_model_warning("OpenAI", "gpt-6.3-sol"))
+
+    def test_the_fallback_picker_offers_gpt_6_3_astra_behind_the_default(self):
+        # With no key (or a failed listing) the picker is the fallback list:
+        # terra keeps the default slot, the newest flagship comes second.
+        from myagent.constants import OPENAI_DEFAULT_MODEL, OPENAI_FALLBACK_MODELS
+        self.assertEqual(OPENAI_DEFAULT_MODEL, "gpt-5.6-terra")
+        self.assertEqual(OPENAI_FALLBACK_MODELS[:2], ["gpt-5.6-terra", "gpt-6.3-astra"])
+        host = stub(OpenAIMixin, openai_client=None)
+        self.assertIn("gpt-6.3-astra", host._fetch_openai_models())
 
 
 if __name__ == "__main__":

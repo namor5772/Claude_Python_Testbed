@@ -156,6 +156,28 @@ class TestGetPricing(unittest.TestCase):
                                                "cache_read": 0.10 / 1_000_000},
         # ...and an unknown 6.2 tier is unpriced (no family row)
         ("OpenAI", "gpt-6.2-terra"): None,
+        # GPT-6.3 Astra (released 2026-12-11, row added 2026-12-21 — ten days
+        # in the picker, unpriced): gpt-6.2-astra's card to the cent.
+        ("OpenAI", "gpt-6.3-astra"): {"input": 8.00 / 1_000_000, "output": 40.00 / 1_000_000,
+                                      "cache_read": 0.40 / 1_000_000,
+                                      "cache_write": 10.00 / 1_000_000},
+        # The three Healthcare configurations released with it bill their
+        # base model's card, write price INCLUDED (unlike the two older
+        # ones), so each prices by its base prefix with no row of its own.
+        ("OpenAI", "gpt-6.3-astra-healthcare"): {"input": 8.00 / 1_000_000,
+                                                 "output": 40.00 / 1_000_000,
+                                                 "cache_read": 0.40 / 1_000_000,
+                                                 "cache_write": 10.00 / 1_000_000},
+        ("OpenAI", "gpt-6.1-terra-healthcare"): {"input": 1.00 / 1_000_000,
+                                                 "output": 5.00 / 1_000_000,
+                                                 "cache_read": 0.05 / 1_000_000,
+                                                 "cache_write": 1.25 / 1_000_000},
+        ("OpenAI", "gpt-6-luna-healthcare"): {"input": 0.10 / 1_000_000,
+                                              "output": 0.50 / 1_000_000,
+                                              "cache_read": 0.01 / 1_000_000,
+                                              "cache_write": 0.125 / 1_000_000},
+        # ...and an unknown 6.3 tier is unpriced (no family row)
+        ("OpenAI", "gpt-6.3-terra"): None,
         ("OpenAI", "gpt-6-astra"): {"input": 10.00 / 1_000_000,
                                     "output": 50.00 / 1_000_000,
                                     "cache_read": 1.00 / 1_000_000,
@@ -389,7 +411,13 @@ class TestUnpricedModelWarning(unittest.TestCase):
                                 ("OpenAI", "gpt-6.2-sol-healthcare"),
                                 ("OpenAI", "gpt-6-astra-healthcare"),
                                 ("Google", "gemini-4-carbon"), ("Google", "gemini-4-neon"),
-                                ("Google", "gemini-4-hydrogen")):
+                                ("Google", "gemini-4-hydrogen"),
+                                # the row of 2026-12-21, and the Healthcare
+                                # configurations that price by a base row
+                                ("OpenAI", "gpt-6.3-astra"),
+                                ("OpenAI", "gpt-6.3-astra-healthcare"),
+                                ("OpenAI", "gpt-6.1-terra-healthcare"),
+                                ("OpenAI", "gpt-6-luna-healthcare")):
             with self.subTest(provider=provider, model=model):
                 self.assertIsNone(StreamingMixin._unpriced_model_warning(provider, model))
 
@@ -511,6 +539,15 @@ class TestLongContextCard(unittest.TestCase):
                                          "cache_write": 20.00},
             "gpt-6-astra-healthcare": {"input": 20.00, "output": 75.00, "cache_read": 2.00},
             "gpt-6.1-sol-healthcare": {"input": 4.00, "output": 15.00, "cache_read": 0.20},
+            # 2026-12-21: gpt-6.3-astra's card (gpt-6.2-astra's), and the
+            # Healthcare configurations of 2026-12-11 by their base prefixes
+            "gpt-6.3-astra": {"input": 16.00, "output": 60.00, "cache_read": 0.80, "cache_write": 20.00},
+            "gpt-6.3-astra-healthcare": {"input": 16.00, "output": 60.00, "cache_read": 0.80,
+                                         "cache_write": 20.00},
+            "gpt-6.1-terra-healthcare": {"input": 2.00, "output": 7.50, "cache_read": 0.10,
+                                         "cache_write": 2.50},
+            "gpt-6-luna-healthcare": {"input": 0.20, "output": 0.75, "cache_read": 0.02,
+                                      "cache_write": 0.25},
             "gpt-5.6-sol": {"input": 10.00, "output": 45.00, "cache_read": 1.00, "cache_write": 12.50},
             "gpt-6.1-terra": {"input": 2.00, "output": 7.50, "cache_read": 0.10, "cache_write": 2.50},
             "gpt-5.6-terra": {"input": 4.00, "output": 18.00, "cache_read": 0.40, "cache_write": 5.00},

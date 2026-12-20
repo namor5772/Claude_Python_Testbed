@@ -2,7 +2,8 @@
   MyAgent.py - Models, their settings and their costs
   Written 2026-12-05 from myagent/constants.py (price tables as audited
   2026-12-04) and the settings helpers in myagent/ui_mixin.py,
-  openai_mixin.py, xai_mixin.py and kimi_mixin.py.
+  openai_mixin.py, xai_mixin.py and kimi_mixin.py. gpt-6.3-astra and three
+  more Healthcare configurations added 2026-12-21.
   All prices in USD per million tokens ("/mio").
 ================================================================================
 
@@ -158,6 +159,12 @@ gpt-5.6-luna
   Standard     : Input $0.20/mio, Out $1.20/mio, cached $0.02, write $0.25
   Prompt >272K : Input $0.40/mio, Out $1.80/mio, cached $0.04, write $0.50
 
+gpt-6.3-astra
+  Reasoning = Low | Medium | High | Xhigh | Max   (no None: always reasoning)
+  Temp      = not sent
+  Standard     : Input $8.00/mio, Out $40.00/mio, cached $0.40, write $10.00
+  Prompt >272K : Input $16.00/mio, Out $60.00/mio, cached $0.80, write $20.00
+
 gpt-6.2-astra
   Reasoning = Low | Medium | High | Xhigh | Max   (no None: always reasoning)
   Temp      = not sent
@@ -242,9 +249,13 @@ gpt-5.2-pro
   Standard : Input $21.00/mio, Out $168.00/mio   (no cached rate)
 
 Healthcare configurations (promotional pricing at least through 2026-12-31;
-settings as their base model: Low..Max, no temperature)
+settings as their base model: Low..Max and no temperature on the Astra and
+Sol ones, None..Max with a temperature at None on the Terra and Luna ones)
+  gpt-6.3-astra-healthcare : as gpt-6.3-astra
   gpt-6.2-astra-healthcare : as gpt-6.2-astra
   gpt-6.2-sol-healthcare   : as gpt-6.2-sol
+  gpt-6.1-terra-healthcare : as gpt-6.1-terra
+  gpt-6-luna-healthcare    : as gpt-6-luna
   gpt-6-astra-healthcare   : Input $10.00/mio, Out $50.00/mio, cached $1.00 (no write rate)
                              Prompt >272K: $20.00 / $75.00 / $2.00
   gpt-6.1-sol-healthcare   : Input $2.00/mio, Out $10.00/mio, cached $0.10 (no write rate)
