@@ -622,8 +622,8 @@ META_TOOLS = [
                         "Thinking/reasoning mode (optional; create uses this run's when it is omitted — which "
                         "may not suit another model, so give it when you give `model`). "
                         "Anthropic adaptive: off/adaptive/low/medium/high/xhigh/max ('xhigh' Opus 4.7+/"
-                        "Fable 5+; 'max' Opus 4.6+/Fable 5+). Fable 5 / 5.1 / 5.2, Mythos 5 / 5.1 / 5.2 "
-                        "and Opus 5.5+ have ALWAYS-ON thinking — 'off' is invalid for them; use 'adaptive'. "
+                        "Fable 5+; 'max' Opus 4.6+/Fable 5+). Fable 5 / 5.1 / 5.2, Mythos 5 / 5.1 / 5.2, "
+                        "Opus 5.5+ and Sonnet 5.6+ have ALWAYS-ON thinking — 'off' is invalid for them; use 'adaptive'. "
                         "OpenAI gpt-5.1+ reasoning: none/low/medium/high/xhigh (max on 5.6+); "
                         "gpt-6-sol / gpt-6-luna / gpt-6.1-terra: none..max like 5.6; every Astra "
                         "(gpt-6-astra, gpt-6.2-astra, gpt-6.3-astra), gpt-6.1-sol and gpt-6.2-sol "
@@ -1861,12 +1861,14 @@ else:
 
 FALLBACK_MODELS = [
     "claude-opus-5",
+    "claude-opus-5-6",      # Opus 5.6 (live 2026-12-21, wired 2026-12-22): Opus 5.5's rate card ($4/$20, cache reads 0.05x) and request contract (always-on thinking), but NO fast mode on the Claude API — speed="fast" is a 400: see _anthropic_supports_fast_mode
     "claude-opus-5-5",      # the next Opus (live 2026-09-21): $4/$20, always-on thinking — see ANTHROPIC_ALWAYS_ON_OPUS_MIN
     "claude-opus-4-8",
     "claude-fable-5-2",     # Fable 5.2 (live 2026-11-09, wired 2026-11-10): $8/$40 — cheaper than 5.1 — cache reads 0.025x, fast mode GA (no beta header) — see _anthropic_supports_fast_mode
     "claude-fable-5-1",
     "claude-fable-5",
-    "claude-sonnet-5-5",    # the current Sonnet (live 2026-09-28): $2/$10, cache reads 0.05x; its Off is between_tools — SelfBot's _is_sonnet_55 since 2026-10-14, MyAgent's wiring still open
+    "claude-sonnet-5-6",    # Sonnet 5.6 (live 2026-12-21, wired 2026-12-22): Sonnet 5.5's rate card ($2/$10, cache reads 0.05x); the first ALWAYS-ON Sonnet — no off switch at all (disabled and between_tools are both a 400): see ANTHROPIC_ALWAYS_ON_SONNET_MIN
+    "claude-sonnet-5-5",    # Sonnet 5.5 (live 2026-09-28): $2/$10, cache reads 0.05x; its Off is between_tools — _is_anthropic_sonnet_55 (MyAgent since 2026-11-02, SelfBot's _is_sonnet_55 since 2026-10-14)
     "claude-sonnet-5",
     "claude-sonnet-4-6",
     "claude-haiku-5-5",    # Haiku 5.5 (live 2026-10-07): $0.10/$0.50, adaptive-only thinking — see _is_anthropic_haiku_5
@@ -1938,9 +1940,10 @@ ANTHROPIC_DEPRECATED_MODEL_PREFIXES = (
 ADAPTIVE_THINKING_MODELS = {"claude-fable-5-2", "claude-mythos-5-2",
                             "claude-fable-5-1", "claude-mythos-5-1",
                             "claude-fable-5", "claude-mythos-5",
-                            "claude-opus-5", "claude-opus-5-5",
+                            "claude-opus-5", "claude-opus-5-5", "claude-opus-5-6",
                             "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6",
-                            "claude-sonnet-5-5", "claude-sonnet-5", "claude-sonnet-4-6",
+                            "claude-sonnet-5-6", "claude-sonnet-5-5", "claude-sonnet-5",
+                            "claude-sonnet-4-6",
                             "claude-haiku-5-5"}
 # Claude 5 Mythos-class models (Fable 5 / 5.1 / 5.2, Mythos 5 / 5.1 / 5.2):
 # thinking is ALWAYS ON. The API rejects thinking={"type": "disabled"} and
@@ -1964,7 +1967,27 @@ ALWAYS_ON_THINKING_PREFIXES = ("claude-fable-", "claude-mythos-")
 # server-side refusal fallbacks — both accepted live 2026-09-23, so
 # _anthropic_fable_features serves it too. Its default effort is MEDIUM
 # (Opus 5's is high): the "Adaptive" mode sends no effort and runs there.
+# Claude Opus 5.6 (claude-opus-5-6, live 2026-12-21, wired the next day) is
+# inside this gate as it stands: the same Models API tree as Opus 5.5, and the
+# same answers to the 2026-12-22 request matrix (disabled / between_tools /
+# the budget form 400; effort low..max; default effort medium).
 ANTHROPIC_ALWAYS_ON_OPUS_MIN = (5, 5)
+# ...and since Claude Sonnet 5.6 (claude-sonnet-5-6, live 2026-12-21, wired
+# 2026-12-22) the Sonnet line too. Sonnet 5.5 had MOVED its off switch to
+# thinking={"type": "between_tools"} (_is_anthropic_sonnet_55); 5.6 has none.
+# Its Models API tree lists disabled AND between_tools as unsupported — the
+# one difference from 5.5's — and both are HTTP 400 live, like the budget
+# form: '"thinking.type.between_tools" is not supported for this model. Use
+# "thinking.type.adaptive" and to minimize thinking, set
+# "output_config.effort" to "low".' Gated by version like the Opus line (a
+# Sonnet minor of 6 or more, or a later major; a dated snapshot's date in the
+# minor slot does not count), so the picker drops "Off", a stale "off" goes
+# out as plain adaptive, and the binding and the refusal fallbacks ride along
+# (both accepted live). Its default effort is MEDIUM, where Sonnet 5.5's is
+# high: that is what "Adaptive" runs at. Until this gate, a Sonnet 5.6 run
+# with Thinking Off was sent 5.5's between_tools and ended on call 1 — no
+# rung reads that 400.
+ANTHROPIC_ALWAYS_ON_SONNET_MIN = (5, 6)
 # Claude Fable 5.1 / Mythos 5.1 added two beta surfaces that MyAgent sends for the
 # whole always-on class (Fable 5 / Mythos 5 accept both and simply never act on
 # the binding check), each learned-off per session by _stream_anthropic_call if
@@ -2005,19 +2028,33 @@ ANTHROPIC_SERVER_FALLBACKS = "default"
 # request that still sends it keeps working, and a Fable 5.2 request with it
 # was served fast on 2026-11-10 (probed live, beside one without), so one
 # shape serves every tier. Claude API only — not Batch, not Priority
-# Tier. Capability is version-gated in _anthropic_supports_fast_mode (Opus
-# >= (5, 0) since 2026-12-04, (4, 8) before; Fable / Mythos >= (5, 2) — 5.1
-# and 5 have no fast mode); the
+# Tier. Claude Opus 5.6 (2026-12-21) has NO fast mode on the Claude API: the
+# fast-mode page read 2026-12-22 lists it for Claude Models on Google Cloud
+# alone, and a speed="fast" request to claude-opus-5-6 answered HTTP 400
+# "'claude-opus-5-6' does not support the `speed` parameter" that day, with
+# the header, without it and with no beta header at all (claude-sonnet-5-6
+# the same). Capability is version-gated in _anthropic_supports_fast_mode:
+# Opus from ANTHROPIC_FAST_OPUS_VERSIONS' floor up to, NOT including, its
+# ceiling — 5 and 5.5; the floor was (4, 8) until 2026-12-04 and the gate had
+# no ceiling until 2026-12-22 — and Fable / Mythos >= (5, 2) (5.1 and 5 have
+# no fast mode). The Opus gate is a WINDOW because fast mode has come and
+# gone model by model (4.8 lost it, 5.6 shipped without it), and a gate that
+# over-admits is not harmless: the
 # Fast checkbox in the editor's model-params row drives it, persisted per
-# instruction as "fast_mode". A 400 naming speed / fast-mode (a model the
-# gate over-admitted) learns the surface off for the session via
-# _anthropic_unsupported — the same rung pattern as the Fable betas — and a
-# fast-mode 429 with a limit of 0 (an org or tier without access) does the
-# same. Opus 4.7 rejects speed="fast" outright; Opus 4.6 would silently run
-# standard (usage.speed says so) — neither passes the version gate anyway.
+# instruction as "fast_mode", and a 400 naming speed / fast-mode (a model the
+# gate over-admitted) learns the surface off for the SESSION via
+# _anthropic_unsupported — the same rung pattern as the Fable betas — so one
+# fast run on an Opus without it would have left Opus 5.5 and Fable 5.2 at
+# standard speed until MyAgent was restarted. A fast-mode 429 with a limit
+# of 0 (an org or tier without access) learns it off the same way. A later
+# Opus gets the Fast box when the fast-mode page lists it for the Claude API
+# and the ceiling is moved. Opus 4.7 rejects speed="fast" outright; Opus 4.6
+# would silently run standard (usage.speed says so) — neither passes the
+# version gate anyway.
 # The response's usage.speed ("fast" / "standard") is what a call is PRICED
 # by (ANTHROPIC_FAST_PRICING below), never the checkbox.
 ANTHROPIC_FAST_MODE_BETA = "fast-mode-2026-02-01"
+ANTHROPIC_FAST_OPUS_VERSIONS = ((5, 0), (5, 6))   # floor (inclusive), ceiling (exclusive)
 # Budget-based ("manual") extended thinking. Claude 3.5 Sonnet is intentionally
 # excluded: extended thinking arrived with Claude 3.7 / Claude 4, so sending a
 # thinking block to a 3.5 model returns HTTP 400. (Opus 4 / 4.1 / Sonnet 4 also
@@ -4382,7 +4419,8 @@ def resolve_price(entry, today=None):
 # Prefixes are matched longest-first against model names. Re-verified against
 # platform.claude.com/docs/en/about-claude/pricing on 2026-08-25 and again on
 # 2026-12-04 (every row matches; the Opus 4.5 row left that day, on its
-# deprecation). Entries here must stay plain 4-tuples: SelfBot imports this table
+# deprecation), and on 2026-12-22 (every row matches; the Opus 5.6 and Sonnet
+# 5.6 rows added). Entries here must stay plain 4-tuples: SelfBot imports this table
 # and unpacks it directly, without the DatedPrice resolver GEMINI_PRICING uses.
 ANTHROPIC_PRICING = {
     # (input, output, 5min_cache_write, cache_read) per million tokens
@@ -4415,6 +4453,15 @@ ANTHROPIC_PRICING = {
     # longest-prefix-matched the claude-opus-5 row, 25% over on every token
     # and 2.5x over on cache reads. 5-minute writes 1.25x ($5.00).
     "claude-opus-5-5":     (4.00, 20.00, 5.00, 0.20),
+    # Opus 5.6 (live 2026-12-21; pricing page read 2026-12-22): Opus 5.5's
+    # card to the cent — $4 / $20, 5-minute writes $5.00, cache reads 0.05x
+    # ($0.20; the page's footnote 2 names Opus 5.6, Opus 5.5, Sonnet 5.6 and
+    # Sonnet 5.5) — and no second card by prompt length. Its own row all the
+    # same: "claude-opus-5-5" is not a prefix of the id, so for its first day
+    # it longest-prefix-matched the claude-opus-5 row above, exactly as 5.5
+    # had — 25% over on every token, 2.5x on cache reads — and no warning
+    # says so, because a row DID match.
+    "claude-opus-5-6":     (4.00, 20.00, 5.00, 0.20),
     # Claude 4.5+ family (new lower pricing)
     "claude-opus-4-8":     (5.00, 25.00, 6.25, 0.50),
     "claude-opus-4-7":     (5.00, 25.00, 6.25, 0.50),
@@ -4437,6 +4484,12 @@ ANTHROPIC_PRICING = {
     # for sixteen days it longest-prefix-matched the claude-sonnet-5 row,
     # 2x over on every cache read.
     "claude-sonnet-5-5":   (2.00, 10.00, 2.50, 0.10),
+    # Sonnet 5.6 (live 2026-12-21; pricing page read 2026-12-22): Sonnet
+    # 5.5's card to the cent — $2 / $10, writes $2.50, cache reads 0.05x
+    # ($0.10). Its own row for the same reason as Opus 5.6's: it matched the
+    # claude-sonnet-5 row, 2x over on every cache read — most of what a long
+    # agentic run is billed for.
+    "claude-sonnet-5-6":   (2.00, 10.00, 2.50, 0.10),
     "claude-sonnet-4-6":   (3.00, 15.00, 3.75, 0.30),
     # Sonnet 4.5 (claude-sonnet-4-5-20250929) left the table 2026-10-14:
     # deprecated 2026-09-30, retires 2026-11-30 → claude-sonnet-5-5 (the
@@ -4469,10 +4522,17 @@ ANTHROPIC_PRICING = {
 # unpriced (warned at run start), never billed from the standard table at
 # half the real rate. Same plain 4-tuple shape as ANTHROPIC_PRICING (which
 # must stay untouched — SelfBot unpacks it directly and never sends speed).
+# Opus 5.6's row (2026-12-22) is the page's published fast price, $8 / $40,
+# for a mode the Claude API does not serve it in yet (Google Cloud only —
+# the gate keeps speed="fast" off its requests). It is here because the
+# "missing = unpriced" rule does not hold for this id: without a row of its
+# own it longest-prefix-matches claude-opus-5's, and a call that ever came
+# back usage.speed="fast" would be priced at $10 / $50, 25% over.
 ANTHROPIC_FAST_PRICING = {
     # (input, output, 5min_cache_write, cache_read) per million tokens
     "claude-fable-5-2":    (16.00, 80.00, 20.00, 0.40),
     "claude-mythos-5-2":   (16.00, 80.00, 20.00, 0.40),
+    "claude-opus-5-6":     (8.00, 40.00, 10.00, 0.40),
     "claude-opus-5-5":     (8.00, 40.00, 10.00, 0.40),
     "claude-opus-5":       (10.00, 50.00, 12.50, 1.00),
 }

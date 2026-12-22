@@ -51,6 +51,10 @@ EXPECTED = {
                                    ["Off", "Adaptive", "Low", "Medium", "High", "Xhigh", "Max"]),
     "claude-opus-6":              (True,  True,  True,  True,  True,
                                    ["Adaptive", "Low", "Medium", "High", "Xhigh", "Max"]),
+    # Opus 5.6 (live 2026-12-21, wired 2026-12-22): inside the Opus gate as
+    # it stood — the same Models API tree as 5.5.
+    "claude-opus-5-6":            (True,  True,  True,  True,  True,
+                                   ["Adaptive", "Low", "Medium", "High", "Xhigh", "Max"]),
     "claude-opus-4-8":            (False, True,  True,  True,  True,
                                    ["Off", "Adaptive", "Low", "Medium", "High", "Xhigh", "Max"]),
     "claude-opus-4-7":            (False, True,  True,  True,  True,
@@ -63,6 +67,21 @@ EXPECTED = {
                                    ["Off", "Adaptive", "Low", "Medium", "High", "Xhigh", "Max"]),
     "claude-sonnet-5-20260601":   (False, True,  True,  True,  True,
                                    ["Off", "Adaptive", "Low", "Medium", "High", "Xhigh", "Max"]),
+    # Sonnet 5.5 keeps its Off rung (sent as between_tools — tests/
+    # test_sonnet55_wiring.py); Sonnet 5.6 (live 2026-12-21, wired
+    # 2026-12-22) is the first ALWAYS-ON Sonnet: its tree lists disabled AND
+    # between_tools unsupported and both are a 400 live, so no Off — gated
+    # from (5, 6), a dated snapshot and a later Sonnet riding along.
+    "claude-sonnet-5-5":          (False, True,  True,  True,  True,
+                                   ["Off", "Adaptive", "Low", "Medium", "High", "Xhigh", "Max"]),
+    "claude-sonnet-5-5-20260928": (False, True,  True,  True,  True,
+                                   ["Off", "Adaptive", "Low", "Medium", "High", "Xhigh", "Max"]),
+    "claude-sonnet-5-6":          (True,  True,  True,  True,  True,
+                                   ["Adaptive", "Low", "Medium", "High", "Xhigh", "Max"]),
+    "claude-sonnet-5-6-20261221": (True,  True,  True,  True,  True,
+                                   ["Adaptive", "Low", "Medium", "High", "Xhigh", "Max"]),
+    "claude-sonnet-6":            (True,  True,  True,  True,  True,
+                                   ["Adaptive", "Low", "Medium", "High", "Xhigh", "Max"]),
     "claude-sonnet-4-6":          (False, False, True,  False, True,
                                    ["Off", "Adaptive", "Low", "Medium", "High", "Max"]),
     "claude-sonnet-4-6-20260101": (False, False, True,  False, True,
@@ -101,8 +120,11 @@ THINKING_DEFAULT_ON = {
     # off branch must send an explicit disable (2026-07 audit fix).
     "claude-opus-5": True,
     "claude-opus-5-5": True,
+    "claude-opus-5-6": True,
     "claude-sonnet-5": True,
     "claude-sonnet-5-20260601": True,
+    "claude-sonnet-5-5": True,
+    "claude-sonnet-5-6": True,
     "claude-sonnet-4-6": False,
     "claude-sonnet-4-5": False,
     "claude-opus-4-8": False,

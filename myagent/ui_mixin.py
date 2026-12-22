@@ -8,7 +8,8 @@ from myagent.constants import (
     GEMINI_DEFAULT_MODEL, XAI_DEFAULT_MODEL, KIMI_DEFAULT_MODEL,
     OLLAMA_DEFAULT_MODEL, ADAPTIVE_THINKING_MODELS, STORES_SYNCED,
     ALWAYS_ON_THINKING_PREFIXES,
-    ANTHROPIC_ALWAYS_ON_OPUS_MIN, MANUAL_THINKING_PREFIXES, EFFORT_LEVELS,
+    ANTHROPIC_ALWAYS_ON_OPUS_MIN, ANTHROPIC_ALWAYS_ON_SONNET_MIN,
+    ANTHROPIC_FAST_OPUS_VERSIONS, MANUAL_THINKING_PREFIXES, EFFORT_LEVELS,
     BUDGET_PRESETS, GEMINI_THINKING_PREFIXES,
 )
 from myagent.helpers import note_served_models
@@ -523,7 +524,8 @@ class UIMixin(PaneNotesMixin):
                 # Sync state from thinking_mode (may pack temp after combo)
                 self._on_thinking_mode_changed()
                 # Fast checkbox — only the fast-capable tiers (Opus 5 / 5.5,
-                # Fable / Mythos 5.2 — Opus 4.8 lost fast mode on 2026-11-30;
+                # Fable / Mythos 5.2 — Opus 4.8 lost fast mode on 2026-11-30,
+                # and Opus 5.6 has none on the Claude API (2026-12-22);
                 # all of them reject temperature, so it always lands
                 # right after the mode combo). The stored fast_mode value
                 # survives while the box is hidden — like temperature — and
@@ -722,14 +724,18 @@ class UIMixin(PaneNotesMixin):
 
     def _is_anthropic_always_on_thinking(self, model_id=None):
         """True for the models whose thinking is ALWAYS ON: the Claude 5
-        Mythos-class (Fable 5 / 5.1, Mythos 5 / 5.1, by prefix) and — since
-        the 2026-09-23 audit — Claude Opus 5.5 and any later Opus (an Opus
+        Mythos-class (Fable 5 / 5.1, Mythos 5 / 5.1, by prefix); since
+        the 2026-09-23 audit, Claude Opus 5.5 and any later Opus (an Opus
         minor of 5 or more, or a later major; a dated snapshot's date in the
-        minor slot does not count). The API rejects thinking={"type":
-        "disabled"} and budget_tokens with HTTP 400 (only omitting the param
-        or {"type": "adaptive"} is accepted — on Opus 5.5 the message is
-        '"thinking.type.disabled" is not supported for this model', probed
-        live), and sampling params are rejected unconditionally. The UI
+        minor slot does not count); and since 2026-12-22 Claude Sonnet 5.6
+        and any later Sonnet, by the same rule from (5, 6) — the Sonnet whose
+        off switch is gone (5.5's between_tools is a 400 there, like the
+        disable: constants.py, ANTHROPIC_ALWAYS_ON_SONNET_MIN). The API
+        rejects thinking={"type": "disabled"} and budget_tokens with HTTP
+        400 (only omitting the param or {"type": "adaptive"} is accepted —
+        the message is '"thinking.type.disabled" is not supported for this
+        model', probed live on Opus 5.5, Opus 5.6 and Sonnet 5.6), and
+        sampling params are rejected unconditionally. The UI
         drops the "Off" mode for these, the streaming path always takes the
         thinking branch, and _anthropic_fable_features sends them the
         preserved-thinking binding and the refusal fallbacks."""
@@ -738,13 +744,16 @@ class UIMixin(PaneNotesMixin):
         mid = model_id or self.model or ""
         if mid.startswith(ALWAYS_ON_THINKING_PREFIXES):
             return True
-        version = self._parse_claude_major_minor(mid, ("claude-opus-",))
-        if version is None:
-            return False
-        major, minor = version
-        if minor >= 100:
-            minor = 0   # claude-opus-5-20260724: a date, not a minor
-        return (major, minor) >= ANTHROPIC_ALWAYS_ON_OPUS_MIN
+        for families, floor in ((("claude-opus-",), ANTHROPIC_ALWAYS_ON_OPUS_MIN),
+                                (("claude-sonnet-",), ANTHROPIC_ALWAYS_ON_SONNET_MIN)):
+            version = self._parse_claude_major_minor(mid, families)
+            if version is None:
+                continue
+            major, minor = version
+            if minor >= 100:
+                minor = 0   # claude-opus-5-20260724: a date, not a minor
+            return (major, minor) >= floor
+        return False
 
     def _anthropic_version_gate(self, model_id, *floors):
         """The prelude the five Anthropic capability helpers below share:
@@ -837,11 +846,15 @@ class UIMixin(PaneNotesMixin):
         """True for Anthropic models that serve fast mode (speed="fast" for up
         to 2.5x output speed at 2x the per-token price; constants.py's
         ANTHROPIC_FAST_MODE_BETA comment has the dates) — Opus 5 and Opus
-        5.5, version-parsed as Opus >= (5, 0), and since 2026-11-10 Claude
+        5.5, version-parsed as the window ANTHROPIC_FAST_OPUS_VERSIONS, from
+        (5, 0) up to but NOT including (5, 6), and since 2026-11-10 Claude
         Fable 5.2 / Mythos 5.2, parsed as Fable / Mythos >= (5, 2) (the
-        fast-mode page lists exactly those; 5.1 and 5 have no fast mode) —
-        so a later Opus or Fable keeps the Fast checkbox without a new
-        entry. The Opus floor was (4, 8) until 2026-12-04: Opus 4.8's fast
+        fast-mode page lists exactly those for the Claude API; 5.1 and 5
+        have no fast mode) — so a later Fable keeps the Fast checkbox
+        without a new entry. A later OPUS does not, since 2026-12-22: Opus
+        5.6 shipped with no fast mode on the Claude API (speed="fast" is a
+        400 there, probed live that day), and until then the open gate
+        offered it the box. The Opus floor was (4, 8) until 2026-12-04: Opus 4.8's fast
         mode was removed on 2026-11-30 and speed="fast" is a 400 there now
         (probed live), as it always was on 4.7; 4.6 silently runs standard
         — all below the gate. A dated snapshot's date in the
@@ -849,20 +862,25 @@ class UIMixin(PaneNotesMixin):
         not a 4.<date>; a dated 5.2 snapshot clamps to minor 0 and would
         FAIL the Fable gate — none is served, and the Opus rule has the same
         shape); the reactive 400 rung in _stream_anthropic_call backstops
-        anything this over-admits. Probed live 2026-11-10: claude-fable-5-2
-        served usage.speed="fast" with and without the beta header."""
+        anything this over-admits — at a price, which is why the Opus gate
+        no longer guesses: that rung learns fast mode off for the whole
+        SESSION, every other model's included. Probed live 2026-11-10:
+        claude-fable-5-2 served usage.speed="fast" with and without the
+        beta header."""
         if self.provider != "Anthropic":
             return False
         mid = model_id or self.model or ""
-        for families, floor in ((("claude-opus-",), (5, 0)),
-                                (("claude-fable-", "claude-mythos-"), (5, 2))):
+        opus_floor, opus_ceiling = ANTHROPIC_FAST_OPUS_VERSIONS
+        for families, floor, ceiling in (
+                (("claude-opus-",), opus_floor, opus_ceiling),
+                (("claude-fable-", "claude-mythos-"), (5, 2), None)):
             version = self._parse_claude_major_minor(mid, families)
             if version is None:
                 continue
             major, minor = version
             if minor >= 100:
                 minor = 0   # claude-opus-5-20260724: a date, not a minor
-            return (major, minor) >= floor
+            return (major, minor) >= floor and (ceiling is None or (major, minor) < ceiling)
         return False
 
     def _anthropic_fast_active(self, model_id=None):
@@ -886,8 +904,8 @@ class UIMixin(PaneNotesMixin):
 
     def _anthropic_mode_values(self, model_id=None):
         """Thinking-mode combobox values for an Anthropic adaptive model.
-        Always-on models (Fable/Mythos 5) get no "Off" entry; Xhigh and Max
-        appear only where the API accepts them."""
+        Always-on models (Fable / Mythos 5, Opus 5.5+, Sonnet 5.6+) get no
+        "Off" entry; Xhigh and Max appear only where the API accepts them."""
         values = [] if self._is_anthropic_always_on_thinking(model_id) else ["Off"]
         values += ["Adaptive", "Low", "Medium", "High"]
         if self._anthropic_supports_xhigh_effort(model_id):
@@ -922,7 +940,13 @@ class UIMixin(PaneNotesMixin):
         """True for Claude Sonnet 5.5 (claude-sonnet-5-5, live 2026-09-28)
         and any later Sonnet — version-parsed as Sonnet (5, 5) or above, a
         dated snapshot's date in the minor slot not counting — the Sonnet
-        that changed the off switch. The Models API tree (read 2026-11-02:
+        that changed the off switch. THE OFF SHAPE IS 5.5'S ALONE (since
+        2026-12-22): Sonnet 5.6 has no off switch at all — between_tools is
+        a 400 there too — and is in the always-on class
+        (_is_anthropic_always_on_thinking), so neither builder's off branch
+        is ever reached for it or a later Sonnet; what this still answers
+        for them is the binding and the fallbacks, which the always-on
+        class takes anyway. The Models API tree (read 2026-11-02:
         thinking.types.disabled unsupported, between_tools supported — the
         only served model with that pair) and the 15-request probe of
         2026-10-14 (for SelfBot, US$0.03) agree: an explicit disable is HTTP
@@ -1257,7 +1281,8 @@ class UIMixin(PaneNotesMixin):
 
         if support == "adaptive" and self.provider == "Anthropic":
             if mode == "off" and self._is_anthropic_always_on_thinking():
-                # Always-on model (Fable/Mythos 5): a stale "off" is sent as adaptive
+                # Always-on model (Fable / Mythos 5, Opus 5.5+, Sonnet 5.6+):
+                # a stale "off" is sent as adaptive
                 parts.append("mode=Adaptive")
             else:
                 parts.append(f"mode={mode.capitalize() or 'Off'}")

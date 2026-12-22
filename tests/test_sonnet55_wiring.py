@@ -56,6 +56,10 @@ def _call(host):
 
 class DetectTests(unittest.TestCase):
     def test_sonnet_5_5_and_later_by_version(self):
+        # A later Sonnet still answers True here, but since 2026-12-22 the
+        # OFF SHAPE is 5.5's alone: Sonnet 5.6 refuses between_tools too and
+        # is always-on, so no builder asks this about it on an off branch
+        # (tests/test_claude56_wiring.py pins what 5.6 is sent).
         h = stub(UIMixin, provider="Anthropic", model="claude-sonnet-5-5")
         for mid in ("claude-sonnet-5-5", "claude-sonnet-5-5-20260928", "claude-sonnet-5-6",
                     "claude-sonnet-6", "claude-sonnet-6-0"):

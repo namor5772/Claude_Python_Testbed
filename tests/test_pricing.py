@@ -74,6 +74,17 @@ class TestGetPricing(unittest.TestCase):
         ("Anthropic", "claude-opus-5-5"): {
             "input": 4.00 / 1_000_000, "output": 20.00 / 1_000_000,
             "cache_write": 5.00 / 1_000_000, "cache_read": 0.20 / 1_000_000},
+        # Opus 5.6 (live 2026-12-21, row added 2026-12-22): Opus 5.5's card
+        # to the cent, and its own row for the same reason — the id is not
+        # under the claude-opus-5-5 prefix, so it priced by claude-opus-5's
+        # ($5 / $25, cache reads $0.50) with nothing to say so. A dated
+        # snapshot rides with it; a later minor does NOT inherit the card.
+        ("Anthropic", "claude-opus-5-6"): {
+            "input": 4.00 / 1_000_000, "output": 20.00 / 1_000_000,
+            "cache_write": 5.00 / 1_000_000, "cache_read": 0.20 / 1_000_000},
+        ("Anthropic", "claude-opus-5-6-20261221"): {
+            "input": 4.00 / 1_000_000, "output": 20.00 / 1_000_000,
+            "cache_write": 5.00 / 1_000_000, "cache_read": 0.20 / 1_000_000},
         # Haiku 5.5 (live 2026-10-07, row added 2026-10-08): the <= 100K-token
         # rate card — the prompt-length tier above it is not modelled — with
         # cache reads 0.1x and writes 1.25x; a later Haiku 5.x id is unpriced,
@@ -86,6 +97,12 @@ class TestGetPricing(unittest.TestCase):
         # but cache reads at 0.05x input ($0.10/MTok) — its own row, or the
         # claude-sonnet-5 prefix would bill every cache read 2x over.
         ("Anthropic", "claude-sonnet-5-5"): {
+            "input": 2.00 / 1_000_000, "output": 10.00 / 1_000_000,
+            "cache_write": 2.50 / 1_000_000, "cache_read": 0.10 / 1_000_000},
+        # Sonnet 5.6 (live 2026-12-21, row added 2026-12-22): Sonnet 5.5's
+        # card to the cent — it priced by the claude-sonnet-5 row until then,
+        # 2x over on every cache read.
+        ("Anthropic", "claude-sonnet-5-6"): {
             "input": 2.00 / 1_000_000, "output": 10.00 / 1_000_000,
             "cache_write": 2.50 / 1_000_000, "cache_read": 0.10 / 1_000_000},
         # Retired generations were dropped from the table (2026-07 audit);

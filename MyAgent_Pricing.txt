@@ -10,8 +10,9 @@
   (standard and fast) 2026-11-10 — docs/fable-5-2-wiring-2026-11-10.md — and
   the five-provider PRICING audit of 2026-12-04 (seven new rows, one row
   that had been a promotion, one routed id, four retirements —
-  docs/model-pricing-audit-2026-12-04.md) (see the dated notes in each
-  section; constants.py is the source of truth)
+  docs/model-pricing-audit-2026-12-04.md) and the Claude Opus 5.6 / Sonnet
+  5.6 rows 2026-12-22 — docs/claude-5-6-wiring-2026-12-22.md (see the dated
+  notes in each section; constants.py is the source of truth)
 ================================================================================
 
 
@@ -22,12 +23,14 @@
   Anthropic models include prompt caching pricing (5-minute cache writes
   and cache reads). Cache writes cost 1.25x base input; cache reads cost
   0.1x base input — except Claude Fable 5.2 / 5.1 and Mythos 5.2 / 5.1
-  (0.025x) and Claude Opus 5.5 and Claude Sonnet 5.5 (0.05x). Every row re-verified
+  (0.025x) and Claude Opus 5.6 / 5.5 and Claude Sonnet 5.6 / 5.5 (0.05x).
+  Every row re-verified
   against platform.claude.com/docs/en/about-claude/pricing on 2026-09-23,
   again on 2026-10-14 (the SelfBot model audit: the Sonnet 5.5 row
-  added, Sonnet 4.5 removed on its deprecation) and on 2026-12-04 (every
+  added, Sonnet 4.5 removed on its deprecation), on 2026-12-04 (every
   row matches; Opus 4.5 removed on its deprecation, Opus 4.8's fast row
-  removed with its fast mode).
+  removed with its fast mode) and on 2026-12-22 (every row matches; the
+  Opus 5.6 and Sonnet 5.6 rows added, standard and — Opus — fast).
 
   Server-side web_search additionally bills a FLAT $10 per 1,000 executed
   searches (ANTHROPIC_WEB_SEARCH_FEE — counted into the cost line and cost
@@ -77,6 +80,13 @@
   ──────────────────────────────────────────────────────────────────────────
   Model Prefix           Input    Output   Cache Write  Cache Read
   ──────────────────────────────────────────────────────────────────────────
+  claude-opus-5-6        $4.00    $20.00   $5.00        $0.20   (live 2026-12-21,
+                                                                 row added 2026-12-22:
+                                                                 Opus 5.5's card to the
+                                                                 cent; always-on
+                                                                 thinking, default
+                                                                 effort medium; NO fast
+                                                                 mode on the Claude API)
   claude-opus-5-5        $4.00    $20.00   $5.00        $0.20   (live 2026-09-21,
                                                                  row added 2026-09-23:
                                                                  cheaper than Opus 5,
@@ -87,6 +97,13 @@
   claude-opus-4-8        $5.00    $25.00   $6.25        $0.50
   claude-opus-4-7        $5.00    $25.00   $6.25        $0.50
   claude-opus-4-6        $5.00    $25.00   $6.25        $0.50
+  claude-sonnet-5-6      $2.00    $10.00   $2.50        $0.10   (live 2026-12-21,
+                                                                 row added 2026-12-22:
+                                                                 Sonnet 5.5's card to
+                                                                 the cent; the first
+                                                                 ALWAYS-ON Sonnet — no
+                                                                 Off; default effort
+                                                                 medium)
   claude-sonnet-5-5      $2.00    $10.00   $2.50        $0.10   (live 2026-09-28,
                                                                  row added 2026-10-14:
                                                                  Sonnet 5's rates with
@@ -94,6 +111,22 @@
                                                                  Off = between_tools)
   claude-sonnet-5        $2.00    $10.00   $2.50        $0.20
   claude-sonnet-4-6      $3.00    $15.00   $3.75        $0.30
+
+  (Opus 5.6 / Sonnet 5.6 — released 2026-12-21, rows added 2026-12-22 —
+   bill exactly what their 5.5 siblings do, and each still needs a row of
+   its own: neither id is under its sibling's prefix, so for a day each was
+   priced by the bare family row with no warning — Opus 5.6 by
+   "claude-opus-5" ($5 / $25, cache reads $0.50: 25% over on every token,
+   2.5x on cache reads), Sonnet 5.6 by "claude-sonnet-5" (cache reads
+   $0.20: 2x over). Neither has a second rate card by prompt length — the
+   whole 1M window is at these rates. Both are ALWAYS-ON: no "Off" in the
+   Thinking combo, temperature never sent, effort Low..Max, and Adaptive
+   runs at the model's default, MEDIUM. Sonnet 5.6 is the first Sonnet
+   like that: Sonnet 5.5's off switch, between_tools, is a 400 on it.
+   Two real runs on 2026-12-22, two calls each with the same tokens:
+   Sonnet 5.6 logged $0.0296 (the family row would have said $0.0307),
+   Opus 5.6 $0.0592 ($0.0767). No retirement was announced with them:
+   Opus 5.5 / 5 and Sonnet 5.5 / 5 stay served, priced and in the picker.)
 
   (claude-sonnet-4-5 — $3/$15, cache $3.75/$0.30 — left the table on
    2026-10-14: deprecated 2026-09-30, retired 2026-11-30, replacement
@@ -112,12 +145,17 @@
    day; claude-opus-5 is the picker default.)
 
   Fast mode (Fable 5.2 / Opus 5.5 GA, Opus 5 research preview; wired
-  2026-09-24, Fable 5.2 added 2026-11-10, Opus 4.8 removed 2026-12-04)
+  2026-09-24, Fable 5.2 added 2026-11-10, Opus 4.8 removed 2026-12-04,
+  Opus 5.6's row — a published price, not a mode MyAgent can ask for —
+  added 2026-12-22)
   ──────────────────────────────────────────────────────────────────────────
   Model Prefix           Input    Output   Cache Write  Cache Read
   ──────────────────────────────────────────────────────────────────────────
   claude-fable-5-2       $16.00   $80.00   $20.00       $0.40   (row added 2026-11-10)
   claude-mythos-5-2      $16.00   $80.00   $20.00       $0.40   (row added 2026-11-10)
+  claude-opus-5-6        $8.00    $40.00   $10.00       $0.40   (row added 2026-12-22;
+                                                                 NOT served fast on
+                                                                 the Claude API)
   claude-opus-5-5        $8.00    $40.00   $10.00       $0.40
   claude-opus-5          $10.00   $50.00   $12.50       $1.00
 
@@ -135,7 +173,19 @@
    $10/$50 fast row left this table on 2026-12-04, the day a speed="fast"
    request to it answered HTTP 400 "does not support the `speed`
    parameter", and the Fast checkbox is no longer offered on it (the
-   version gate is Opus >= 5). MyAgent sends the header
+   version gate was Opus >= 5 from that day). Opus 5.6 (2026-12-21) has
+   NO fast mode on the Claude API: Anthropic's fast-mode page lists it
+   for Claude Models on Google Cloud alone, and on 2026-12-22 a
+   speed="fast" request to claude-opus-5-6 answered HTTP 400
+   "'claude-opus-5-6' does not support the `speed` parameter", with the
+   beta header and without (claude-sonnet-5-6 the same). So the Fast
+   checkbox is not offered on it, and the Opus gate is a WINDOW since
+   that day — 5 and 5.5, the two the page names for the Claude API —
+   because a 400 naming speed switches fast mode off for the whole
+   session, Opus 5.5's and Fable 5.2's included. Its row above is the
+   price the page publishes ($8 / $40): without it the id would match
+   claude-opus-5's fast row, $10 / $50, should a call ever come back
+   served fast. MyAgent sends the header
    on every fast request (tolerated on the GA tiers: a Fable 5.2 request
    with it was served fast on 2026-11-10, probed live beside one without).
    MyAgent's Fast checkbox (editor model-params row, shown only for these
@@ -144,10 +194,10 @@
    constants.py), and a fast-served model missing a fast row is unpriced +
    warned — never billed from the standard table at half the real rate.
    Claude API only: no Batch, no Priority Tier; Opus 4.8 and 4.7 reject
-   speed="fast" outright and 4.6 silently runs standard — all below
-   MyAgent's version gates (Opus >= 5, Fable / Mythos >= 5.2; Fable 5.1
-   and 5 have no fast mode). SelfBot has no fast mode. Docs read
-   2026-09-24, 2026-11-10 and 2026-12-04.)
+   speed="fast" outright and 4.6 silently runs standard — all outside
+   MyAgent's version gates (Opus 5 and 5.5, Fable / Mythos >= 5.2; Fable
+   5.1 and 5 have no fast mode). SelfBot has no fast mode. Docs read
+   2026-09-24, 2026-11-10, 2026-12-04 and 2026-12-22.)
 
   Claude 4.0/4.1 Family (RETIRED — Opus 4.1 on 2026-08-05; not in ANTHROPIC_PRICING)
   ──────────────────────────────────────────────────────────────────────────
@@ -946,10 +996,13 @@
   - To update pricing: edit the tables in myagent/constants.py and regenerate
     this file.
 
-  Last updated: December 21, 2026 (the gpt-6.3-astra row and long-context card; three more
+  Last updated: December 22, 2026 (the claude-opus-5-6 and claude-sonnet-5-6 rows, and
+                Opus 5.6's fast row; every other Anthropic row re-read and unchanged —
+                docs/claude-5-6-wiring-2026-12-22.md)
+  Before that:  December 21, 2026 (the gpt-6.3-astra row and long-context card; three more
                 Healthcare configurations priced by their base rows —
-                docs/gpt-6-3-astra-2026-12-21.md)
-  Before that:  December 4, 2026 (the five-provider pricing audit: gpt-6.2-astra /
+                docs/gpt-6-3-astra-2026-12-21.md);
+                December 4, 2026 (the five-provider pricing audit: gpt-6.2-astra /
                 gpt-6.2-sol and two Healthcare rows, gemini-4-carbon / -neon / -hydrogen
                 rows; gpt-5.6-sol back at its list price; gemini-3.5-flash at 3.6 Flash's
                 rate; Opus 4.5, Gemini 4 Argon, Opus 4.8's fast row and grok-build retired —

@@ -6,9 +6,11 @@ speed="fast" under ANTHROPIC_FAST_MODE_BETA. Opus 4.8 had it as a research
 preview until 2026-11-30; since 2026-12-04 it is below the gate and has no
 fast row. What this module locks down:
 
-- `_anthropic_supports_fast_mode` — the Opus >= (5, 0) version gate (Opus 4.8
-  and 4.7 reject speed="fast"; 4.6 silently runs standard; a dated snapshot's
-  date in the minor slot does not count);
+- `_anthropic_supports_fast_mode` — the Opus version gate, a WINDOW since
+  2026-12-22: (5, 0) up to but not including (5, 6) (Opus 4.8 and 4.7 reject
+  speed="fast"; 4.6 silently runs standard; Opus 5.6 has no fast mode on the
+  Claude API — a 400, probed that day; a dated snapshot's date in the minor
+  slot does not count);
 - `_anthropic_fast_active` — the ONE gate the live request, the Debug dump
   and the title / cost-log param summary share (checkbox AND capable model
   AND not learned off this session);
@@ -56,11 +58,21 @@ def _host(model, provider="Anthropic", fast=False, unsupported=()):
 
 class SupportsFastMode(unittest.TestCase):
     CASES = {
-        # Fast-capable: the Opus tiers from 5 up...
+        # Fast-capable: the Opus tiers the fast-mode page lists for the
+        # Claude API, 5 and 5.5...
         "claude-opus-5-5": True,
+        "claude-opus-5-5-20260921": True,  # a dated 5.5 snapshot rides along
         "claude-opus-5": True,
         "claude-opus-5-20260724": True,    # dated Opus 5 snapshot: date != minor
-        "claude-opus-6": True,
+        # ...and NOT what came after (2026-12-22): Opus 5.6 shipped with no
+        # fast mode on the Claude API ("'claude-opus-5-6' does not support the
+        # `speed` parameter", a 400 with the beta header and without), so the
+        # Opus gate is a window and a later Opus is outside it until the page
+        # lists it. This matrix said "claude-opus-6": True until then.
+        "claude-opus-5-6": False,
+        "claude-opus-5-6-20261221": False,
+        "claude-opus-5-7": False,
+        "claude-opus-6": False,
         # ...and, since 2026-11-10, Fable / Mythos from 5.2 up (the fast-mode
         # page lists exactly those; served usage.speed="fast" live that day).
         "claude-fable-5-2": True,
@@ -74,6 +86,7 @@ class SupportsFastMode(unittest.TestCase):
         "claude-opus-4-20250514": False,   # retired 4.0 dated id, not 4.<date>
         "claude-sonnet-5": False,
         "claude-sonnet-5-5": False,
+        "claude-sonnet-5-6": False,        # the same 400 as Opus 5.6 (2026-12-22)
         "claude-fable-5-1": False,         # no fast mode on 5.1 or 5
         "claude-fable-5": False,
         "claude-mythos-5-1": False,

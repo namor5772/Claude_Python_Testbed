@@ -284,7 +284,8 @@ class AnthropicMixin(PaneNotesMixin):
         # else, so a smaller figure cut a long reasoning phase off, billed and
         # lost (constants.py, ANTHROPIC_MAX_OUTPUT_TOKENS).
         api_kwargs["max_tokens"] = self._anthropic_output_cap()
-        # Fable/Mythos — and Opus 5.5+ — thinking is always on (an explicit
+        # Fable/Mythos — and Opus 5.5+, and Sonnet 5.6+ since 2026-12-22 —
+        # thinking is always on (an explicit
         # disable is HTTP 400), so a stale thinking_mode of "off" — possible
         # via headless state restore, which skips the UI coercion — still
         # takes the thinking branch and is sent as plain adaptive.
@@ -322,11 +323,13 @@ class AnthropicMixin(PaneNotesMixin):
             # sends no effort); the always-on Fable/Mythos models (where it is HTTP
             # 400) never reach this branch.
             if self._anthropic_thinking_on_by_default():
-                # Sonnet 5.5+ refuses the explicit disable; its off switch is
+                # Sonnet 5.5 refuses the explicit disable; its off switch is
                 # a bare between_tools (display or the binding beside it is
                 # a 400) with no effort — "Off" never sends one, and
                 # between_tools takes high or below only (2026-11-02; see
-                # _is_anthropic_sonnet_55, which has the probe).
+                # _is_anthropic_sonnet_55, which has the probe). 5.5 ALONE:
+                # Sonnet 5.6 refuses between_tools as well and is always-on,
+                # so it never reaches this branch (2026-12-22).
                 api_kwargs["thinking"] = ({"type": "between_tools"}
                                           if self._is_anthropic_sonnet_55()
                                           else {"type": "disabled"})

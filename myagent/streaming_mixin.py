@@ -509,8 +509,9 @@ class StreamingMixin(PaneNotesMixin):
                 # real call sends an explicit disable for "Off" — show it.
                 if (self.provider == "Anthropic"
                         and self._anthropic_thinking_on_by_default()):
-                    # ...a bare between_tools on Sonnet 5.5+, which refuses
-                    # the disable (2026-11-02) — the live call's rule.
+                    # ...a bare between_tools on Sonnet 5.5, which refuses
+                    # the disable (2026-11-02) — the live call's rule. (An
+                    # always-on Sonnet, 5.6 on, never reaches this branch.)
                     payload["thinking"] = ({"type": "between_tools"}
                                            if self._is_anthropic_sonnet_55()
                                            else {"type": "disabled"})

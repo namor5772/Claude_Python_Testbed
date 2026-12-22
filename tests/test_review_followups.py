@@ -209,7 +209,10 @@ class EditorCloseDiscardsTheBrowsedEnvironment(unittest.TestCase):
 class SelfBotOpus55(unittest.TestCase):
     IDS = ("claude-opus-5-5", "claude-opus-5-6", "claude-opus-6", "claude-opus-5",
            "claude-opus-5-20260724", "claude-sonnet-5", "claude-fable-5-1",
-           "claude-mythos-5", "claude-opus-4-8")
+           "claude-mythos-5", "claude-opus-4-8",
+           # the Sonnet floor of 2026-12-22 (5.6 is always-on; 5.5 is not)
+           "claude-sonnet-5-6", "claude-sonnet-5-6-20261221", "claude-sonnet-6",
+           "claude-sonnet-5-5", "claude-sonnet-5-20260629", "claude-sonnet-4-6")
 
     @staticmethod
     def _host(model):

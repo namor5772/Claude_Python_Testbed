@@ -612,12 +612,14 @@ else:
 
 FALLBACK_MODELS = [
     "claude-opus-5",
+    "claude-opus-5-6",      # Opus 5.6 (live 2026-12-21, wired 2026-12-22): Opus 5.5's rate card and contract (always-on thinking) — the shared ANTHROPIC_PRICING row
     "claude-opus-5-5",
     "claude-opus-4-8",
     "claude-fable-5-2",     # Fable 5.2 (live 2026-11-09, wired 2026-11-10): $8/$40, cache reads 0.025x — the shared ANTHROPIC_PRICING row; no fast mode here (SelfBot never sends speed)
     "claude-fable-5-1",
     "claude-fable-5",
-    "claude-sonnet-5-5",    # the current Sonnet (live 2026-09-28): $2/$10, cache reads 0.05x, Off = between_tools — see _is_sonnet_55
+    "claude-sonnet-5-6",    # Sonnet 5.6 (live 2026-12-21, wired 2026-12-22): Sonnet 5.5's rate card; the first ALWAYS-ON Sonnet, no off switch at all — see ALWAYS_ON_SONNET_MIN
+    "claude-sonnet-5-5",    # Sonnet 5.5 (live 2026-09-28): $2/$10, cache reads 0.05x, Off = between_tools — see _is_sonnet_55
     "claude-sonnet-5",
     "claude-sonnet-4-6",
     "claude-haiku-5-5",
@@ -667,9 +669,10 @@ DEPRECATED_MODEL_PREFIXES = (
 ADAPTIVE_THINKING_MODELS = {"claude-fable-5-2", "claude-mythos-5-2",
                             "claude-fable-5-1", "claude-mythos-5-1",
                             "claude-fable-5", "claude-mythos-5",
-                            "claude-opus-5-5", "claude-opus-5",
+                            "claude-opus-5-6", "claude-opus-5-5", "claude-opus-5",
                             "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6",
-                            "claude-sonnet-5-5", "claude-sonnet-5", "claude-sonnet-4-6",
+                            "claude-sonnet-5-6", "claude-sonnet-5-5", "claude-sonnet-5",
+                            "claude-sonnet-4-6",
                             "claude-haiku-5-5"}
 # Claude 5 Mythos-class (Fable 5 / 5.1 / 5.2, Mythos 5 / 5.1 / 5.2): thinking is
 # ALWAYS ON — the API rejects thinking={"type": "disabled"} and budget_tokens
@@ -682,8 +685,17 @@ ALWAYS_ON_THINKING_PREFIXES = ("claude-fable-", "claude-mythos-")
 # Claude Opus 5.5 and every later Opus join the always-on class BY VERSION
 # (MyAgent's ANTHROPIC_ALWAYS_ON_OPUS_MIN): an explicit disable is HTTP 400
 # there too, and they take the preserved-thinking binding and the refusal
-# fallbacks (_fable_features).
+# fallbacks (_fable_features). Claude Opus 5.6 (live 2026-12-21) is inside
+# this gate as it stands.
 ALWAYS_ON_OPUS_MIN = (5, 5)
+# Claude Sonnet 5.6 (claude-sonnet-5-6, live 2026-12-21, wired 2026-12-22)
+# and every later Sonnet join it the same way (MyAgent's
+# ANTHROPIC_ALWAYS_ON_SONNET_MIN, which has the probe): Sonnet 5.5 had moved
+# its off switch to between_tools (_is_sonnet_55); 5.6 has none — between_tools
+# and the disable are both HTTP 400 — so the picker drops "Off" and a stale
+# "off" goes out as plain adaptive. Until this gate, Sonnet 5.6 with thinking
+# Off was sent 5.5's between_tools and the reply failed.
+ALWAYS_ON_SONNET_MIN = (5, 6)
 # Budget-based ("manual") extended thinking — Opus/Sonnet 4.5 and Haiku 4.5.
 # claude-3-5-sonnet is deliberately excluded: extended thinking arrived with
 # 3.7 / 4, so a thinking block to a 3.5 model is HTTP 400.
@@ -2052,21 +2064,26 @@ class App(MCPMixin, GmailMixin, ProtonMailMixin, OutlookMixin, DocumentMixin, Fi
 
     def _is_always_on_thinking(self, model_id=None):
         """Fable 5 / 5.1 and Mythos 5 / 5.1 (by prefix, so new minors need no
-        entry), and Claude Opus 5.5 or any later Opus (by version — an Opus
+        entry), Claude Opus 5.5 or any later Opus (by version — an Opus
         minor of 5 or more, or a later major; a dated snapshot's date in the
-        minor slot does not count): thinking is always on (disable /
-        budget_tokens are HTTP 400) and sampling params are rejected
+        minor slot does not count), and since 2026-12-22 Claude Sonnet 5.6
+        or any later Sonnet (the same rule from (5, 6)): thinking is always
+        on (disable / budget_tokens — and on the Sonnets between_tools — are
+        HTTP 400) and sampling params are rejected
         unconditionally. MyAgent's _is_anthropic_always_on_thinking twin."""
         mid = model_id or self.model or ""
         if mid.startswith(ALWAYS_ON_THINKING_PREFIXES):
             return True
-        version = self._parse_claude_major_minor(mid, ("claude-opus-",))
-        if version is None:
-            return False
-        major, minor = version
-        if minor >= 100:
-            minor = 0   # claude-opus-5-20260724: a date, not a minor
-        return (major, minor) >= ALWAYS_ON_OPUS_MIN
+        for families, floor in ((("claude-opus-",), ALWAYS_ON_OPUS_MIN),
+                                (("claude-sonnet-",), ALWAYS_ON_SONNET_MIN)):
+            version = self._parse_claude_major_minor(mid, families)
+            if version is None:
+                continue
+            major, minor = version
+            if minor >= 100:
+                minor = 0   # claude-opus-5-20260724: a date, not a minor
+            return (major, minor) >= floor
+        return False
 
     def _is_haiku_5(self, model_id=None):
         """True for the Haiku 5 generation — claude-haiku-5-5 (live 2026-10-07)
@@ -2090,7 +2107,10 @@ class App(MCPMixin, GmailMixin, ProtonMailMixin, OutlookMixin, DocumentMixin, Fi
         """True for Claude Sonnet 5.5 (claude-sonnet-5-5, live 2026-09-28) and
         any later Sonnet — version-parsed as Sonnet (5, 5) or above, a dated
         snapshot's date in the minor slot not counting — the Sonnet that
-        changed the off switch. Probed live for SelfBot on 2026-10-14 (the
+        changed the off switch. THE OFF SHAPE IS 5.5'S ALONE (since
+        2026-12-22): Sonnet 5.6 refuses between_tools too and is always-on
+        (_is_always_on_thinking), so _apply_thinking_params' off branch is
+        never reached for it or a later Sonnet. Probed live for SelfBot on 2026-10-14 (the
         Models API tree says thinking.types.disabled is unsupported, then a
         15-request matrix): an explicit disable is HTTP 400 ('To turn thinking
         off on this model, send "thinking": {"type": "between_tools"}'), and
@@ -5274,10 +5294,11 @@ class App(MCPMixin, GmailMixin, ProtonMailMixin, OutlookMixin, DocumentMixin, Fi
                 kwargs["thinking"] = {"type": "enabled", "budget_tokens": self.thinking_budget}
         else:
             if self._thinking_on_by_default():
-                # Sonnet 5.5+ refuses the explicit disable; its off switch is
+                # Sonnet 5.5 refuses the explicit disable; its off switch is
                 # between_tools, sent bare (display or the binding beside it
                 # is a 400) and with no effort ("Off" never sends one, and
                 # between_tools takes high or below only). See _is_sonnet_55.
+                # 5.5 alone: an always-on Sonnet (5.6 on) never gets here.
                 kwargs["thinking"] = ({"type": "between_tools"} if self._is_sonnet_55()
                                       else {"type": "disabled"})
             if self._sends_temperature():
