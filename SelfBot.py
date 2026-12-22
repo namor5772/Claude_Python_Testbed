@@ -694,7 +694,7 @@ ALWAYS_ON_OPUS_MIN = (5, 5)
 # its off switch to between_tools (_is_sonnet_55); 5.6 has none — between_tools
 # and the disable are both HTTP 400 — so the picker drops "Off" and a stale
 # "off" goes out as plain adaptive. Until this gate, Sonnet 5.6 with thinking
-# Off was sent 5.5's between_tools and the reply failed.
+# Off was sent 5.5's between_tools — a 400 that no rung of stream_worker reads.
 ALWAYS_ON_SONNET_MIN = (5, 6)
 # Budget-based ("manual") extended thinking — Opus/Sonnet 4.5 and Haiku 4.5.
 # claude-3-5-sonnet is deliberately excluded: extended thinking arrived with

@@ -546,8 +546,9 @@ class InstructionsMixin:
         self._verbosity_combo.pack(side=tk.LEFT, padx=(0, 10))
         self._verbosity_combo.bind("<<ComboboxSelected>>", lambda e: self._on_verbosity_changed())
 
-        # Fast mode checkbox (Anthropic Opus 4.8 / 5 / 5.5 — research preview:
-        # speed="fast", 2.5x output speed at 2x price). Created last of the
+        # Fast mode checkbox (Anthropic Fable 5.2 and Opus 5 / 5.5 — not Opus
+        # 4.8 since 2026-12-04, never Opus 5.6: speed="fast", 2.5x output
+        # speed at 2x price). Created last of the
         # model-param widgets so Tab reaches it after the combos; packed only
         # for a fast-capable model by _on_model_selected.
         self._fast_check = tk.Checkbutton(

@@ -753,7 +753,7 @@ while the editor is open, otherwise the applied instruction). It opens with
 the focus on Upgrade model.
 
 Tab order: Upgrade model -> Thinking -> Fast (only while the picked model
-has fast mode: Fable 5.2, Opus 5.5 / 5 / 4.8) -> Save -> Cancel.
+has fast mode: Fable 5.2, Opus 5.5 / 5) -> Save -> Cancel.
 
   Alt+M / Alt+T ............... the Upgrade model / Thinking dropdowns (the
                                 model list has an explicit "(none)" entry for

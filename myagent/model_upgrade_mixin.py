@@ -27,7 +27,8 @@ provider was changed since) does not apply.
 Fast (2026-11-10, the user's request — Model Setup had no way to ask for fast
 mode on the upgrade model). `fast` is the upgrade's OWN speed, decided in
 Model Setup by a Fast box shown only for a model with fast mode (Claude Fable
-5.2, Opus 5.5 / 5 / 4.8 — `_anthropic_supports_fast_mode`), False for every
+5.2, Opus 5.5 / 5 — `_anthropic_supports_fast_mode`; Opus 4.8 until 2026-12-04,
+and never Opus 5.6, which has none on the Claude API), False for every
 other model and for a target saved before the field existed. It is NOT the
 instruction's `fast_mode`: until this change the switch left `fast_mode` as
 the run's, so an instruction on Haiku 5.5 with a Fast tick saved while an

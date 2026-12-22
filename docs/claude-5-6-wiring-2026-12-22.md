@@ -24,7 +24,9 @@ warning.
 | SelfBot (not asked for — see Decisions) | the same Off failure on Sonnet 5.6 | the same floor and lists |
 
 Nothing else needed changing, and that was checked rather than assumed: see
-"What already worked".
+"What already worked". The two "Before" rows that describe a failure were
+measured on the commit before this work, not inferred: see "Before and
+after, measured".
 
 ## What Anthropic publishes
 
@@ -159,6 +161,25 @@ in `SelfBot.py`.
    and both ids in its two lists. It prices through the shared table and has
    no fast mode.
 
+## Before and after, measured
+
+No saved instruction was on either id, so nobody had met the two failures.
+To know them rather than deduce them, the `myagent` package of the commit
+before this work (`8dad838`) was extracted to a scratch folder and the same
+script run against it and against the new code: the real
+`_stream_anthropic_call`, the real client, one bare host per case.
+
+| Case | Before (`8dad838`) | After |
+|---|---|---|
+| Sonnet 5.6, Thinking Off saved | Off is offered; call 1 raises `BadRequestError` 400, "\"thinking.type.between_tools\" is not supported for this model…" — the run ends there (a validation error, not billed) | no Off offered; the call answers |
+| Opus 5.6, Fast ticked | the Fast box is offered and `speed` is sent; the call answers after "⚠ Fast mode is not available here … retrying at standard speed", served standard; `speed` is learned off | the box is not offered, `speed` is not sent, nothing is learned off |
+| …then Opus 5.5 with Fast ticked, same session | fast mode **not** active | active |
+| …and Fable 5.2 with Fast ticked, same session | fast mode **not** active | active |
+
+So the second fault was the wider one: a single fast run on Opus 5.6 put
+every fast-capable model at standard speed, at standard rates, until MyAgent
+was restarted — with one ⚠ line on the first run and none on the later ones.
+
 ## What already worked
 
 Checked on the real call path, not read off the code:
@@ -279,9 +300,19 @@ Mine, and not asked for by name. Each can be undone in a line.
    upgrade's Anthropic default Fable 5.2 Max, the remembering model Sonnet
    5.5. No saved instruction was re-pointed (none pins either new id; 38 are
    on Anthropic models).
-5. **Nothing was built to show progress while these models think.**
-   Anthropic offers two betas for it (thinking titles in place of summaries,
-   and an estimated token count on the empty deltas).
+
+## Not built
+
+- **Progress while these models think.** The pane waits, then shows the
+  summary. Anthropic offers two betas for it: thinking titles in place of
+  summaries, and an estimated token count on the empty deltas.
+- **A warning for a price row matched by a family prefix.** The price fault
+  is not new: by the table's own comments Fable 5.1, Opus 5.5, Sonnet 5.5
+  and Fable 5.2 were each priced by their family's row for between one and
+  sixteen days before these two. A check that the matched prefix is the id
+  itself, or the id without a date suffix, would have said so on the first
+  run of each. It would be new behaviour in every run of a future model, so
+  it is offered, not added.
 
 ## Open
 
@@ -296,12 +327,16 @@ Mine, and not asked for by name. Each can be undone in a line.
 - **Fast mode on Opus 5.6.** When Anthropic's fast-mode page lists it for
   the Claude API, move the ceiling of `ANTHROPIC_FAST_OPUS_VERSIONS`; the
   price row is already there.
-- **The learned-off set is the session's.** Found while reading, not
-  changed: a fast-mode 429 with a limit of zero on Opus 5 (a preview this
-  key has no access to) also switches fast mode off for Fable 5.2 and Opus
-  5.5 until MyAgent is restarted.
+- **The learned-off set is the session's.** Measured above for a 400, and
+  not changed: the same holds for a fast-mode 429 with a limit of zero on
+  Opus 5 (a preview this key has no access to), which also switches fast
+  mode off for Fable 5.2 and Opus 5.5 until MyAgent is restarted. Keeping
+  the set per model would end that; it is a change to the rung, not to
+  these two models, and was left.
 - **The other machines** run the old rows and gates until they `git pull`.
   The Claude Code MCP server holds the old `manage_instructions` wording
   until it is restarted.
-- The live checks cost about US$0.36 in all and are in no cost log of the
-  real share: 48 probe requests, 26 round-trip calls and the two runs.
+- The live checks cost about US$0.41 in all and are in no cost log of the
+  real share: 48 probe requests ($0.04), 26 round-trip calls ($0.23), the
+  two runs ($0.09), and the three billed calls of the before-and-after
+  measurement (about $0.05, estimated from their prompt size).

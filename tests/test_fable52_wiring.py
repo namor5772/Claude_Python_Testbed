@@ -85,8 +85,10 @@ class GateTests(unittest.TestCase):
         for mid in ("claude-fable-5-1", "claude-fable-5", "claude-mythos-5-1",
                     "claude-mythos-5", "claude-sonnet-5-5", "claude-haiku-5-5"):
             self.assertFalse(h._anthropic_supports_fast_mode(mid), mid)
-        # The Opus gate: 5 and up since 2026-12-04 (Opus 4.8's fast mode was
-        # removed on 2026-11-30 — speed="fast" is a 400 there now).
+        # The Opus gate: 5 and 5.5 — a window since 2026-12-22, when Opus 5.6
+        # shipped with no fast mode on the Claude API (tests/
+        # test_claude56_wiring.py); "5 and up" from 2026-12-04, when Opus 4.8
+        # left it (its fast mode was removed on 2026-11-30 — a 400 since).
         self.assertTrue(h._anthropic_supports_fast_mode("claude-opus-5-5"))
         self.assertTrue(h._anthropic_supports_fast_mode("claude-opus-5"))
         self.assertFalse(h._anthropic_supports_fast_mode("claude-opus-4-8"))
