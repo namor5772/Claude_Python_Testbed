@@ -319,11 +319,19 @@ Mine, and not asked for by name. Each can be undone in a line.
 - **macOS** unrun.
 - **SelfBot** was not run live on either id: its builder and widgets are
   tested, its endpoint path is not.
-- **The `robot` repository** has the same three gaps in `robot/models.py`
-  and was not touched (another repository, not asked for): no price rows
-  for the two ids, `is_sonnet_55` as "5.5 and later" behind the off shape,
-  no Sonnet floor in `is_always_on_thinking`, and a fast gate of Opus 4.8
-  and later with a 4.8 fast row, which is older still.
+- **The `robot` repository** had the same three gaps in `robot/models.py`
+  (no price rows for the two ids, the Sonnet 5.5 off shape built for a
+  later Sonnet, no Sonnet floor among its always-on models) and a fast gate
+  older still, Opus 4.8 and later with a 4.8 fast row. Reported here as
+  found and left, then put right the same day at the user's word ("roll out
+  the above fixes to the robot repo"): its commit `b942d5f`, by that
+  repository's own workflow. Its Instruction Editor offers a fixed list, not
+  the live listing, so there the two ids were not selectable until that
+  commit. **Untried on its Pi**, which could not be reached that day: no
+  call has gone to either model from the robot's program, and its notes
+  name what is owed there (a read-only look at its saved instructions and
+  cost log, the deploy, its unit tests, one paid call to each model). What
+  that port found and left: Opus 4.5 is still priced and offered there.
 - **Fast mode on Opus 5.6.** When Anthropic's fast-mode page lists it for
   the Claude API, move the ceiling of `ANTHROPIC_FAST_OPUS_VERSIONS`; the
   price row is already there.
