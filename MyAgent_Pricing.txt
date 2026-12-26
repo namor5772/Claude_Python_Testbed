@@ -38,8 +38,10 @@
   Opus 5.6 and Sonnet 5.6 rows added, standard and — Opus — fast) and on
   2026-12-27 (the page's model table, its fast table and the web-search
   fee compared with the tables by script: every row matches, each id
-  prices by a row of its own, and the Models API lists nothing newer than
-  the two 5.6 ids and no deprecation but Opus 4.5's).
+  prices by a row of its own, the Models API lists nothing newer than
+  the two 5.6 ids, and the deprecations page's status table has all 15
+  picker ids Active and Opus 4.5 alone Deprecated — it retires
+  2027-01-22).
 
   Server-side web_search additionally bills a FLAT $10 per 1,000 executed
   searches (ANTHROPIC_WEB_SEARCH_FEE — counted into the cost line and cost
@@ -345,7 +347,9 @@
   "promotional ... at least through December 31, 2026"). The listing serves
   no chat model newer than gpt-6.3-astra. On the card and not served to
   this key, so with no row: the Cyber, Rosalind and Law configurations
-  (gpt-6.2-cyber, released 2026-12-21, among them).
+  (gpt-6.2-cyber, released 2026-12-21, among them). The deprecations
+  page, all 159 table rows: no picker model is named as deprecated (the
+  newest model notices are gpt-realtime-2 and gpt-live-1, of 2026-12-01).
   KNOWN STALE: this file still lists models the 2026-07 audit removed from
   OPENAI_PRICING (gpt-4o, gpt-4.5, the o-series, the gpt-5.0 base tiers) —
   constants.py is the source of truth for what actually prices.
@@ -586,7 +590,11 @@
   Flash promo still reads "through December 31, 2026", the three aliases
   resolve where the rows say, gemini-4-argon answers as gemini-4-carbon
   (routed since 2026-12-15, as announced) and gemini-3.7-flash answers as
-  gemini-3.8-flash.
+  gemini-3.8-flash — the deprecations page now says of it, as of 3.5
+  Flash, "the endpoint is not shutting down and automatically routes API
+  requests". On that page every picker tier — 3.1 Pro Preview, 3.5
+  Flash-Lite, 3.6 Flash, 3.8 Flash, Carbon, Neon, Helium, Hydrogen — reads
+  "No shutdown date announced" with no replacement named.
 
   CACHE WRITES ON GEMINI 4, FROM 2027-01-12 — NOT MODELLED. The pricing page
   carries a warning, and the release notes of 2026-12-11 the announcement:
@@ -884,7 +892,11 @@
                                             the current target; not among
                                             the listing's aliases, yet it
                                             still resolves — probed
-                                            2026-12-04)
+                                            2026-12-04 and 2026-12-27: one
+                                            call, answered as grok-4.7 and
+                                            billed $0.001178, the rates
+                                            above to the digit with the
+                                            cached input at $0.50)
 
   Notes:
   - The legacy families (grok-4 / -fast, grok-3, grok-2) are fully retired —

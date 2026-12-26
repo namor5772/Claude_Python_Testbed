@@ -59,8 +59,11 @@ its card and are not served to this key.
    3.1 Pro above 200K), xAI's docs table and the listing's own price fields,
    Moonshot's client-rendered table. For each published rate the script asks
    MyAgent's lookup what it prices that model at.
-3. **The deprecation pages and release notes** of Anthropic, OpenAI and
-   Google, and Moonshot's model list, back to the last read.
+3. **The deprecation pages**, each saved whole and read by script for
+   every picker and priced id — Google's tables row by row, OpenAI's 159
+   table rows by the deprecated-models column, Anthropic's status table —
+   with Google's and OpenAI's release notes and Moonshot's model list back
+   to the last read.
 4. **Live probes, tiny**: which model answers each priced Gemini id and each
    alias (`modelVersion`), Helium's thinking settings under both ids, its
    usage object with a cache hit.
@@ -167,16 +170,28 @@ the retirement policy, and ten to configurations this key is not served.
 
 Also re-read, with no change needed:
 
-- **Anthropic**: the Models API lists nothing newer than the two 5.6 ids,
-  and no deprecation but Opus 4.5's (retires 2027-01-22).
+- **Anthropic**: the Models API lists nothing newer than the two 5.6 ids.
+  The deprecations page's status table has all 15 picker ids Active and
+  Opus 4.5 alone Deprecated (retires 2027-01-22).
 - **OpenAI**: the Healthcare prices still read "promotional ... at least
-  through December 31, 2026".
+  through December 31, 2026". The deprecations page names no picker
+  model as deprecated; its newest model notices, of 2026-12-01, are a
+  realtime and a live voice model.
 - **Google**: the Flash promotion still reads "through December 31, 2026",
   and the dated row ends it by itself on 2027-01-01. The three `-latest`
   aliases resolve where their rows say (3.1-pro-preview, 3.8-flash,
   3.5-flash-lite). `gemini-4-argon` now answers as `gemini-4-carbon`, as
   announced. `gemini-3.7-flash` now answers as `gemini-3.8-flash`; its row
-  already holds that rate. `gemini-4-hydrogen` is not deprecated.
+  already holds that rate, and the deprecations page says of it what it
+  says of 3.5 Flash: "the endpoint is not shutting down and automatically
+  routes API requests". Every picker tier on that page — 3.1 Pro Preview,
+  3.5 Flash-Lite, 3.6 Flash, 3.8 Flash, Carbon, Neon, Helium, Hydrogen —
+  reads "No shutdown date announced" with no replacement named; Hydrogen
+  is not deprecated by Helium's release.
+- **xAI**: nothing is newer than `grok-4.7`. `grok-latest` is in no
+  listing, so it was called once: it still answers as `grok-4.7`, and the
+  cost xAI reported for the call is the docs' rates to the digit (106
+  uncached and 1,152 cached input tokens, 65 output: $0.001178).
 - **Moonshot**: the K2 line is still served and its retirement still reads
   "late December 2026".
 
@@ -281,9 +296,10 @@ not asked for.
 
 ## What it cost
 
-About US$0.20, all on the Google key: the probes (most of it the 8K-prompt
-thinking comparison) and five headless runs at under a cent each. The
-listings, the pages and the comparison are free.
+About US$0.20, all but a tenth of a cent of it on the Google key: the
+probes (most of it the 8K-prompt thinking comparison), five headless runs
+at under a cent each, and one call to `grok-latest`. The listings, the
+pages and the comparison are free.
 
 ## Re-running
 

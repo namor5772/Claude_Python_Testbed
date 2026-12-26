@@ -4432,7 +4432,10 @@ def resolve_price(entry, today=None):
 # platform.claude.com/docs/en/about-claude/pricing on 2026-08-25 and again on
 # 2026-12-04 (every row matches; the Opus 4.5 row left that day, on its
 # deprecation), and on 2026-12-22 (every row matches; the Opus 5.6 and Sonnet
-# 5.6 rows added). Entries here must stay plain 4-tuples: SelfBot imports this table
+# 5.6 rows added), and on 2026-12-27 by script (the model table, the fast table
+# and the web-search fee: every row matches, each id prices by a row of its own;
+# the deprecations page lists every picker id Active and only Opus 4.5
+# Deprecated). Entries here must stay plain 4-tuples: SelfBot imports this table
 # and unpacks it directly, without the DatedPrice resolver GEMINI_PRICING uses.
 ANTHROPIC_PRICING = {
     # (input, output, 5min_cache_write, cache_read) per million tokens
@@ -4669,6 +4672,10 @@ OPENAI_PRICING = {
     # cache_write_tokens_details.ttl_30m_tokens / ttl_12h_tokens (12h was 0 on
     # every probed call — no retention parameter is sent). A 12-hour
     # retention would need a second write bucket in responses_usage_dict.
+    # Re-verified 2026-12-27 by script — the pricing page's Standard table at
+    # both context lengths and its Healthcare rows against this table and
+    # OPENAI_LONG_CONTEXT_PRICING: every row and card matches; the
+    # deprecations page (159 table rows) names no picker model as deprecated.
     # GPT-6 Astra (2026-09-03; $10/$50, cached $1.00, write $12.50). No bare
     # "gpt-6" family row, for the same reason as 5.6 below: an unknown future
     # gpt-6 tier is unpriced, not mispriced.
@@ -4946,6 +4953,11 @@ GENERIC_PRICING_PREFIXES = {"Google": ("gemini-3",)}
 # and grok-code-fast rows left that day — grok-build-0.1 is no longer served
 # (a 404, with its aliases), so it can never bill; grok-build-latest, an
 # alias of grok-4.5, keeps its own row.
+# Re-verified 2026-12-27 by script, the docs' table and the listing's price
+# fields against every served id and alias: each row matches, and nothing is
+# newer than grok-4.7. grok-latest is in no listing, so it was called: it
+# still answers as grok-4.7, and that call's billed cost was the docs' rates
+# to the digit (106 uncached + 1,152 cached at $0.50 + 65 out = $0.001178).
 XAI_PRICING = {
     "grok-4.3":          (1.25, 2.50),
     "grok-4.5":          (2.00, 6.00),
