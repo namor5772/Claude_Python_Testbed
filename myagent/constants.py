@@ -5354,11 +5354,19 @@ AGENT_PROMPTS_DIR = resolve_agent_prompts_dir()
 # The model that does the remembering when a run with a memory ends — one call,
 # no tools — by the run's provider. It is not the run's own model where a row
 # names another: judging what matters is worth a capable model, and it runs
-# once, after the work (Anthropic: Sonnet 5.5, the choice made for the robot
-# this feature was built for first). A provider without a row remembers on the
-# run's own model, the one the run has just proved it can call. The memory
-# folder's settings.json overrides a row ({"models": {"<Provider>": "<id>"}}).
-MEMORY_KEEPER_MODELS = {"Anthropic": "claude-sonnet-5-5"}
+# once, after the work. Anthropic: Sonnet 5.6 since 2026-12-27, at the user's
+# request ("it is better than 5.5 AND not more expensive": the two are on one
+# price card). Sonnet 5.5 had done it since 2026-11-29, as the choice made for
+# the robot this feature was built for first; the change is to MyAgent's row
+# alone. A provider without a row remembers on the run's own model, the one the
+# run has just proved it can call. The memory folder's settings.json overrides
+# the Anthropic row ({"models": {"Anthropic": "<id>"}}); the other providers'
+# calls read neither that file nor a row (memory_mixin._memory_keeper_model is
+# Anthropic's alone). A model that keeps the remembering prompt's last rule
+# returns an EMPTY memory for a memory with nothing in it yet: memory.parse_reply
+# and Store.write say what is done with it. The day's record:
+# docs/remembering-model-sonnet-5-6-2026-12-27.md
+MEMORY_KEEPER_MODELS = {"Anthropic": "claude-sonnet-5-6"}
 # The most the remembering call may write: a 6,000-word memory and a diary
 # entry are some 10,000 tokens, the rest is room for a little thinking — and
 # for a memory that stands at memory.MAX_MEMORY_CHARS (80,000 characters, some

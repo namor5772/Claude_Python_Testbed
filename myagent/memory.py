@@ -37,6 +37,11 @@ was before each rewrite, the newest KEPT_VERSIONS) and one optional
 - The model that does the remembering is one of the run's own provider (the
   run has just proved that its key works), not a fixed one: see
   MemoryMixin._memory_keeper_model.
+- Since 2026-12-27 a conversation that left the memory as it was does not
+  rewrite it: a reply whose memory is empty is "nothing to keep" and no
+  longer a failure (`parse_reply`), and neither that nor the same text again
+  is written or copied into `versions/` (`Store.write`). The robot's copy
+  does not have this yet.
 
 Everything is plain text, so the owner can read and correct it. Nothing here
 imports Tk or a provider's SDK: the calls are memory_mixin's.
@@ -447,8 +452,20 @@ class Store:
     def write(self, memory, diary_entry, started, ended):
         """Put a remembered conversation into the files. The diary entry goes
         under the one heading the program writes; a heading or a line of
-        dates the model put on top of it is left out (`diary_body`)."""
-        self.set_memory(memory)
+        dates the model put on top of it is left out (`diary_body`).
+
+        The memory's text is written only where the conversation CHANGED it
+        (2026-12-27). An empty `memory` is the model's "nothing to keep" for
+        a memory with nothing in it yet (`parse_reply`), and the same text
+        again is its "the old memory unchanged": both leave the file as it
+        is. So no text can be blanked from here, and an unchanged memory is
+        not copied into `versions/` — the 30 earlier states Roll back offers
+        are 30 changes, not the last 30 conversations. Returns whether the
+        memory's text was changed."""
+        kept = (memory or "").strip()[:MAX_MEMORY_CHARS].strip()   # as `memory()` reads it back
+        changed = bool(kept) and kept != self.memory()
+        if changed:
+            self.set_memory(kept)
         body = diary_body(diary_entry)
         if body:
             heading = (f"{_DIARY_HEADING}{started.strftime(_STAMP)} to "
@@ -456,6 +473,7 @@ class Store:
             earlier = _read(self.diary_file).rstrip()
             text = (earlier + "\n\n" if earlier else "") + heading + "\n" + body
             _write(self.diary_file, text + "\n")
+        return changed
 
     def set_memory(self, text):
         """Replace the memory's text, keeping the text it had: a mistake made
@@ -685,6 +703,11 @@ the whole new memory
 the diary entry
 </diary>"""
 
+# What MATERIAL shows where there is no memory yet. A model that returns "the
+# old memory unchanged" may return these words: `parse_reply` reads them as
+# the empty memory they stand for, so they never become a memory's text.
+EMPTY_MEMORY = "(empty: the agent remembers nothing yet)"
+
 MATERIAL = """\
 The memory as it stands:
 <old_memory>
@@ -711,19 +734,42 @@ def request_texts(store, transcript, started, ended, told=""):
     system = KEEPER.format(told=told or "(no instruction text)", words=MAX_WORDS)
     diary = "\n\n".join(store.diary()[-DIARY_SHOWN:])
     user = MATERIAL.format(
-        memory=store.memory() or "(empty: the agent remembers nothing yet)",
+        memory=store.memory() or EMPTY_MEMORY,
         diary=diary or "(none yet)", started=_spoken(started), ended=_spoken(ended),
         transcript=transcript)
     return system, user
 
 
 def parse_reply(text):
-    """(memory, diary entry) out of the model's reply."""
+    """(memory, diary entry) out of the model's reply.
+
+    The memory comes back "" where the reply's <memory> block is empty — or
+    holds only the words `request_texts` puts in place of a memory that is
+    empty — and a diary entry stands beside it. That is KEEPER's last rule
+    kept ("If nothing in the conversation is worth keeping, return the old
+    memory unchanged and say so briefly in the diary entry") by a model that
+    has no old memory to return. "" means LEAVE THE MEMORY AS IT IS, which is
+    how `Store.write` takes it: never "make it empty".
+
+    Until 2026-12-27 an empty block was a failure, so such a conversation was
+    never settled: it was asked for again at every later start with that
+    memory, each time a paid call that failed the same way. Found the day the
+    remembering model on Anthropic became Claude Sonnet 5.6, which answers
+    this way for a memory that is still empty (7 of 8 calls measured, and
+    both real runs); Sonnet 5.5 never did (0 of 8) — it always wrote
+    something, wanted or not.
+
+    Still a failure: no <memory> block at all, and a reply that holds
+    neither a memory nor a diary entry — there is nothing in either to write."""
     memory = re.search(r"<memory>(.*?)</memory>", text or "", re.DOTALL)
     diary = re.search(r"<diary>(.*?)</diary>", text or "", re.DOTALL)
-    if memory is None or not memory.group(1).strip():
+    kept = memory.group(1).strip() if memory else ""
+    entry = diary.group(1).strip() if diary else ""
+    if kept == EMPTY_MEMORY:
+        kept = ""
+    if memory is None or not (kept or diary_body(entry)):
         raise MemoryFailed("the model's reply held no memory")
-    return memory.group(1).strip(), (diary.group(1).strip() if diary else "")
+    return kept, entry
 
 
 # ---- the transcript ------------------------------------------------------------

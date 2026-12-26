@@ -29,7 +29,8 @@ effort low..max. What this module drives: the two price tables through the
 real lookups; the detectors; the REAL _stream_anthropic_call over
 tests/test_fast_mode.py's capturing fake client, and the Debug dump beside
 it; the Model upgrade's levels and speed for the two ids; the lists and the
-defaults that did NOT move; SelfBot's twins on real builders.
+defaults that did NOT move (one has since, at the user's request: Sonnet 5.6
+does the remembering from 2026-12-27); SelfBot's twins on real builders.
 """
 
 import unittest
@@ -337,7 +338,10 @@ class UpgradeTests(unittest.TestCase):
         self.assertEqual(FALLBACK_MODELS[0], "claude-opus-5")
         self.assertEqual(UPGRADE_DEFAULT_TARGETS["Anthropic"],
                          {"model": "claude-fable-5-2", "level": "Max"})
-        self.assertEqual(MEMORY_KEEPER_MODELS, {"Anthropic": SONNET55})
+        # The remembering model did not move that day either (Sonnet 5.5). It
+        # was moved to Sonnet 5.6 on 2026-12-27, and that one by the user's
+        # own word — tests/test_memory_mixin.py's KeeperModelTests has why.
+        self.assertEqual(MEMORY_KEEPER_MODELS, {"Anthropic": SONNET56})
 
 
 # ── 5. the lists and the tool's own words ────────────────────────────────

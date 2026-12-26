@@ -166,6 +166,53 @@ class StoreFilesTests(_Temp):
         self.assertEqual(store.diary(), [])
         self.assertFalse(os.path.exists(store.diary_file))
 
+    # 2026-12-27: a conversation that leaves the memory as it was does not
+    # rewrite it. Claude Sonnet 5.6, the remembering model on Anthropic from
+    # that day, keeps KEEPER's last rule to the letter (nothing worth keeping:
+    # the old memory unchanged); Sonnet 5.5 never did, it always added a line.
+
+    def test_an_empty_memory_text_never_blanks_a_memory(self):
+        store = self.store()
+        self.assertTrue(store.write("Sam has a cat.", "We met.", WHEN, WHEN))
+        self.assertFalse(store.write("", "Nothing new came up.", WHEN, WHEN))
+        self.assertFalse(store.write("   \n", "Nor this time.", WHEN, WHEN))
+        self.assertFalse(store.write(None, "Nor now.", WHEN, WHEN))
+        self.assertEqual(store.memory(), "Sam has a cat.")
+        self.assertEqual(store.versions(), [])              # nothing was replaced
+        self.assertEqual(len(store.diary()), 4)             # each conversation has its entry
+
+    def test_nothing_to_keep_for_a_memory_that_has_nothing_yet(self):
+        store = self.store("Fresh")
+        self.assertFalse(store.write("", "A check ran. Nothing new.", WHEN, WHEN))
+        # No empty file: it would be offered later as an "earlier state".
+        self.assertFalse(os.path.exists(store.memory_file))
+        self.assertEqual(store.memory(), "")
+        self.assertEqual(len(store.diary()), 1)
+        block = store.prompt_block(now=WHEN)
+        self.assertIn("A check ran. Nothing new.", block)   # the next run is told of it
+        self.assertNotIn("--- What you remember ---", block)
+        self.assertNotIn(M.NOTHING_YET, block)
+
+    def test_the_same_text_again_is_not_a_change(self):
+        store = self.store()
+        self.assertTrue(store.write("one", "First.", WHEN, WHEN))
+        self.assertFalse(store.write("one", "Nothing new.", WHEN, WHEN))
+        self.assertFalse(store.write("  one \n", "Again nothing.", WHEN, WHEN))
+        # An unchanged text is not an earlier state: the 30 that Roll back
+        # offers are 30 changes, not the last 30 conversations.
+        self.assertEqual(store.versions(), [])
+        self.assertTrue(store.write("two", "Something.", WHEN, WHEN))
+        self.assertEqual([M.version_text(path) for path in store.versions()], ["one"])
+        self.assertEqual(len(store.diary()), 4)
+
+    def test_a_text_over_the_cut_returned_again_is_not_a_change_either(self):
+        store = self.store()
+        long = "word " * 20_000                             # 100,000 characters: cut at 80,000
+        self.assertTrue(store.write(long, "First.", WHEN, WHEN))
+        self.assertFalse(store.write(long, "Nothing new.", WHEN, WHEN))
+        self.assertEqual(store.versions(), [])
+        self.assertLessEqual(len(store.memory()), M.MAX_MEMORY_CHARS)
+
     # 2026-12-06: the remembering model is shown the earlier entries under
     # their "## start to end" line and opened its own the same way; written
     # under the program's heading, its line read back as a second entry.
@@ -480,6 +527,29 @@ class KeeperTextTests(_Temp):
     def test_a_reply_without_a_memory_fails(self):
         for reply in ("", None, "no marks at all", "<memory>   </memory>", "<diary>d</diary>"):
             with self.assertRaisesRegex(M.MemoryFailed, "held no memory"):
+                M.parse_reply(reply)
+
+    def test_an_empty_memory_beside_a_diary_entry_is_nothing_to_keep(self):
+        # 2026-12-27. KEEPER: "If nothing in the conversation is worth
+        # keeping, return the old memory unchanged and say so briefly in the
+        # diary entry." With nothing remembered yet, that IS an empty block —
+        # and it was read as a failed call, to be paid for again at every
+        # later start (Sonnet 5.6: 7 of 8 real calls; Sonnet 5.5: none of 8).
+        self.assertEqual(M.parse_reply("<memory>\n</memory>\n<diary>\nNothing new.\n</diary>"),
+                         ("", "Nothing new."))
+        # ...or the words the request puts in place of an empty memory: they
+        # stand for no memory, and must never become a memory's text.
+        self.assertEqual(M.EMPTY_MEMORY, "(empty: the agent remembers nothing yet)")
+        self.assertIn(f"<old_memory>\n{M.EMPTY_MEMORY}\n</old_memory>",
+                      M.request_texts(self.store(), "t", WHEN, WHEN)[1])
+        self.assertEqual(M.parse_reply(f"<memory>\n{M.EMPTY_MEMORY}\n</memory><diary>d</diary>"),
+                         ("", "d"))
+
+    def test_a_reply_with_nothing_to_write_still_fails(self):
+        for reply in ("<memory></memory>", "<memory>\n</memory><diary>  </diary>",
+                      "<memory></memory><diary>## 2026-12-27 10:00 to 10:05</diary>",   # a heading is no entry
+                      f"<memory>{M.EMPTY_MEMORY}</memory>"):
+            with self.subTest(reply=reply), self.assertRaisesRegex(M.MemoryFailed, "held no memory"):
                 M.parse_reply(reply)
 
 

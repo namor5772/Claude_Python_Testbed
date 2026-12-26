@@ -200,7 +200,9 @@ Checked on the real call path, not read off the code:
   the empty deltas before it insert nothing. On these two models the pane
   shows `Thinking:`, waits, then the summary lands at once.
 - **The remembering call** sends adaptive thinking at low effort, a shape
-  both ids accept, and stays on Sonnet 5.5.
+  both ids accept, and stays on Sonnet 5.5. (It moved to Sonnet 5.6 on
+  2026-12-27, at the user's request:
+  `docs/remembering-model-sonnet-5-6-2026-12-27.md`.)
 
 ## The real call path, live
 
@@ -299,7 +301,8 @@ Mine, and not asked for by name. Each can be undone in a line.
 4. **No default moved.** The picker default stays `claude-opus-5`, the Model
    upgrade's Anthropic default Fable 5.2 Max, the remembering model Sonnet
    5.5. No saved instruction was re-pointed (none pins either new id; 38 are
-   on Anthropic models).
+   on Anthropic models). (The remembering model was moved to Sonnet 5.6 on
+   2026-12-27 — by the user's request, not by this wiring.)
 
 ## Not built
 

@@ -43,7 +43,7 @@ from tests.test_fast_mode import _FakeStream, _WireHost, _bad_request
 
 REPO = Path(__file__).resolve().parent.parent
 REPLY = "<memory>\nThe people I know\nSam has a cat called Miso.\n</memory>\n<diary>\nWe talked about Sam's cat.\n</diary>"
-USAGE = {"input_tokens": 500, "output_tokens": 50, "model": "claude-sonnet-5-5"}
+USAGE = {"input_tokens": 500, "output_tokens": 50, "model": "claude-sonnet-5-6"}
 
 
 class _Var:
@@ -80,7 +80,7 @@ class _Host(MemoryMixin):
         self.asked.append((system, user))
         if isinstance(self.reply, Exception):
             raise self.reply
-        return self.reply, dict(USAGE), "claude-sonnet-5-5"
+        return self.reply, dict(USAGE), "claude-sonnet-5-6"
 
     def said(self, kind=None):
         lines = []
@@ -215,7 +215,7 @@ class SleepTests(_Case):
     def test_the_conversation_is_put_into_the_memory(self):
         host = self.woken()
         calls = host._memory_sleep(list(CHAT))
-        self.assertEqual(calls, [(USAGE, "claude-sonnet-5-5")])
+        self.assertEqual(calls, [(USAGE, "claude-sonnet-5-6")])
         store = self.store()
         self.assertEqual(store.memory(), "The people I know\nSam has a cat called Miso.")
         self.assertEqual(len(store.diary()), 1)
@@ -224,7 +224,7 @@ class SleepTests(_Case):
         self.assertTrue(store.last_awake())
         self.assertIsNone(host._memory_run)
         self.assertEqual(host.said("tool_info"), ["Remembering this conversation...\n",
-                                                  "Remembered, by claude-sonnet-5-5.\n"])
+                                                  "Remembered, by claude-sonnet-5-6.\n"])
 
     def test_a_heading_the_model_puts_on_its_diary_entry_is_not_written_twice(self):
         # 2026-12-06: shown the earlier entries under their "## start to end"
@@ -293,12 +293,63 @@ class SleepTests(_Case):
         self.assertEqual(self.store().memory(), "")
         self.assertEqual(len(self.store().pending()), 1)
 
+    # 2026-12-27: Claude Sonnet 5.6, the remembering model from that day, keeps
+    # the prompt's last rule to the letter — nothing worth keeping: the old
+    # memory unchanged — and for a memory with nothing in it yet that is an
+    # EMPTY block. It was read as a failed call: the conversation stayed owed,
+    # and every later start paid for the same answer again, none of it logged
+    # (7 of 8 real calls, and both runs of the day's live check).
+
+    def test_nothing_to_keep_is_remembered_and_not_a_failure(self):
+        host = self.woken()
+        host.reply = "<memory>\n</memory>\n<diary>\nA check ran. Nothing new for my memory.\n</diary>"
+        calls = host._memory_sleep(list(CHAT))
+        self.assertEqual(calls, [(USAGE, "claude-sonnet-5-6")])     # the call was paid for: it is logged
+        store = self.store()
+        self.assertEqual(store.pending(), [])               # settled, so never asked for again
+        self.assertEqual(store.memory(), "")
+        self.assertFalse(os.path.exists(store.memory_file))
+        self.assertTrue(store.diary()[0].endswith("A check ran. Nothing new for my memory."))
+        self.assertEqual(host.said("tool_info"),
+                         ["Remembering this conversation...\n",
+                          "Remembered, by claude-sonnet-5-6: nothing new for the memory.\n"])
+        again = _Host(self.root)
+        self.assertEqual(again._memory_wake("Chat_2027", "Chat"), [])      # nothing to make up for
+        self.assertIn("0 words, 1 conversation in the diary", again.said("tool_info")[0])
+        self.assertIn("A check ran. Nothing new for my memory.", again._run_system_prompt)
+
+    def test_an_empty_reply_cannot_blank_a_memory_that_holds_something(self):
+        self.store().write("Sam has a cat called Miso.", "We met.", datetime.datetime(2026, 11, 28, 9),
+                           datetime.datetime(2026, 11, 28, 9, 30))
+        host = self.woken()
+        host.reply = "<memory>\n</memory>\n<diary>\nNothing new.\n</diary>"
+        self.assertEqual(len(host._memory_sleep(list(CHAT))), 1)
+        store = self.store()
+        self.assertEqual(store.memory(), "Sam has a cat called Miso.")
+        self.assertEqual(store.versions(), [])              # nothing was replaced
+        self.assertEqual((len(store.diary()), store.pending()), (2, []))
+
+    def test_the_old_memory_returned_unchanged_is_not_written_again(self):
+        # What Sonnet 5.6 does where there IS a memory (6 of 6 real calls):
+        # the old text back, to the letter. Not a change: no new "earlier
+        # state", and the pane says so.
+        self.store().write("The people I know\nSam has a cat called Miso.", "We met.",
+                           datetime.datetime(2026, 11, 28, 9), datetime.datetime(2026, 11, 28, 9, 30))
+        host = self.woken()                                 # REPLY's memory is that very text
+        self.assertEqual(len(host._memory_sleep(list(CHAT))), 1)
+        store = self.store()
+        self.assertEqual(store.memory(), "The people I know\nSam has a cat called Miso.")
+        self.assertEqual(store.versions(), [])
+        self.assertEqual(len(store.diary()), 2)
+        self.assertEqual(host.said("tool_info")[-1],
+                         "Remembered, by claude-sonnet-5-6: nothing new for the memory.\n")
+
     def test_stop_pressed_while_it_remembers_gives_it_up(self):
         host = self.woken()
 
         def ask(system, user):
             host.stop_requested = True      # STOP, meanwhile
-            return REPLY, dict(USAGE), "claude-sonnet-5-5"
+            return REPLY, dict(USAGE), "claude-sonnet-5-6"
 
         host._memory_ask = ask
         self.assertEqual(host._memory_sleep(list(CHAT)), [])
@@ -344,7 +395,7 @@ class UnfinishedTests(_Case):
         host.instructions = {"Chat": {"text": "The saved instruction's text."}}
         host._is_pid_alive = lambda pid: False
         calls = host._memory_wake("Chat_new", "Chat")
-        self.assertEqual(calls, [(USAGE, "claude-sonnet-5-5")])
+        self.assertEqual(calls, [(USAGE, "claude-sonnet-5-6")])
         system, user = host.asked[0]
         self.assertIn("The saved instruction's text.", system)
         self.assertIn("you> (heard) My cat is called Miso.", user)      # the file names what was spoken
@@ -458,7 +509,7 @@ class StreamWorkerTests(_Case):
         said = [note for note in host.notes
                 if note.startswith(("Remember", "Logged API cost"))]
         self.assertEqual(said[:2], ["Remembering this conversation...\n",
-                                    "Remembered, by claude-sonnet-5-5.\n"])
+                                    "Remembered, by claude-sonnet-5-6.\n"])
         self.assertTrue(said[2].startswith("Logged API cost"))
 
     def test_what_remembering_cost_is_on_the_runs_own_line(self):
@@ -468,9 +519,9 @@ class StreamWorkerTests(_Case):
         self.assertEqual(fields[7], "2")                    # CALLS: the agent's own two
         # two calls of 1000 / 100 on the run's model, and 500 / 50 of remembering
         self.assertEqual(fields[8:12], ["2500", "250", "0", "0"])
-        self.assertIn("claude-sonnet-5-5", fields[12])      # split by the model that served
+        self.assertIn("claude-sonnet-5-6", fields[12])      # split by the model that served
         run = constants.ANTHROPIC_PRICING["claude-sonnet-5"]
-        keeper = constants.ANTHROPIC_PRICING["claude-sonnet-5-5"]
+        keeper = constants.ANTHROPIC_PRICING["claude-sonnet-5-6"]
         expected = (2000 * run[0] + 200 * run[1] + 500 * keeper[0] + 50 * keeper[1]) / 1e6
         self.assertAlmostEqual(float(fields[3]), expected, places=4)
 
@@ -540,7 +591,7 @@ class _Messages:
         return _FakeStream(step)
 
 
-def _final(text=REPLY, stop_reason="end_turn", model="claude-sonnet-5-5"):
+def _final(text=REPLY, stop_reason="end_turn", model="claude-sonnet-5-6"):
     usage = SimpleNamespace(input_tokens=900, output_tokens=120,
                             cache_creation_input_tokens=0, cache_read_input_tokens=0)
     return SimpleNamespace(content=[SimpleNamespace(type="thinking", thinking="hm"),
@@ -561,12 +612,18 @@ class _AnthropicHost(MemoryMixin, AnthropicMixin, UIMixin):
 
 
 class KeeperModelTests(_Case):
-    def test_anthropic_remembers_on_sonnet_55_whatever_the_run_is_on(self):
-        self.assertEqual(constants.MEMORY_KEEPER_MODELS, {"Anthropic": "claude-sonnet-5-5"})
-        self.assertIn("claude-sonnet-5-5", constants.ANTHROPIC_PRICING)   # a keeper needs its price row
-        for model in ("claude-haiku-5-5", "claude-opus-5", "claude-fable-5-2"):
+    def test_anthropic_remembers_on_sonnet_56_whatever_the_run_is_on(self):
+        # Sonnet 5.6 since 2026-12-27, at the user's request (Sonnet 5.5, the
+        # choice made for the robot, until then).
+        self.assertEqual(constants.MEMORY_KEEPER_MODELS, {"Anthropic": "claude-sonnet-5-6"})
+        # A keeper needs its price row, and its OWN: an id that is priced by
+        # its family's row is mispriced with no warning (2026-12-22).
+        self.assertIn("claude-sonnet-5-6", constants.ANTHROPIC_PRICING)
+        self.assertEqual(sm.StreamingMixin._pricing_match("Anthropic", "claude-sonnet-5-6")[0],
+                         "claude-sonnet-5-6")
+        for model in ("claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5", "claude-fable-5-2"):
             self.assertEqual(_Host(self.root, model=model)._memory_keeper_model(),
-                             "claude-sonnet-5-5")
+                             "claude-sonnet-5-6")
 
     def test_the_folders_settings_overrule_it(self):
         os.makedirs(self.root)
@@ -579,7 +636,7 @@ class KeeperModelTests(_Case):
         self.assertEqual(_Host(self.root)._memory_keeper_model(), "claude-haiku-5-5")
         with open(settings, "w", encoding="utf-8") as f:
             f.write("{not json")
-        self.assertEqual(_Host(self.root)._memory_keeper_model(), "claude-sonnet-5-5")
+        self.assertEqual(_Host(self.root)._memory_keeper_model(), "claude-sonnet-5-6")
 
     def test_every_other_provider_remembers_on_the_runs_own_model(self):
         os.makedirs(self.root)
@@ -607,12 +664,12 @@ class AnthropicCallTests(_Case):
         host = _AnthropicHost(self.root, "claude-opus-5", _final())
         text, usage, model = host._memory_ask("KEEPER", "MATERIAL")
         self.assertEqual(text, REPLY)                       # the text blocks alone
-        self.assertEqual(model, "claude-sonnet-5-5")
+        self.assertEqual(model, "claude-sonnet-5-6")
         self.assertEqual(usage, {"input_tokens": 900, "output_tokens": 120,
                                  "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
-                                 "model": "claude-sonnet-5-5"})
+                                 "model": "claude-sonnet-5-6"})
         sent = host.messages_api.calls[0]
-        self.assertEqual(sent["model"], "claude-sonnet-5-5")
+        self.assertEqual(sent["model"], "claude-sonnet-5-6")
         self.assertEqual(sent["system"], "KEEPER")
         self.assertEqual(sent["messages"], [{"role": "user", "content": "MATERIAL"}])
         self.assertEqual(sent["max_tokens"], constants.MEMORY_KEEPER_MAX_TOKENS)
@@ -639,14 +696,14 @@ class AnthropicCallTests(_Case):
         # The doubled figure is a most, not a demand: a remembering model
         # whose own output maximum is lower is asked for no more than it has.
         host = _AnthropicHost(self.root, "claude-opus-5", _final())
-        host._anthropic_output_caps = {"claude-sonnet-5-5": 20_000}
+        host._anthropic_output_caps = {"claude-sonnet-5-6": 20_000}
         host._memory_ask("KEEPER", "MATERIAL")
         self.assertEqual(host.messages_api.calls[0]["max_tokens"], 20_000)
 
     def test_a_shape_the_api_refuses_is_tried_again_bare(self):
         host = _AnthropicHost(self.root, "claude-opus-5", _bad_request("effort not supported"), _final())
         text, _usage, model = host._memory_ask("K", "M")
-        self.assertEqual((text, model), (REPLY, "claude-sonnet-5-5"))
+        self.assertEqual((text, model), (REPLY, "claude-sonnet-5-6"))
         first, second = host.messages_api.calls
         self.assertIn("thinking", first)
         self.assertEqual(sorted(second), ["max_tokens", "messages", "model", "system"])
@@ -657,26 +714,26 @@ class AnthropicCallTests(_Case):
         _text, usage, model = host._memory_ask("K", "M")
         self.assertEqual((model, usage["model"]), ("claude-opus-5", "claude-opus-5"))
         self.assertEqual([c["model"] for c in host.messages_api.calls],
-                         ["claude-sonnet-5-5", "claude-opus-5"])
+                         ["claude-sonnet-5-6", "claude-opus-5"])
         note = host.queue.get_nowait()["content"]
-        self.assertIn("claude-sonnet-5-5 could not do the remembering (404 model not found)", note)
+        self.assertIn("claude-sonnet-5-6 could not do the remembering (404 model not found)", note)
 
     def test_the_runs_own_model_failing_is_the_failure(self):
-        host = _AnthropicHost(self.root, "claude-sonnet-5-5", RuntimeError("overloaded"))
+        host = _AnthropicHost(self.root, "claude-sonnet-5-6", RuntimeError("overloaded"))
         with self.assertRaises(RuntimeError):
             host._memory_ask("K", "M")
         self.assertEqual(len(host.messages_api.calls), 1)
 
     def test_a_reply_cut_short_is_not_a_memory(self):
-        host = _AnthropicHost(self.root, "claude-sonnet-5-5", _final(stop_reason="max_tokens"))
+        host = _AnthropicHost(self.root, "claude-sonnet-5-6", _final(stop_reason="max_tokens"))
         with self.assertRaises(memory.MemoryFailed) as raised:
             host._memory_ask("K", "M")
         self.assertIn("ended early (max_tokens)", str(raised.exception))
 
     def test_a_dated_snapshot_is_logged_under_the_alias(self):
-        host = _AnthropicHost(self.root, "claude-opus-5", _final(model="claude-sonnet-5-5-20260928"))
+        host = _AnthropicHost(self.root, "claude-opus-5", _final(model="claude-sonnet-5-6-20261221"))
         _text, usage, model = host._memory_ask("K", "M")
-        self.assertEqual((model, usage["model"]), ("claude-sonnet-5-5", "claude-sonnet-5-5"))
+        self.assertEqual((model, usage["model"]), ("claude-sonnet-5-6", "claude-sonnet-5-6"))
 
     def test_a_model_without_adaptive_thinking_gets_the_bare_request(self):
         host = _AnthropicHost(self.root, "claude-haiku-4-5", _final(model="claude-haiku-4-5"))
@@ -685,7 +742,7 @@ class AnthropicCallTests(_Case):
         self.assertNotIn("thinking", host.messages_api.calls[0])
 
     def test_stop_gives_the_stream_up(self):
-        host = _AnthropicHost(self.root, "claude-sonnet-5-5", _final())
+        host = _AnthropicHost(self.root, "claude-sonnet-5-6", _final())
         host._memory_stop_at_sleep = False
 
         class _Events(_FakeStream):

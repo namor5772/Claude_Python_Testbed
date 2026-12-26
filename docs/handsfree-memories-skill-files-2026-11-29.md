@@ -97,10 +97,14 @@ call read 10,342 tokens from the cache and wrote 771.
 
 One call, no tools: the system prompt is `memory.KEEPER` (the instruction's own text inside it), the
 user message the old memory, the newest diary entries and the transcript. The reply must hold
-`<memory>…</memory>` and `<diary>…</diary>`; anything else is a failure and writes nothing.
+`<memory>…</memory>` and `<diary>…</diary>`; anything else is a failure and writes nothing. (Since
+2026-12-27 an EMPTY memory block beside a diary entry is "nothing to keep" and no failure, and a
+memory's text is written only where a conversation changed it:
+`docs/remembering-model-sonnet-5-6-2026-12-27.md`.)
 
 - **Which model.** Anthropic: `claude-sonnet-5-5`, whatever the run is on (`MEMORY_KEEPER_MODELS` —
-  the robot's choice: judging what matters is worth a capable model, and it runs once). The memory
+  the robot's choice: judging what matters is worth a capable model, and it runs once;
+  `claude-sonnet-5-6` since 2026-12-27, at the user's request). The memory
   folder's `settings.json` overrules it. If that model cannot be called, the run's own model
   remembers instead. **Every other provider remembers on the run's own model with the run's own
   parameters** — the request shape each provider's builder is already known to get right for that
@@ -409,7 +413,9 @@ The user's instructions, memories, chats, cost log and running MyAgent were not 
 2. **The remembering call on OpenAI, Google, xAI, Moonshot and Ollama** has run only against fake
    clients. Each uses its provider's own parameter builder, so the likeliest fault is a parameter the
    non-streamed endpoint takes differently — it would show as "was not put into memory (…)", and the
-   run would be remembered at the next start once fixed.
+   run would be remembered at the next start once fixed. (Seen in real use by 2026-12-27 on OpenAI
+   and Google: the saved transcripts hold `Remembered, by gpt-6-luna.` twice and `Remembered, by
+   gemini-4-helium.` once. xAI, Moonshot and Ollama still not.)
 3. **macOS.** Nothing here was run on the Mac: the Memories window and the Files window (Tk on
    Aqua), the ear (the microphone permission belongs to the launching process), `say` and its timing
    (`speaking_seconds` was measured on SAPI only).

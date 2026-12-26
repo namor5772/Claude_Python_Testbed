@@ -205,14 +205,18 @@ class MemoryMixin(PaneNotesMixin):
                 if self._memory_interrupted():
                     raise memory.MemoryFailed("it was stopped")
                 remembered, diary_entry = memory.parse_reply(text)
-                store.write(remembered, diary_entry, started, ended)
+                changed = store.write(remembered, diary_entry, started, ended)
                 store.settle(entry, ended)
         except Exception as error:      # a provider's error, a full disk, a reply without a memory
             words = str(error).strip() or type(error).__name__
             self._warn(f"⚠ The conversation was not put into memory ({words[:300]}). "
                        "The next run with this memory tries again.\n")
             return None
-        self._tool_info(f"Remembered, by {model}.\n")
+        # A conversation that left the memory's text as it was is remembered
+        # too — the call was made and is paid for, the note is settled, the
+        # diary has its entry — and the pane says which of the two it was.
+        self._tool_info(f"Remembered, by {model}.\n" if changed else
+                        f"Remembered, by {model}: nothing new for the memory.\n")
         return (usage, model) if usage else None
 
     # ── The call that does the remembering ──────────────────────────────
