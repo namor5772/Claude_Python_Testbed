@@ -2269,8 +2269,9 @@ GEMINI_DEFAULT_MODEL = GEMINI_FALLBACK_MODELS[0]
 # medium / high, and minimal for Thinking off — the top of the quiet ladder,
 # where an unlisted id starts, so it needs no seed below. (Minimal is
 # "near-off" on Helium, Google's word: four runs of that lookup thought 0,
-# 121, 131 and 186 tokens, so the thinking-off line's "no thinking tokens"
-# is not exact for it; budget 0 was no quieter — 120 on the same ask.)
+# 121, 131 and 186 tokens, so its thinking-off line says "some thinking
+# tokens may remain" — GEMINI_MINIMAL_NEAR_OFF_PREFIXES, below; budget 0 was
+# no quieter — 120 on the same ask.)
 GEMINI_THINKING_PREFIXES = ("gemini-2.5", "gemini-3", "gemini-4", "gemini-helium",
                             "gemini-pro-latest",
                             "gemini-flash-latest", "gemini-flash-lite-latest")
@@ -2287,7 +2288,10 @@ GEMINI_THINKING_PREFIXES = ("gemini-2.5", "gemini-3", "gemini-4", "gemini-helium
 #   "minimal"  thinking_level=minimal — 0 thoughts on 3.6 / 3.5 / 3.5-lite /
 #              3.1-lite / 3-flash-preview; HTTP 400 "Thinking level MINIMAL
 #              is not supported for this model" on 3.8, 3.7, 3.1-pro and
-#              4-argon (probed 2026-10-17)
+#              4-argon (probed 2026-10-17), and on 4-carbon / 4-neon /
+#              4-hydrogen (2026-12-04); accepted on Helium, where it is
+#              "near-off" — 0 thoughts on a short ask, up to 186 on a longer
+#              prompt (2026-12-27) — and the line it earns says so
 #   "budget0"  thinking_budget=0 — the legacy disable: 0 thoughts on 3.6 /
 #              3.5 / 3.1-lite / 3-flash; on 3.8 / 3.7 ACCEPTED but ~50
 #              thoughts remain (their floor); on 4-argon accepted, 0 thoughts
@@ -2328,6 +2332,16 @@ GEMINI_QUIET_STYLE_PREFIXES = {
 # wording 3.8 / 3.7 — and 4-neon / 4-hydrogen — earn (thoughts remain there).
 # Wording only: the rung sent is the same.
 GEMINI_BUDGET0_SILENT_PREFIXES = ("gemini-4-argon", "gemini-4-carbon", "gemini-2.5")
+# Tiers where thinking_level=minimal is "near-off" — Google's word for it on
+# Gemini Helium — and not off: probed 2026-12-27, a short ask thought 0 tokens
+# at minimal and a one-word lookup over an 8K prompt 0, 121, 131 and 186 on
+# four runs (156 and 179 under the alias), where 3.6 / 3.5 Flash, both -lite
+# tiers and 3 Flash Preview idle at 0 there. So the thinking-off line says
+# "some thinking tokens may remain" for these and "no thinking tokens" for
+# every other tier — until that day Helium's wore the others' words. BOTH of
+# Helium's ids are named: neither is a prefix of the other. Wording only, as
+# with the tuple above: the rung sent is the same.
+GEMINI_MINIMAL_NEAR_OFF_PREFIXES = ("gemini-helium", "gemini-4-helium")
 # models.list() entries that can't serve MyAgent's agentic loop (text chat +
 # custom function declarations on generateContent), dropped by substring in
 # _fetch_gemini_models. Groups: wrong output modality (TTS, image generation —

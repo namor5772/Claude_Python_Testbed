@@ -712,7 +712,10 @@
    prefix took it, so until that day MyAgent offered it no Thinking control
    and sent it no setting: it thought at that default on every call. It has
    the control now, like its alias. Thinking off sends minimal, Google's
-   "near-off". MyAgent's ladder still ends at High: xhigh is not offered.
+   "near-off" — and since that afternoon the Activity line says so ("some
+   thinking tokens may remain"), where it had said "no thinking tokens" as
+   it does for the tiers that have none. MyAgent's ladder still ends at
+   High: xhigh is not offered.
    A call measured that day, on the row: 8,336 prompt tokens of which 6,279
    were a cache hit, 2 of answer, 131 of thinking =
    2,057 x $1.50 + 6,279 x $0.075 + 133 x $7.50 per million = $0.0046.)

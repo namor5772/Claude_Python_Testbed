@@ -199,6 +199,11 @@ class HeliumThinking(unittest.TestCase):
                 host = _WireHost(model=mid, enabled=False)
                 host._stream_gemini_call([{"role": "user", "content": "hi"}], 5, False)
                 self.assertEqual(host.gemini_client.models.sent, ["minimal"])
+                # ...and the notice says what minimal is on Helium: near-off,
+                # not off (tests/test_gemini_quiet.py has the wording whole)
+                self.assertEqual(host.infos(), [
+                    f"Thinking is off: {mid} is sent thinking_level=minimal (near-off on "
+                    "this tier — some thinking tokens may remain).\n"])
             with self.subTest(model=mid, thinking="medium"):
                 host = _WireHost(model=mid, enabled=True, effort="medium")
                 host._stream_gemini_call([{"role": "user", "content": "hi"}], 5, False)

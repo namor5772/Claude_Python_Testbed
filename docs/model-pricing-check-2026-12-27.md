@@ -325,6 +325,43 @@ What was deliberately not done: nothing was re-pointed at Helium. The Google
 default stays `gemini-3.8-flash`, the offline fallback list is as it was, and
 the Model upgrade's Google default stays Gemini 4 Carbon at High.
 
+## The thinking-off notice on Helium
+
+Listed here as open at first, and fixed the same day when the user asked
+("fix the thinking-off notice wording for Helium").
+
+With the Thinking box unticked MyAgent sends a Gemini model its quietest
+setting and says once, in the Activity log, what that is. For
+`thinking_level=minimal` the line read "no thinking tokens" — true of the
+3.x tiers that take that rung, which idle at 0 there, and not of Helium,
+where minimal is Google's "near-off": a short ask thought 0 tokens, and a
+one-word lookup over an 8K prompt 0, 121, 131 and 186 on four runs. So a
+Helium run was told there would be no thinking tokens, and a call at that
+rung can be billed for some.
+
+The line is worded per tier now, as the `thinking_budget=0` line has been
+since October:
+
+| Model | The notice at `minimal` |
+|---|---|
+| `gemini-helium`, `gemini-4-helium` | `thinking_level=minimal (near-off on this tier — some thinking tokens may remain)` |
+| every other tier that takes the rung | `thinking_level=minimal (no thinking tokens)`, as before |
+
+Both of Helium's ids are named, neither being a prefix of the other
+(`GEMINI_MINIMAL_NEAR_OFF_PREFIXES`). One function words the Activity line,
+the retry warning and the Debug dump's `thinking_off`, so all three changed
+together. Wording only: the rung Helium is sent is the same. The sentence
+promises no size — what was measured is none to a couple of hundred tokens,
+and nothing harder was tried.
+
+One new test, `test_minimal_wording_is_per_tier`, drives the real call for
+both ids and checks the line, the Debug dump, and that every other tier, an
+unlisted id and a call that names no model keep their words; on the code
+before the fix it fails for both ids. The suite is 3,424 tests with it. Two
+more headless runs on the scratch share, Thinking off, one under each id:
+each transcript carries the new line, and each run is priced as before
+($0.0090 and $0.0072).
+
 ## Open
 
 - **Gemini 4 cache writes, from 2027-01-12.** Google's pricing page and its
@@ -342,10 +379,6 @@ the Model upgrade's Google default stays Gemini 4 Carbon at High.
   a bucket (the OpenAI rows of 2026-09-06 are the pattern).
   `tests/test_helium_k32_pricing.py` pins today's state and is where that
   change starts.
-- **The thinking-off notice on Helium** says "thinking_level=minimal (no
-  thinking tokens)". Minimal is "near-off" on Helium: four runs of one
-  prompt thought 0, 121, 131 and 186 tokens. The wording is not exact for
-  this tier; the rung sent is right.
 - **`xhigh`** is a thinking level on Helium, as on Neon and Hydrogen.
   MyAgent's Gemini ladder ends at High.
 - **`kimi-k3.2-flash` is unrun.** When the listing serves it: one call, and
@@ -365,8 +398,8 @@ the Model upgrade's Google default stays Gemini 4 Carbon at High.
 
 ## What it cost
 
-About US$0.20, all but a tenth of a cent of it on the Google key: the
-probes (most of it the 8K-prompt thinking comparison), five headless runs
+About US$0.22, all but a tenth of a cent of it on the Google key: the
+probes (most of it the 8K-prompt thinking comparison), seven headless runs
 at under a cent each, and one call to `grok-latest`. The listings, the
 pages and the comparison are free.
 

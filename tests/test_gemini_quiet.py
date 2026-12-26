@@ -15,7 +15,7 @@ import queue
 import types as pytypes
 import unittest
 
-from myagent.constants import GEMINI_QUIET_STYLES
+from myagent.constants import GEMINI_MINIMAL_NEAR_OFF_PREFIXES, GEMINI_QUIET_STYLES
 from myagent.gemini_mixin import GeminiMixin
 from myagent.streaming_mixin import StreamingMixin
 from myagent.ui_mixin import UIMixin
@@ -173,6 +173,45 @@ class LiveCallLadder(unittest.TestCase):
         # The Debug dump reads the same words
         self.assertEqual(h._gemini_quiet_describe("budget0", h.model),
                          "thinking_budget=0 (no thinking tokens on this tier)")
+
+    def test_minimal_wording_is_per_tier(self):
+        # Helium ACCEPTS thinking_level=minimal, and there it is "near-off"
+        # (Google's word), not off: probed 2026-12-27, a short ask thought 0
+        # tokens and a one-word lookup over an 8K prompt 0, 121, 131 and 186
+        # on four runs — where 3.6 Flash, at the same rung, idles at 0. One
+        # rung, two true sentences; until that day Helium's notice wore the
+        # "no thinking tokens" of the tiers that have none. Both of its ids:
+        # neither is a prefix of the other.
+        near_off = ("thinking_level=minimal (near-off on this tier — "
+                    "some thinking tokens may remain)")
+        none_left = "thinking_level=minimal (no thinking tokens)"
+        self.assertEqual(GEMINI_MINIMAL_NEAR_OFF_PREFIXES, ("gemini-helium", "gemini-4-helium"))
+        for mid in ("gemini-helium", "gemini-4-helium"):
+            with self.subTest(model=mid):
+                h = _Host(model=mid)
+                h.call()
+                self.assertEqual(h.gemini_client.models.sent, ["minimal"])    # the rung is unchanged
+                self.assertEqual(h.infos(), [f"Thinking is off: {mid} is sent {near_off}.\n"])
+                # The Debug dump reads the same words
+                self.assertEqual(h._gemini_quiet_describe("minimal", h.model), near_off)
+                dump = h._payload_for_display([{"role": "user", "content": "hi"}])
+                self.assertIn('"thinking_off": "thinking_level=minimal (near-off on this tier', dump)
+                self.assertNotIn("no thinking tokens", dump)
+        describe = GeminiMixin._gemini_quiet_describe
+        self.assertEqual(describe("minimal", "gemini-helium-001"), near_off)   # a dated id rides along
+        # Every other tier, an unlisted one and a call that names no model
+        # keep the words that are true of them.
+        for mid in ("gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3-flash-preview",
+                    "gemini-3.9-flash", "gemini-4-xenon", "gemini-lithium", ""):
+            with self.subTest(model=mid):
+                self.assertEqual(describe("minimal", mid), none_left)
+        self.assertEqual(describe("minimal"), none_left)
+        h = _Host(model="gemini-3.6-flash")
+        h.call()
+        self.assertEqual(h.infos(), [f"Thinking is off: gemini-3.6-flash is sent {none_left}.\n"])
+        # Budget 0 is not the rung Helium is sent; were it, the floor words
+        # fit it (120 thinking tokens on that lookup).
+        self.assertIn("a few thinking tokens remain", describe("budget0", "gemini-helium"))
 
     def test_unlisted_tier_learns_from_the_400(self):
         h = _Host(model="gemini-3.9-flash", reject={"minimal"})
