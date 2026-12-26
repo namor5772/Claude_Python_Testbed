@@ -242,16 +242,54 @@ After the change the live inventory of step 1 shows a price row for each of
 the 68 picker models on the five providers, none priced by a catch-all row,
 and a Thinking control for each of Google's 13.
 
-## The run that was not logged
+## The run that was not logged, and its line
 
 The saved chats hold one run that used Helium while it had no row:
-`gemini-4-helium`, the morning of 2026-12-27, four calls. Its transcript still shows the tokens
-(an unpriced call prints them): 170,359 prompt tokens of which 90,703 were
-cache hits, and 4,108 output tokens. On Helium's card that is
-79,656 x $1.50 + 90,703 x $0.075 + 4,108 x $7.50 per million = **$0.157**.
-Nothing was written to the cost log for it, and nothing has been added
-since: a log line is written by its own run, and one written by hand was
-not asked for.
+`gemini-4-helium`, the morning of 2026-12-27 — three calls, and the
+remembering call that ends a run with a memory. Its transcript still shows
+the tokens (an unpriced call prints them):
+
+| | Prompt | of it a cache hit | Output | On Helium's row |
+|---|---|---|---|---|
+| Call 1 | 29,069 | — | 589 | $0.048021 |
+| Call 2 | 61,635 | 29,070 | 356 | $0.053698 |
+| Call 3 | 72,559 | 61,633 | 85 | $0.021649 |
+| The remembering call | 7,096 | — | 3,078 | $0.033729 |
+| The run | 170,359 | 90,703 | 4,108 | **$0.1571** |
+
+The run wrote nothing to the cost log. Its line was added the same day, when
+the user asked for it ("add the cost log line for this morning's run"):
+
+```
+2026-12-26 19:57:26Z;Google;gemini-4-helium;0.1571;thinking=medium, temp=0;;<instruction>;3;79656;4108;0;90703;;<chat>
+```
+
+It was written by MyAgent's own writer, `_log_api_cost`, on a bare host —
+with the provider, model, parameters and time it takes for a line written on
+behalf of another run, which is how a run killed from outside gets its line
+at the next launch — into the log of the machine that ran it, after a
+rehearsal on a copy; every earlier byte of the log is unchanged. Each field
+is derived from the run's own record:
+
+- **Cost and tokens**: the four token lines, priced call by call as the
+  worker prices them. The remembering call is on the line, as it is for
+  every run with a memory; it was made by the run's own model, so there is
+  no per-model split.
+- **Calls: 3.** The call count is the agent's own; the remembering call is
+  not in it. (The first report of this run said four calls: it had counted
+  the token lines.)
+- **Parameters**: the real summary method on the settings the chat file
+  saved, which gives what a scratch run with those settings logged.
+- **The time** is when the run's memory was written, 06:57:26 local, the
+  moment before its own log call would have fired — handed over as local
+  time, which the writer converts to UTC. The chat files were last saved at
+  07:00:45, when the window was closed; that is not when the run ended.
+- **Working seconds: blank.** The run recorded none, and they exclude any
+  wait for the user, which the transcript does not show. By the file times
+  the run lasted about 30 seconds.
+
+No marker was added to the line: `unfinished@call` means killed mid-run,
+which this run was not. That it was written later is recorded here.
 
 ## Decided here, not asked for
 

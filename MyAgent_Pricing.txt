@@ -697,7 +697,10 @@
 
   (Helium — found the same way: a real run on gemini-4-helium on
    2026-12-27 showed "no row in the Google pricing table", no cost, and
-   reached no log. The same shape as the three above: 1M context, implicit
+   reached no log. Its line was added that day at the user's word, from
+   the tokens its transcript still showed — three calls and the
+   remembering call, 79,656 uncached + 90,703 cached in, 4,108 out:
+   $0.1571. The same shape as the three above: 1M context, implicit
    caching only (a 95% discount: cached is 0.05x input), one rate at every
    prompt length. Neither id is a prefix of the other, so each has its own
    row. Probed live that day under both ids: thinking_level minimal / low /
