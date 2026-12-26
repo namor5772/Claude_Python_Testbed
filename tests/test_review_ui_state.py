@@ -25,7 +25,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from myagent import instructions_mixin, state_mixin
-from myagent.constants import IS_WINDOWS
+from myagent.constants import IS_WINDOWS, gemini_effort_sent
 from myagent.gemini_mixin import GeminiMixin
 from myagent.instructions_mixin import InstructionsMixin
 from myagent.openai_mixin import OpenAIMixin
@@ -202,6 +202,91 @@ class ThinkingValueTests(unittest.TestCase):
         h._update_thinking_strength_options()
         self.assertEqual(h._thinking_strength_var.get(), "high")
         self.assertEqual(h.thinking_effort, "high")             # what is sent and saved
+
+    def _strength_host(self, model, effort, shown=None):
+        h = object.__new__(_StrengthHost)
+        h.provider, h.model = "Google", model
+        h.thinking_enabled, h.thinking_effort = True, effort
+        h._model_combo = object()                               # the editor is open
+        h._thinking_strength_combo = {}
+        h._thinking_strength_var = _Var(effort if shown is None else shown)
+        return h
+
+    def test_helium_is_offered_xhigh_and_keeps_it(self):
+        # 2026-12-27: the strength box has a fourth value on Gemini Helium,
+        # under both its ids, and nowhere else on Google.
+        for mid in ("gemini-helium", "gemini-4-helium"):
+            with self.subTest(model=mid):
+                h = self._strength_host(mid, "xhigh")
+                h._update_thinking_strength_options()
+                self.assertEqual(h._thinking_strength_combo["values"],
+                                 ["low", "medium", "high", "xhigh"])
+                self.assertEqual((h._thinking_strength_var.get(), h.thinking_effort),
+                                 ("xhigh", "xhigh"))
+                self.assertEqual(h._gemini_thinking_levels(), ["low", "medium", "high", "xhigh"])
+        for mid in ("gemini-3.8-flash", "gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen",
+                    "gemini-3.1-pro-preview", "gemini-flash-latest", "gemini-2.5-flash"):
+            with self.subTest(model=mid):
+                h = self._strength_host(mid, "medium")
+                h._update_thinking_strength_options()
+                self.assertEqual(h._thinking_strength_combo["values"], ["low", "medium", "high"])
+                self.assertEqual(h._gemini_thinking_levels(mid), ["low", "medium", "high"])
+
+    def test_xhigh_steps_down_when_the_model_changes_and_never_up(self):
+        # Helium at xhigh, then the Model box moves to a tier without the
+        # rung: the box, and what is sent and saved, become high...
+        h = self._strength_host("gemini-helium", "xhigh")
+        h._update_thinking_strength_options()
+        h.model = "gemini-4-carbon"
+        h._update_thinking_strength_options()
+        self.assertEqual((h._thinking_strength_var.get(), h.thinking_effort), ("high", "high"))
+        # ...and coming to Helium leaves a level alone: nothing is raised to
+        # xhigh for the user, a stale Max from another provider included.
+        h.model = "gemini-helium"
+        h._update_thinking_strength_options()
+        self.assertEqual((h._thinking_strength_var.get(), h.thinking_effort), ("high", "high"))
+        h = self._strength_host("gemini-helium", "max")
+        h._update_thinking_strength_options()
+        self.assertEqual((h._thinking_strength_var.get(), h.thinking_effort), ("high", "high"))
+        # OpenAI's strength box (the o-series) is as it was
+        h = self._strength_host("o3", "xhigh")
+        h.provider = "OpenAI"
+        h._update_thinking_strength_options()
+        self.assertEqual(h._thinking_strength_combo["values"], ["low", "medium", "high"])
+        self.assertEqual(h.thinking_effort, "high")
+
+    def test_the_title_and_the_log_name_the_level_that_is_sent(self):
+        # The strength box corrects a saved level only while the editor is
+        # open. A run started without it — headless, from the list — can
+        # meet an xhigh saved for Helium on another tier: the wire sends it
+        # as high, and the summary (the title bar, the cost log's PARAMETERS)
+        # says high too. A real headless run on gemini-4-carbon, 2026-12-27,
+        # was sent high and logged "thinking=xhigh" until this.
+        def summary(model, effort):
+            h = object.__new__(_StrengthHost)
+            h.provider, h.model = "Google", model
+            h.thinking_enabled, h.thinking_effort, h.thinking_mode = True, effort, effort
+            h.thinking_budget, h.temperature, h.text_verbosity = 8192, 0.0, "low"
+            return h._get_model_param_summary()
+
+        self.assertEqual(summary("gemini-helium", "xhigh"), "thinking=xhigh temp=0")
+        self.assertEqual(summary("gemini-4-helium", "xhigh"), "thinking=xhigh temp=0")
+        for mid in ("gemini-4-carbon", "gemini-4-neon", "gemini-3.8-flash", "gemini-flash-latest"):
+            with self.subTest(model=mid):
+                self.assertEqual(summary(mid, "xhigh"), "thinking=high temp=0")
+        self.assertEqual(summary("gemini-helium", "medium"), "thinking=medium temp=0")
+        self.assertEqual(summary("gemini-4-carbon", "high"), "thinking=high temp=0")
+        # One rule, the wire's own: what the summary says is what is sent.
+        for mid, effort in (("gemini-helium", "xhigh"), ("gemini-4-carbon", "xhigh"),
+                            ("gemini-3.8-flash", "xhigh"), ("gemini-helium", "low")):
+            with self.subTest(model=mid, effort=effort):
+                h = object.__new__(_StrengthHost)
+                h.provider, h.model, h.thinking_effort = "Google", mid, effort
+                sent = str(h._gemini_thinking_config().thinking_level).split(".")[-1].lower()
+                self.assertEqual(f"thinking={sent} temp=0", summary(mid, effort))
+        self.assertEqual(gemini_effort_sent("xhigh", "gemini-helium-001"), "xhigh")
+        self.assertEqual(gemini_effort_sent("xhigh", ""), "high")
+        self.assertEqual(gemini_effort_sent("max", "gemini-helium"), "max")     # not this rule's
 
     def test_thinking_off_from_another_provider_stays_off_on_anthropic(self):
         coerce = UIMixin._anthropic_mode_coerce

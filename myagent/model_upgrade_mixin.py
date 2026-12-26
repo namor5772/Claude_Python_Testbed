@@ -233,7 +233,11 @@ class ModelUpgradeMixin(PaneNotesMixin):
                 return [v.capitalize() for v in probe._kimi_reasoning_values()]
             return ["Off", "On"]                            # k2.6 / k2.5 toggle
         if provider == "Google":
-            return ["Off", "Low", "Medium", "High"]
+            # The editor's strength box, per model: Low / Medium / High, and
+            # Xhigh on Gemini Helium (2026-12-27). By _upgrade_level_for's
+            # rule a level Helium does not offer now lands on Xhigh, its
+            # strongest, where it landed on High.
+            return ["Off"] + [lv.capitalize() for lv in probe._gemini_thinking_levels()]
         levels = probe._ollama_think_levels()               # Ollama: gpt-oss's rungs,
         if levels:                                          # else the boolean think
             return ["Off"] + [lv.capitalize() for lv in levels]

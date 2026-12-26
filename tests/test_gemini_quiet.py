@@ -15,7 +15,8 @@ import queue
 import types as pytypes
 import unittest
 
-from myagent.constants import GEMINI_MINIMAL_NEAR_OFF_PREFIXES, GEMINI_QUIET_STYLES
+from myagent.constants import (GEMINI_MINIMAL_NEAR_OFF_PREFIXES, GEMINI_QUIET_STYLES,
+                               GEMINI_XHIGH_PREFIXES)
 from myagent.gemini_mixin import GeminiMixin
 from myagent.streaming_mixin import StreamingMixin
 from myagent.ui_mixin import UIMixin
@@ -238,6 +239,56 @@ class LiveCallLadder(unittest.TestCase):
         self.assertEqual(h.gemini_client.models.sent, ["minimal", "budget0", "low", "none"])
         self.assertEqual(text, "12:15")
         self.assertEqual(h._gemini_quiet_styles["gemini-3.9-odd"], "none")
+
+    def test_xhigh_reaches_the_wire_on_helium_and_steps_down_elsewhere(self):
+        # 2026-12-27: Helium's ladder has a rung above high, and MyAgent
+        # offers it on Helium's two ids alone. The wire's map is the only
+        # guard a run without the editor has, so it is pinned through the
+        # real call: an xhigh saved for Helium and sent to another tier goes
+        # out as HIGH — it had no entry in the map and went out as MEDIUM.
+        self.assertEqual(GEMINI_XHIGH_PREFIXES, ("gemini-helium", "gemini-4-helium"))
+        for mid in ("gemini-helium", "gemini-4-helium", "gemini-helium-001"):
+            with self.subTest(model=mid):
+                h = _Host(model=mid, enabled=True, effort="xhigh")
+                h.call()
+                self.assertEqual(h.gemini_client.models.sent, ["level:xhigh"])
+                self.assertEqual(h.infos(), [])                     # nothing to announce
+                # The Debug dump shows the same value, spelled as the wire has it
+                dump = h._payload_for_display([{"role": "user", "content": "hi"}])
+                self.assertIn('"thinking_level": "xhigh"', dump)
+                self.assertIn('"include_thoughts": true', dump)
+        for mid in ("gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash",
+                    "gemini-3.1-pro-preview", "gemini-flash-latest", "gemini-4-xenon"):
+            with self.subTest(model=mid):
+                h = _Host(model=mid, enabled=True, effort="xhigh")
+                h.call()
+                self.assertEqual(h.gemini_client.models.sent, ["level:high"])
+        # The rungs below it, and the two stale values, are sent as before —
+        # a Max does NOT become Helium's xhigh.
+        for effort, sent in (("low", "low"), ("medium", "level:medium"), ("high", "level:high"),
+                             ("max", "level:high"), ("minimal", "low")):
+            with self.subTest(effort=effort):
+                h = _Host(model="gemini-helium", enabled=True, effort=effort)
+                h.call()
+                self.assertEqual(h.gemini_client.models.sent, [sent])
+
+    def test_xhigh_survives_the_swap_to_the_legacy_budget(self):
+        # A thinking 400 on the level style retries once on thinking_budget.
+        # xhigh had no budget either and landed on the medium one (8,192);
+        # it takes the top budget where the rung exists, high's elsewhere.
+        h = _Host(model="gemini-helium", enabled=True, effort="xhigh", reject={"level:xhigh"})
+        h.call()
+        self.assertEqual(h.gemini_client.models.sent, ["level:xhigh", "budget"])
+
+        def budget(mid, effort):
+            host = _Host(model=mid, enabled=True, effort=effort)
+            return host._gemini_thinking_config("budget").thinking_budget
+
+        self.assertEqual(budget("gemini-helium", "xhigh"), 32768)
+        self.assertEqual(budget("gemini-4-helium", "xhigh"), 32768)
+        self.assertEqual(budget("gemini-2.5-flash", "xhigh"), 24576)         # no such rung: high's
+        self.assertEqual(budget("gemini-helium", "high"), 24576)
+        self.assertEqual(budget("gemini-helium", "max"), 32768)              # as before
 
     def test_thinking_on_is_untouched_and_keeps_its_own_swap(self):
         h = _Host(model="gemini-3.8-flash", enabled=True, effort="low")

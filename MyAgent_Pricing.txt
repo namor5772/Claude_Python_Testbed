@@ -714,8 +714,14 @@
    the control now, like its alias. Thinking off sends minimal, Google's
    "near-off" — and since that afternoon the Activity line says so ("some
    thinking tokens may remain"), where it had said "no thinking tokens" as
-   it does for the tiers that have none. MyAgent's ladder still ends at
-   High: xhigh is not offered.
+   it does for the tiers that have none. MyAgent's ladder for Helium
+   goes up to xhigh since the same afternoon, at the user's word: the
+   Thinking box offers it on both ids and nowhere else on Google, and on
+   any other Gemini model a saved xhigh is sent — and logged — as high
+   (it had been sent as medium). xhigh thinks more than high: 350
+   thinking tokens against 211 on one question, 339 against 247 under
+   the alias. More thinking is more output tokens at $7.50; the rate
+   per token is the same.
    A call measured that day, on the row: 8,336 prompt tokens of which 6,279
    were a cache hit, 2 of answer, 131 of thinking =
    2,057 x $1.50 + 6,279 x $0.075 + 133 x $7.50 per million = $0.0046.)

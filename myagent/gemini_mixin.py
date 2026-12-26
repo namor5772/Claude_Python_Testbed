@@ -3,6 +3,7 @@ import copy
 import json
 import re
 import time
+import warnings
 
 from google.genai import types as genai_types
 
@@ -15,10 +16,33 @@ from myagent.constants import (
     GEMINI_NON_AGENTIC_SUBSTRINGS,
     GEMINI_QUIET_STYLE_PREFIXES,
     GEMINI_QUIET_STYLES,
+    gemini_effort_sent,
 )
 from myagent.helpers import camera_aware_hint, is_camera_result, note_served_models, screenshot_dims_hint
 from myagent.retry_util import rate_limit_backoff, server_error_backoff
 from myagent.pane_notes import PaneNotesMixin
+
+
+def _thinking_level(name):
+    """A ThinkingLevel by name, whether or not the installed google-genai
+    lists it. The SDK's enum (1.67.0: LOW / MEDIUM / HIGH / MINIMAL) has no
+    XHIGH, the level Gemini Helium added; asked for a name it does not know,
+    the SDK warns "is not a valid ThinkingLevel" and hands back a member that
+    holds the string as given — which is what it then puts on the wire, and
+    lower-case "xhigh" is what the API takes (2026-12-27: through the SDK, a
+    200 on both Helium ids and "Thinking level XHIGH is not supported" on
+    Carbon). So the member is made ONCE, here, with that one warning
+    silenced — at import, on the main thread, not around a call on the
+    worker (catch_warnings is not thread-safe) — and a config built from it
+    afterwards raises none. An SDK that does list the level returns its own
+    member and this is a plain lookup."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return genai_types.ThinkingLevel(name)
+
+
+# thinking_level=xhigh, for the tiers MyAgent offers it on (GEMINI_XHIGH_PREFIXES)
+_THINKING_LEVEL_XHIGH = _thinking_level("xhigh")
 
 
 class GeminiMixin(PaneNotesMixin):
@@ -405,20 +429,38 @@ class GeminiMixin(PaneNotesMixin):
         Gemini returns no thought parts at all. ``style`` ("level"/"budget")
         overrides the version rules — used by the reactive 400 fallback in
         _stream_gemini_call when a model rejects the style the rules picked.
-        The checkbox OFF is _gemini_quiet_config's business."""
+        The checkbox OFF is _gemini_quiet_config's business.
+
+        xhigh (2026-12-27) is sent as xhigh on the tiers MyAgent offers it on
+        — GEMINI_XHIGH_PREFIXES, Gemini Helium under both its ids — and as
+        HIGH on every other tier, the nearest rung of a ladder that ends
+        there: it had no entry in the map and went out as its default,
+        MEDIUM. This is the one guard a run without the editor has (a
+        headless run of an instruction saved at xhigh whose model has since
+        moved, an upgrade, a drift to the default model): the strength box's
+        own correction only runs while the Instruction Editor is open. The
+        rule is constants.gemini_effort_sent — a plain function, not a
+        UIMixin helper, because this method is driven on bare GeminiMixin
+        hosts — and the title bar and the cost log word the run by the same
+        function, so what is logged is what was sent. A stale Max is still HIGH, on
+        Helium too: nothing is raised to xhigh that was not asked for by
+        name. The legacy budget has an entry for it as well, so the 400
+        fallback does not land a Helium xhigh on the medium budget."""
         if style is None:
             style = "level" if self._gemini_uses_thinking_level() else "budget"
+        effort = gemini_effort_sent(self.thinking_effort, getattr(self, "model", ""))
         if style == "level":
             level_map = {"minimal": "low", "low": "low", "medium": "medium",
-                         "high": "high", "max": "high"}
-            level = level_map.get(self.thinking_effort, "medium")
+                         "high": "high", "max": "high",
+                         "xhigh": _THINKING_LEVEL_XHIGH}
+            level = level_map.get(effort, "medium")
             return genai_types.ThinkingConfig(
                 thinking_level=level, include_thoughts=True,
             )
         budget_map = {"minimal": 1024, "low": 1024, "medium": 8192,
-                      "high": 24576, "max": 32768}
+                      "high": 24576, "xhigh": 32768, "max": 32768}
         return genai_types.ThinkingConfig(
-            thinking_budget=budget_map.get(self.thinking_effort, 8192),
+            thinking_budget=budget_map.get(effort, 8192),
             include_thoughts=True,
         )
 

@@ -142,9 +142,9 @@ either way once a row existed — but one model behaved differently by which
 of its two names was picked, and the cheaper behaviour was out of reach for
 one of them. `gemini-helium` joined `GEMINI_THINKING_PREFIXES`. Both ids
 accept `minimal`, `low`, `medium`, `high`, `xhigh` and a budget of 0;
-MyAgent sends low / medium / high, and `minimal` for Thinking off — the top
-of the quiet ladder, where an unlisted id starts, so Helium needed no seed
-there. The repository's own contract already said this: `tests/
+MyAgent sends low / medium / high — and xhigh since that afternoon, below —
+and `minimal` for Thinking off, the top of the quiet ladder, where an
+unlisted id starts, so Helium needed no seed there. The repository's own contract already said this: `tests/
 test_gemini_picker.py` requires every picker id to be thinking-capable and
 priced by a row of its own, and both Helium ids fail it on the committed
 code once they are in its listing.
@@ -362,6 +362,83 @@ more headless runs on the scratch share, Thinking off, one under each id:
 each transcript carries the new line, and each run is priced as before
 ($0.0090 and $0.0072).
 
+## The xhigh level on Helium
+
+Also listed as open at first, and added the same day when the user asked
+("add the xhigh thinking level for Helium").
+
+Helium's ladder is minimal / low / medium / high (its default) / xhigh;
+MyAgent's Gemini ladder ended at High on every tier. The Thinking box now
+offers **xhigh on Gemini Helium, under both its ids**, and nowhere else on
+Google.
+
+| Where a level is chosen or sent | Before | Now |
+|---|---|---|
+| The editor's Thinking box | low / medium / high on every Gemini model | + xhigh on `gemini-helium` and `gemini-4-helium` |
+| Model Setup's upgrade levels | Off / Low / Medium / High | + Xhigh on those two |
+| The wire, for a saved `xhigh` | `medium` on every Gemini model (no entry in the map: its default) | `xhigh` on those two; `high` on any other tier |
+| The title bar and the cost log's PARAMETERS | the saved level, whatever was sent | the level that is sent |
+| The `manage_instructions` tool's schema | named Anthropic and OpenAI for `xhigh` | names Gemini Helium too |
+
+One tuple, `GEMINI_XHIGH_PREFIXES`, decides who is offered the rung, and one
+function, `gemini_effort_sent`, decides what a saved effort is sent as; the
+wire and the title / log both read it. That matters outside the editor: the
+box corrects a saved level only while the Instruction Editor is open, so for
+a run started headless or from the list the wire's own rule is the only
+guard. Moving the Model box from Helium at xhigh to another tier shows and
+saves High.
+
+**The SDK.** google-genai 1.67.0 has no `XHIGH` in its `ThinkingLevel` enum.
+Given a name it does not know it warns and passes the string through as
+given, and lower-case `xhigh` is what the API takes. The member is made once,
+at import, with that one warning silenced; the SDK was not upgraded. Proved
+with bare SDK calls on one arithmetic question:
+
+| Model | `high` | `xhigh` |
+|---|---|---|
+| `gemini-helium` | 211 thinking tokens | 350 |
+| `gemini-4-helium` | 247 | 339 |
+| `gemini-4-carbon` | 516 | HTTP 400, "Thinking level XHIGH is not supported for this model" |
+
+The 400 on Carbon is the proof that the value is sent and not dropped.
+
+**Through MyAgent itself**, headless on the scratch share, one `run_command`
+round trip each:
+
+| Run | Sent | Logged PARAMETERS | First call's output tokens | Run |
+|---|---|---|---|---|
+| `gemini-helium`, saved xhigh | xhigh | `thinking=xhigh, temp=0` | 404, then 339 on a second run | $0.0121, $0.0115 |
+| `gemini-4-helium`, saved xhigh | xhigh | `thinking=xhigh, temp=0` | 381 | $0.0104 |
+| `gemini-helium`, saved high (control) | high | `thinking=high, temp=0` | 265 | $0.0109 |
+| `gemini-4-carbon`, saved xhigh | high | `thinking=high, temp=0` | 507 | $0.0307 |
+
+No run fell back to the legacy budget and none printed a refusal. The Carbon
+run is the stepped-down case: sent `high`, completed — and on its first run,
+before the title and the log were given the wire's rule, it was logged
+`thinking=xhigh`; that was found by this run and fixed before the second.
+
+**Decided here, with the rung:**
+
+- **Helium only.** Neon and Hydrogen accept `xhigh` too; the request named
+  Helium.
+- **A stale Max is still sent as High**, on Helium too. Nothing is raised to
+  xhigh that was not asked for by name.
+- **In Model Setup an unknown level aimed at Helium now lands on Xhigh**, by
+  that dialog's existing rule (a level the model does not offer becomes its
+  strongest), where it landed on High.
+- **The title and the log follow the wire** for this rule alone.
+
+Six new tests, with assertions added to the Model upgrade's: the real call
+for both ids and the tiers without the rung, the fallback to the legacy
+budget, the strength box in both directions, the summary against the wire,
+the tool's schema. Five were written first and, against the code before,
+failed in 26 places; the sixth pins what the Carbon run found. The suite is
+3,430 tests with them.
+
+**A machine that has not pulled this** sends Medium for a saved `xhigh` on
+any Gemini model, Helium included, while its title and log say
+`thinking=xhigh`.
+
 ## Open
 
 - **Gemini 4 cache writes, from 2027-01-12.** Google's pricing page and its
@@ -379,8 +456,13 @@ each transcript carries the new line, and each run is priced as before
   a bucket (the OpenAI rows of 2026-09-06 are the pattern).
   `tests/test_helium_k32_pricing.py` pins today's state and is where that
   change starts.
-- **`xhigh`** is a thinking level on Helium, as on Neon and Hydrogen.
-  MyAgent's Gemini ladder ends at High.
+- **`xhigh` on Neon and Hydrogen.** Both accept it (a 400 on Carbon) and
+  are not offered it; Helium got it the same day, above. Adding one is its
+  id in `GEMINI_XHIGH_PREFIXES`.
+- **A stale Max or Minimal on a Gemini model** is still titled and logged
+  under its saved name while High or Low is sent — older than this day, and
+  only reachable by a run started without the editor. Found while the
+  `xhigh` rule was written; not changed.
 - **`kimi-k3.2-flash` is unrun.** When the listing serves it: one call, and
   its reasoning settings — the K3 line's are assumed by prefix.
 - **Dates to re-read**: the Healthcare configurations' promotional prices
@@ -398,9 +480,10 @@ each transcript carries the new line, and each run is priced as before
 
 ## What it cost
 
-About US$0.22, all but a tenth of a cent of it on the Google key: the
-probes (most of it the 8K-prompt thinking comparison), seven headless runs
-at under a cent each, and one call to `grok-latest`. The listings, the
+About US$0.35, all but a tenth of a cent of it on the Google key: the
+probes (most of it the 8K-prompt thinking comparison and the SDK check of
+xhigh), thirteen headless runs — about a cent each on Helium, three cents on
+Carbon — and one call to `grok-latest`. The listings, the
 pages and the comparison are free.
 
 ## Re-running

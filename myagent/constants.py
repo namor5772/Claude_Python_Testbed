@@ -609,7 +609,7 @@ META_TOOLS = [
                 "thinking_effort": {
                     "type": "string",
                     "enum": ["low", "medium", "high", "xhigh", "max"],
-                    "description": "Thinking effort level (optional; create uses this run's when it is omitted). 'xhigh' needs Opus 4.7+/Fable 5+ (or OpenAI gpt-5.2+/gpt-6); 'max' needs Anthropic Opus 4.6+/Fable 5+ (or OpenAI gpt-5.6+/gpt-6).",
+                    "description": "Thinking effort level (optional; create uses this run's when it is omitted). 'xhigh' needs Opus 4.7+/Fable 5+ (or OpenAI gpt-5.2+/gpt-6, or Google's Gemini Helium — on any other Gemini model it runs as 'high'); 'max' needs Anthropic Opus 4.6+/Fable 5+ (or OpenAI gpt-5.6+/gpt-6).",
                 },
                 "thinking_budget": {
                     "type": "integer",
@@ -2266,8 +2266,10 @@ GEMINI_DEFAULT_MODEL = GEMINI_FALLBACK_MODELS[0]
 # prompt it spent 2,030 thinking tokens with no config against 0 to 186 at
 # minimal and 245 at low (probed that day). It takes minimal / low / medium /
 # high / xhigh and thinking_budget=0 under both ids; MyAgent sends low /
-# medium / high, and minimal for Thinking off — the top of the quiet ladder,
-# where an unlisted id starts, so it needs no seed below. (Minimal is
+# medium / high — and xhigh since that afternoon, at the user's word
+# (GEMINI_XHIGH_PREFIXES, below) — and minimal for Thinking off, the top of
+# the quiet ladder, where an unlisted id starts, so it needs no seed below.
+# (Minimal is
 # "near-off" on Helium, Google's word: four runs of that lookup thought 0,
 # 121, 131 and 186 tokens, so its thinking-off line says "some thinking
 # tokens may remain" — GEMINI_MINIMAL_NEAR_OFF_PREFIXES, below; budget 0 was
@@ -2342,6 +2344,41 @@ GEMINI_BUDGET0_SILENT_PREFIXES = ("gemini-4-argon", "gemini-4-carbon", "gemini-2
 # Helium's ids are named: neither is a prefix of the other. Wording only, as
 # with the tuple above: the rung sent is the same.
 GEMINI_MINIMAL_NEAR_OFF_PREFIXES = ("gemini-helium", "gemini-4-helium")
+# The Gemini tiers MyAgent offers thinking_level=xhigh on (2026-12-27, the
+# user's request: "add the xhigh thinking level for Helium"): Gemini Helium,
+# under BOTH its ids — neither is a prefix of the other. Helium's ladder is
+# minimal / low / medium / high (its default) / xhigh, and xhigh thinks more
+# than high: on one arithmetic question 350 thinking tokens against 211, and
+# 339 against 247 under the alias (through the SDK, that day). ONE tuple, read
+# by the three places a level is offered or sent — the editor's strength box
+# (UIMixin._gemini_thinking_levels), Model Setup's upgrade levels, and the
+# wire (GeminiMixin._gemini_thinking_config), which is the only guard a run
+# without the editor has: an xhigh saved for one of these ids and sent to any
+# OTHER tier steps down to high there. Until that day it fell to the wire
+# map's default and was sent as MEDIUM. Neon and Hydrogen accept xhigh too
+# (probed 2026-12-04; it is a 400 on Carbon) and are NOT offered it here —
+# nobody has asked: adding one is its id in this tuple.
+# google-genai 1.67.0's ThinkingLevel enum has no XHIGH member. The SDK passes
+# an unlisted value through as given (with a warning, silenced where the
+# member is made — gemini_mixin), and lower-case "xhigh" is what the API
+# takes: through the SDK it was a 200 on both Helium ids and "Thinking level
+# XHIGH is not supported for this model" on Carbon, so the value is sent.
+GEMINI_XHIGH_PREFIXES = ("gemini-helium", "gemini-4-helium")
+
+
+def gemini_effort_sent(effort, model_id):
+    """The thinking effort a Gemini model is SENT for a saved one: xhigh only
+    on the tiers MyAgent offers it on (GEMINI_XHIGH_PREFIXES), high on any
+    other — the nearest rung of a ladder that ends there — and every other
+    value as it is. ONE rule with two readers: the wire
+    (GeminiMixin._gemini_thinking_config) and the words the title bar and the
+    cost log's PARAMETERS use for the run (UIMixin._get_model_param_summary),
+    so a run is never logged at a level it was not sent. Found the day the
+    rung was added: a headless run on gemini-4-carbon of an instruction saved
+    at xhigh was sent high and logged "thinking=xhigh"."""
+    if effort == "xhigh" and not str(model_id or "").startswith(GEMINI_XHIGH_PREFIXES):
+        return "high"
+    return effort
 # models.list() entries that can't serve MyAgent's agentic loop (text chat +
 # custom function declarations on generateContent), dropped by substring in
 # _fetch_gemini_models. Groups: wrong output modality (TTS, image generation —

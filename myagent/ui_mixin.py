@@ -10,7 +10,8 @@ from myagent.constants import (
     ALWAYS_ON_THINKING_PREFIXES,
     ANTHROPIC_ALWAYS_ON_OPUS_MIN, ANTHROPIC_ALWAYS_ON_SONNET_MIN,
     ANTHROPIC_FAST_OPUS_VERSIONS, MANUAL_THINKING_PREFIXES, EFFORT_LEVELS,
-    BUDGET_PRESETS, GEMINI_THINKING_PREFIXES,
+    BUDGET_PRESETS, GEMINI_THINKING_PREFIXES, GEMINI_XHIGH_PREFIXES,
+    gemini_effort_sent,
 )
 from myagent.helpers import note_served_models
 from myagent.keyboard import (
@@ -1008,6 +1009,20 @@ class UIMixin(PaneNotesMixin):
         except (IndexError, ValueError):
             return True
 
+    def _gemini_thinking_levels(self, model_id=None):
+        """The thinking levels the editor's strength box offers a Gemini
+        model, lowest first: low / medium / high, and xhigh on the tiers
+        MyAgent offers it on (GEMINI_XHIGH_PREFIXES — Gemini Helium under
+        both its ids, 2026-12-27). Model Setup's upgrade levels are these
+        too. What a run SENDS is GeminiMixin._gemini_thinking_config's
+        business, which reads the same tuple: a run started without the
+        editor never passes through here."""
+        mid = str(model_id or self.model or "")
+        levels = ["low", "medium", "high"]
+        if mid.startswith(GEMINI_XHIGH_PREFIXES):
+            levels.append("xhigh")
+        return levels
+
     def _restore_model_params(self, entry, state_file=False):
         """Restore provider, model, temperature, and thinking settings from an instruction entry or state file."""
         has_widgets = self._has_model_widgets()
@@ -1164,8 +1179,13 @@ class UIMixin(PaneNotesMixin):
         if support == "adaptive":
             if self.provider == "OpenAI" and self._is_gpt5_family() and self._parse_gpt5_minor() == 0:
                 values = ["minimal", "low", "medium", "high"]
-            elif self.provider in ("OpenAI", "Google"):
+            elif self.provider == "OpenAI":
                 values = ["low", "medium", "high"]
+            elif self.provider == "Google":
+                # Per model since 2026-12-27: Helium's ladder has a fourth
+                # rung, xhigh. The correction below is what steps a saved
+                # xhigh down to high when the model moves to a tier without it.
+                values = self._gemini_thinking_levels()
             else:
                 values = list(EFFORT_LEVELS)
             self._thinking_strength_combo["values"] = values
@@ -1337,8 +1357,16 @@ class UIMixin(PaneNotesMixin):
                     )
                     parts.append(f"thinking={label}")
                 else:
-                    # Gemini / OpenAI adaptive (gpt-5 reasoning pre-5.1) — effort string
-                    parts.append(f"thinking={self.thinking_effort}")
+                    # Gemini / OpenAI adaptive (gpt-5 reasoning pre-5.1) — effort string.
+                    # On Google it is the effort the wire carries for it
+                    # (2026-12-27): an xhigh saved for Gemini Helium is sent
+                    # as high to any other tier, and a run started without
+                    # the editor — which is what corrects the saved value —
+                    # was titled and logged "thinking=xhigh" all the same.
+                    effort = self.thinking_effort
+                    if self.provider == "Google":
+                        effort = gemini_effort_sent(effort, self.model)
+                    parts.append(f"thinking={effort}")
                 if self.provider in ("Google", "Ollama"):
                     parts.append(f"temp={self.temperature:g}")
             else:

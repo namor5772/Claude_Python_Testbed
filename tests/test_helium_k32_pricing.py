@@ -37,9 +37,10 @@ from myagent.constants import (GEMINI_DEFAULT_MODEL, GEMINI_DEPRECATED_MODEL_IDS
                                GEMINI_DEPRECATED_MODEL_PREFIXES, GEMINI_FALLBACK_MODELS,
                                GEMINI_LONG_CONTEXT_PRICING, GEMINI_PRICING,
                                GEMINI_QUIET_STYLE_PREFIXES, GEMINI_THINKING_PREFIXES,
-                               GENERIC_PRICING_PREFIXES, KIMI_CACHE_HIT_PRICING,
-                               KIMI_CACHE_WRITE_PRICING, KIMI_DEFAULT_MODEL,
-                               KIMI_FALLBACK_MODELS, KIMI_PRICING, UPGRADE_DEFAULT_TARGETS)
+                               GEMINI_XHIGH_PREFIXES, GENERIC_PRICING_PREFIXES,
+                               KIMI_CACHE_HIT_PRICING, KIMI_CACHE_WRITE_PRICING,
+                               KIMI_DEFAULT_MODEL, KIMI_FALLBACK_MODELS, KIMI_PRICING,
+                               META_TOOLS, UPGRADE_DEFAULT_TARGETS)
 from myagent.gemini_mixin import GeminiMixin
 from myagent.streaming_mixin import StreamingMixin
 from myagent.ui_mixin import UIMixin
@@ -170,16 +171,29 @@ class HeliumThinking(unittest.TestCase):
                 self.assertTrue(stub(UIMixin, model=mid)._gemini_uses_thinking_level())
 
     def test_the_levels_the_wire_carries(self):
-        # Helium takes minimal / low / medium / high / xhigh; MyAgent's ladder
-        # is low / medium / high, as for every Gemini tier.
+        # Helium takes minimal / low / medium / high / xhigh. MyAgent's ladder
+        # for it is low / medium / high / xhigh — the top rung since the
+        # afternoon of 2026-12-27, at the user's word, and on Helium alone
+        # (tests/test_gemini_quiet.py drives it through the real call). A
+        # stale Max is still sent as high: nothing is raised to xhigh for
+        # the user.
+        self.assertEqual(GEMINI_XHIGH_PREFIXES, BOTH)
         for mid in BOTH:
             for effort, level in (("low", "low"), ("medium", "medium"), ("high", "high"),
-                                  ("max", "high"), ("minimal", "low")):
+                                  ("xhigh", "xhigh"), ("max", "high"), ("minimal", "low")):
                 with self.subTest(model=mid, effort=effort):
                     cfg = stub(GeminiMixin, model=mid, thinking_effort=effort,
                                _gemini_uses_thinking_level=lambda: True)._gemini_thinking_config()
                     self.assertTrue(str(cfg.thinking_level).lower().endswith(level))
                     self.assertTrue(cfg.include_thoughts)
+
+    def test_the_tool_that_writes_instructions_is_told_about_xhigh_on_helium(self):
+        # manage_instructions stores the thinking_effort it is given; its
+        # schema is what tells a model which efforts a provider has.
+        props = next(t for t in META_TOOLS if t["name"] == "manage_instructions")[
+            "input_schema"]["properties"]
+        self.assertIn("xhigh", props["thinking_effort"]["enum"])
+        self.assertIn("Gemini Helium", props["thinking_effort"]["description"])
 
     def test_thinking_off_starts_at_minimal_with_no_seed(self):
         # minimal is accepted on Helium (a 400 on Carbon / Neon / Hydrogen,

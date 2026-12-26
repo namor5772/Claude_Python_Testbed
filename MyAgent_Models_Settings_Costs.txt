@@ -7,7 +7,8 @@
   every provider's card was compared with the price tables by script:
   Gemini Helium added (both its ids), kimi-k3.2-flash noted, and the blocks
   for claude-opus-5-6 and claude-sonnet-5-6 (priced and wired 2026-12-22)
-  added here, where they had been left out.
+  added here, where they had been left out. The same afternoon Helium's
+  Thinking box gained xhigh.
   All prices in USD per million tokens ("/mio").
 ================================================================================
 
@@ -283,7 +284,8 @@ Sol ones, None..Max with a temperature at None on the Terra and Luna ones)
   GOOGLE (GEMINI)
 ================================================================================
 
-  Thinking = checkbox Off / On, with a level of low | medium | high.
+  Thinking = checkbox Off / On, with a level of low | medium | high
+             (and xhigh on Gemini Helium, since 2026-12-27).
   Temp     = 0.0 - 1.0 on every model, with thinking on or off.
   Thinking tokens are billed at the output rate. "Off" sends the model's
   quietest setting, and some models still think a little there - noted per
@@ -312,7 +314,7 @@ gemini-4-neon
 
 gemini-helium                                     (also listed as gemini-4-helium:
                                                    the same model, the same price)
-  Thinking = Off | low | medium | high   (Off = Google's "minimal": near-off,
+  Thinking = Off | low | medium | high | xhigh   (Off = Google's "minimal": near-off,
              none to a couple of hundred thinking tokens a call)
   Temp     = 0.0 - 1.0 (accepted; Google's page says the server ignores it
              on this model)

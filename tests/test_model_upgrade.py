@@ -406,6 +406,11 @@ class LevelTests(unittest.TestCase):
             self.assertEqual(self.levels("Google", mid), ["Off", "Low", "Medium", "High"])
         self.assertEqual(UPGRADE_DEFAULT_TARGETS["Google"]["model"], "gemini-4-carbon")
         self.assertIn(UPGRADE_DEFAULT_TARGETS["Google"]["level"], self.levels("Google", "gemini-4-carbon"))
+        # Gemini Helium has a rung above High since 2026-12-27, under both its
+        # ids — the one Google ladder that does (Neon and Hydrogen accept
+        # xhigh and are not offered it)
+        for mid in ("gemini-helium", "gemini-4-helium"):
+            self.assertEqual(self.levels("Google", mid), ["Off", "Low", "Medium", "High", "Xhigh"])
         self.assertEqual(self.levels("xAI", "grok-4.7"), ["Low", "Medium", "High", "Xhigh"])
         self.assertEqual(self.levels("xAI", "grok-4.3")[0], "None")
         self.assertEqual(self.levels("xAI", "grok-4.20-0309-non-reasoning"), [])   # no knob
@@ -434,6 +439,15 @@ class LevelTests(unittest.TestCase):
         self.assertEqual(h._upgrade_level_for("Anthropic", "claude-fable-5-1", "Off"), "Max")
         self.assertEqual(h._upgrade_level_for("Anthropic", "claude-fable-5-1", ""), "Max")
         self.assertEqual(h._upgrade_level_for("OpenAI", "gpt-5.4-chat-latest", "Max"), "")
+        # Helium (2026-12-27): Xhigh is offered, so it is kept — and by this
+        # method's own rule a level Helium does not offer lands on its
+        # strongest, which is Xhigh now where it was High
+        self.assertEqual(h._upgrade_level_for("Google", "gemini-helium", "xhigh"), "Xhigh")
+        self.assertEqual(h._upgrade_level_for("Google", "gemini-4-helium", "Xhigh"), "Xhigh")
+        self.assertEqual(h._upgrade_level_for("Google", "gemini-helium", "Max"), "Xhigh")
+        self.assertEqual(h._upgrade_level_for("Google", "gemini-helium", "High"), "High")
+        self.assertEqual(h._upgrade_level_for("Google", "gemini-4-carbon", "Xhigh"), "High")
+        self.assertEqual(h._upgrade_level_for("Google", "gemini-4-neon", "Xhigh"), "High")
 
 
 class ParamTests(unittest.TestCase):
@@ -472,6 +486,12 @@ class ParamTests(unittest.TestCase):
         self.assertFalse(self.params("Google", "gemini-3.8-flash", "Off")["thinking_enabled"])
         a = self.params("Google", "gemini-4-carbon", "High")   # the Google default, as the wire sees it
         self.assertEqual((a["thinking_enabled"], a["thinking_effort"]), (True, "high"))
+        # an upgrade to Helium at Xhigh (2026-12-27) carries the rung to the wire's own field
+        x = self.params("Google", "gemini-helium", "Xhigh")
+        self.assertEqual((x["thinking_enabled"], x["thinking_effort"], x["thinking_mode"]),
+                         (True, "xhigh", "xhigh"))
+        c = self.params("Google", "gemini-4-carbon", "Xhigh")   # not offered there: its strongest
+        self.assertEqual((c["thinking_enabled"], c["thinking_effort"]), (True, "high"))
 
     def test_a_budget_preset_sets_the_budget(self):
         p = self.params("Anthropic", "claude-haiku-4-5-20251001", "16K")
