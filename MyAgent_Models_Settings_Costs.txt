@@ -3,7 +3,11 @@
   Written 2026-12-05 from myagent/constants.py (price tables as audited
   2026-12-04) and the settings helpers in myagent/ui_mixin.py,
   openai_mixin.py, xai_mixin.py and kimi_mixin.py. gpt-6.3-astra and three
-  more Healthcare configurations added 2026-12-21.
+  more Healthcare configurations added 2026-12-21. On 2026-12-27, the day
+  every provider's card was compared with the price tables by script:
+  Gemini Helium added (both its ids), kimi-k3.2-flash noted, and the blocks
+  for claude-opus-5-6 and claude-sonnet-5-6 (priced and wired 2026-12-22)
+  added here, where they had been left out.
   All prices in USD per million tokens ("/mio").
 ================================================================================
 
@@ -62,6 +66,13 @@ claude-fable-5
   Temp     = not sent
   Standard : Input $10.00/mio, Out $50.00/mio, cache write $12.50, cache read $1.00
 
+claude-opus-5-6
+  Thinking = Adaptive | Low | Medium | High | Xhigh | Max   (no Off: always on;
+             Adaptive runs at medium)
+  Temp     = not sent
+  Fast     = not offered (no fast mode on the Claude API for this model)
+  Standard : Input $4.00/mio, Out $20.00/mio, cache write $5.00, cache read $0.20
+
 claude-opus-5-5
   Thinking = Adaptive | Low | Medium | High | Xhigh | Max   (no Off: always on;
              Adaptive runs at medium)
@@ -94,6 +105,12 @@ claude-opus-4-6                                   (priced; not in the curated li
   Thinking = Off | Adaptive | Low | Medium | High | Max   (no Xhigh)
   Temp     = 0.0 - 1.0 at Thinking=Off only; not sent while thinking
   Standard : Input $5.00/mio, Out $25.00/mio, cache write $6.25, cache read $0.50
+
+claude-sonnet-5-6
+  Thinking = Adaptive | Low | Medium | High | Xhigh | Max   (no Off: always on,
+             the first Sonnet without one; Adaptive runs at medium)
+  Temp     = not sent
+  Standard : Input $2.00/mio, Out $10.00/mio, cache write $2.50, cache read $0.10
 
 claude-sonnet-5-5
   Thinking = Off | Adaptive | Low | Medium | High | Xhigh | Max
@@ -271,6 +288,10 @@ Sol ones, None..Max with a temperature at None on the Terra and Luna ones)
   Thinking tokens are billed at the output rate. "Off" sends the model's
   quietest setting, and some models still think a little there - noted per
   model. "Cached" = cached input (automatic). These are paid-tier prices.
+  From 2027-01-12 Google also bills what a call WRITES to the cache on the
+  Gemini 4 models (Carbon, Neon, Helium, Hydrogen) at 1.25x the input rate.
+  MyAgent does not price that yet, so from that day a Gemini 4 cost line is
+  low by a quarter of the input rate on every newly cached token.
 
 gemini-3.8-flash                                  (the picker default)
   Thinking = Off | low | medium | high   (Off leaves a floor of about 50
@@ -288,6 +309,14 @@ gemini-4-neon
   Thinking = Off | low | medium | high   (Off leaves a floor of thinking tokens)
   Temp     = 0.0 - 1.0
   Standard : Input $3.00/mio, Out $15.00/mio, cached $0.15
+
+gemini-helium                                     (also listed as gemini-4-helium:
+                                                   the same model, the same price)
+  Thinking = Off | low | medium | high   (Off = Google's "minimal": near-off,
+             none to a couple of hundred thinking tokens a call)
+  Temp     = 0.0 - 1.0 (accepted; Google's page says the server ignores it
+             on this model)
+  Standard : Input $1.50/mio, Out $7.50/mio, cached $0.075
 
 gemini-4-hydrogen
   Thinking = Off | low | medium | high   (Off leaves a floor of thinking tokens)
@@ -383,6 +412,13 @@ kimi-k3.1-pro-highspeed                           (the same model, 2-3x faster)
   Reasoning = None | Low | High | Max
   Temp      = not sent
   Standard : Input $4.00/mio, Out $20.00/mio, cache hit $0.20
+
+kimi-k3.2-flash                                   (NOT served on the API yet)
+  On Moonshot's price card since 2026-12; the card says it "isn't available
+  on the Kimi API Platform yet". Priced ahead of its release, so that the
+  kimi-k3 row cannot price it 10x over the day the picker shows it:
+  Standard : Input $0.30/mio, Out $1.20/mio, cache hit $0.006
+  Its settings are not known: nothing but the price is in MyAgent.
 
 
 ================================================================================

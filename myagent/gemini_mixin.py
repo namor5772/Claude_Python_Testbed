@@ -845,7 +845,9 @@ class GeminiMixin(PaneNotesMixin):
         Google's deprecations page names (GEMINI_DEPRECATED_MODEL_PREFIXES /
         _IDS), which stay in the served set so a pinned instruction runs on
         one until the real shutdown. What remains: the Gemini 4 tiers (Carbon
-        / Neon / Hydrogen — Argon is a deprecated id since 2026-12-04), the
+        / Neon / Hydrogen, and Helium under both the ids the listing serves,
+        gemini-helium and its alias gemini-4-helium — Argon is a deprecated
+        id since 2026-12-04), the
         pro / flash / flash-lite text tiers, their dated previews and variants
         (e.g. -customtools), and the floating -latest aliases. An entry the
         listing gives NO supported_actions passes the action test, so it is

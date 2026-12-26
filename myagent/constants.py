@@ -2259,8 +2259,20 @@ GEMINI_DEFAULT_MODEL = GEMINI_FALLBACK_MODELS[0]
 # Argon was found served: it takes thinking_level low / medium / high (minimal
 # is a 400, probed live) — and without the prefix the Thinking checkbox was
 # hidden and every call went out with no config, the model thinking at its
-# default, unshown and billed at the output rate.
-GEMINI_THINKING_PREFIXES = ("gemini-2.5", "gemini-3", "gemini-4", "gemini-pro-latest",
+# default, unshown and billed at the output rate. "gemini-helium" joined
+# 2026-12-27 for that reason exactly: Gemini Helium's documented id has no
+# "4" in it, so no prefix here took it (its alias gemini-4-helium was covered
+# all along), and its default is HIGH — on a one-word lookup over an 8K
+# prompt it spent 2,030 thinking tokens with no config against 0 to 186 at
+# minimal and 245 at low (probed that day). It takes minimal / low / medium /
+# high / xhigh and thinking_budget=0 under both ids; MyAgent sends low /
+# medium / high, and minimal for Thinking off — the top of the quiet ladder,
+# where an unlisted id starts, so it needs no seed below. (Minimal is
+# "near-off" on Helium, Google's word: four runs of that lookup thought 0,
+# 121, 131 and 186 tokens, so the thinking-off line's "no thinking tokens"
+# is not exact for it; budget 0 was no quieter — 120 on the same ask.)
+GEMINI_THINKING_PREFIXES = ("gemini-2.5", "gemini-3", "gemini-4", "gemini-helium",
+                            "gemini-pro-latest",
                             "gemini-flash-latest", "gemini-flash-lite-latest")
 # What the wire carries for a thinking-capable Gemini model when MyAgent's
 # Thinking checkbox is OFF (2026-09-23 audit). Sending NO thinking_config —
@@ -4787,6 +4799,18 @@ OPENAI_PRICING = {
 # left on its deprecation, gemini-3.5-flash prices as the 3.6 Flash it is
 # now routed to, the Flash promo still reads "through December 31, 2026",
 # and every other row matches.
+# Re-verified 2026-12-27 (the pricing page, the deprecations page and the
+# release notes read; every card on the page compared with this table by
+# script; each priced id and the three aliases probed live): Gemini Helium
+# joined — GA 2026-12-18, in the picker for nine days with no row — under
+# both ids the listing serves, and every other row matches. The aliases
+# still resolve to 3.1-pro-preview / 3.8-flash / 3.5-flash-lite;
+# gemini-3.7-flash now answers as gemini-3.8-flash (the same dated row).
+# NOT in this table, and due: from 2027-01-12 Google bills cache WRITES on
+# every Gemini 4 model at 1.25x input (pricing page banner, release note of
+# 2026-12-11). The rows here are 3-tuples and nothing prices a Gemini write;
+# the docs name no usage field for the written tokens yet, so there is
+# nothing to read them from — see docs/model-pricing-check-2026-12-27.md.
 # (Context-cache STORAGE, $1.00/M tokens/hour, is not modelled — it applies to
 # EXPLICIT CachedContent objects, which MyAgent never creates.)
 _GEMINI_FLASH_PROMO = DatedPrice(
@@ -4823,6 +4847,20 @@ GEMINI_PRICING = {
     "gemini-4-carbon":     (4.00, 20.00, 0.20),
     "gemini-4-neon":       (3.00, 15.00, 0.15),
     "gemini-4-hydrogen":   (1.50, 7.50, 0.075),
+    # Gemini Helium (GA 2026-12-18, rows added 2026-12-27 — nine days in the
+    # picker unpriced, and a real run of that morning showed no cost and
+    # reached no log, which is how it was found): Hydrogen's successor at
+    # Hydrogen's card, $1.50 / $7.50, cached $0.075 — one rate at every
+    # prompt length, implicit caching only, also on the free tier. The model
+    # has TWO ids and each needs its row: the docs name only "gemini-helium"
+    # (no "4" — the first Gemini 4 tier outside the "gemini-4" prefix), the
+    # listing also serves "gemini-4-helium", and neither is a prefix of the
+    # other. gemini-4-helium is on no docs page; it is an alias — every call
+    # to it answered with model_version gemini-helium and read the cache
+    # gemini-helium had written (probed 2026-12-27) — so it bills Helium's
+    # card, like the -latest rows above: re-probe it when a tier ships.
+    "gemini-helium":       (1.50, 7.50, 0.075),
+    "gemini-4-helium":     (1.50, 7.50, 0.075),     # -> gemini-helium
     # Gemini 3.8 family (added 2026-09-16 — GA 2026-09-02, and for those two
     # weeks it fell through to the bare "gemini-3" entry at $0.50/$3.00, a
     # 1.5x under-report of every 3.8 line in the cost logs; the third Flash
@@ -4835,7 +4873,9 @@ GEMINI_PRICING = {
     # pricing page) and picker-hidden; the row STAYS while Google serves it,
     # because deleting a Google row does not unprice a model — the bare
     # "gemini-3" catch-all below would price a pinned run at $0.50/$3.00
-    # instead. Delete it when the id leaves the listing.
+    # instead. Delete it when the id leaves the listing. On 2026-12-27 a call
+    # to the id answered with model_version gemini-3.8-flash: it is routed
+    # now, and 3.8 Flash's rate is the dated price this row already holds.
     "gemini-3.7-flash":    _GEMINI_FLASH_PROMO,
     # Gemini 3.6 family (added 2026-07-31 at the $1.50/$7.50 sticker — the
     # bare "gemini-3" fallback had been pricing it at $0.50/$3.00; the
@@ -4941,7 +4981,20 @@ XAI_PRICING = {
 # token. Re-read 2026-12-04 (the same React payload, and /docs/models.md):
 # the three K3 rows, their cache-hit and both write rates are unchanged, and
 # the K2 line's retirement still reads "late December 2026".
+# Re-read 2026-12-27 (the payload compared with all three tables by script):
+# those rows unchanged, the K2 line still served and still "late December
+# 2026" — and a FOURTH row on the card, kimi-k3.2-flash: $0.30 / $1.20,
+# cached $0.006 (0.02x), writes $0.30 at 5 minutes and $0.60 at 1 hour. The
+# page says it "isn't available on the Kimi API Platform yet" and the
+# listing does not serve it, so no run has billed it. Its rows are here all
+# the same, in all three tables, because "kimi-k3" is BOTH a model and a
+# prefix of this id: the day the listing serves it the picker offers it
+# (every kimi-k id is taken), and without a row of its own it would price by
+# the kimi-k3 row — 10x over on input, 12.5x on output, 50x on a cache hit —
+# with no warning, since a row DID match. Price rows only: nothing about its
+# request parameters is known or wired, and no call has been made to it.
 KIMI_PRICING = {
+    "kimi-k3.2-flash":            (0.30, 1.20),     # on the card, NOT served yet (2026-12-27)
     "kimi-k3.1-pro-highspeed":    (4.00, 20.00),
     "kimi-k3.1-pro":              (2.00, 10.00),
     "kimi-k3":                    (3.00, 15.00),
@@ -4950,7 +5003,10 @@ KIMI_PRICING = {
 # exact-cost computation. Longest prefix wins (so -highspeed outranks its
 # base id, same convention as every other table). Both K3.1 Pro tiers read
 # the cache at $0.20 — the highspeed premium is on misses and output only.
+# kimi-k3.2-flash (the card's row of 2026-12-27, not served yet): $0.006,
+# 0.02x its input rate where the others read at 0.1x.
 KIMI_CACHE_HIT_PRICING = {
+    "kimi-k3.2-flash":            0.006,
     "kimi-k3.1-pro-highspeed":    0.20,
     "kimi-k3.1-pro":              0.20,
     "kimi-k3":                    0.30,
@@ -4960,8 +5016,10 @@ KIMI_CACHE_HIT_PRICING = {
 # tier bills 2x these). Equal to the miss rate on every K3 model today, so a
 # written token costs what an uncached one does; the K2 line writes none
 # (its usage carries no cache_write_tokens). Used only by kimi_mixin's
-# exact-cost computation, like the hit table.
+# exact-cost computation, like the hit table. kimi-k3.2-flash's (the card's
+# row of 2026-12-27, not served yet) equals its miss rate too.
 KIMI_CACHE_WRITE_PRICING = {
+    "kimi-k3.2-flash":            0.30,
     "kimi-k3.1-pro-highspeed":    4.00,
     "kimi-k3.1-pro":              2.00,
     "kimi-k3":                    3.00,

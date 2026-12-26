@@ -1,0 +1,297 @@
+# Pricing check of the recently added models — 2026-12-27
+
+Asked for as "integrate the pricing data correctly for any recently updated
+models used in MyAgent, so that running them will accurately reflect the
+cost in the API cost log", then "check all recently added models". Done
+from the laptop with the real keys. The last full pricing audit was
+`docs/model-pricing-audit-2026-12-04.md`; GPT-6.3 Astra was priced on
+2026-12-21 and Claude Opus 5.6 / Sonnet 5.6 on 2026-12-22.
+
+## In one page
+
+| | Before | After |
+|---|---|---|
+| Gemini Helium (GA 2026-12-18), in the picker under two ids | no price row: no cost shown, the run not logged | `gemini-helium` and `gemini-4-helium` each have a row, $1.50 / $7.50, cached $0.075 |
+| `gemini-helium`'s Thinking control | none: every call sent with no thinking setting, the model at its default, High | the control its alias already had |
+| `kimi-k3.2-flash`, on Moonshot's card, not served yet | would price by the `kimi-k3` row, 10x over, without a warning | its own rows in the three Kimi tables |
+| `MyAgent_Models_Settings_Costs.txt` | no block for `claude-opus-5-6` or `claude-sonnet-5-6` | both added |
+| Every other model, new or old | — | re-read and unchanged: 527 published rates across 92 model ids equal what MyAgent prices a call at |
+
+One thing is **due and not built**: from 2027-01-12 Google bills cache
+writes on the Gemini 4 models. See Open.
+
+## The recently added models, one by one
+
+"Recently added" is taken as everything the five providers released since
+the 2026-11-02 audit that a MyAgent run can use.
+
+| Model | Released | Row since | Row (input / output / cached / cache write, per MTok) | Checked today |
+|---|---|---|---|---|
+| `gemini-helium` | 2026-12-18 | **2026-12-27** | $1.50 / $7.50 / $0.075 | card, live probe, a real run |
+| `gemini-4-helium` (its alias) | 2026-12-18 | **2026-12-27** | the same | card, live probe, a real run |
+| `claude-opus-5-6` | 2026-12-21 | 2026-12-22 | $4 / $20 / $0.20 / $5 | card; prices by its own row; its fast row $8 / $40 |
+| `claude-sonnet-5-6` | 2026-12-21 | 2026-12-22 | $2 / $10 / $0.10 / $2.50 | card; prices by its own row |
+| `gpt-6.3-astra` | 2026-12-11 | 2026-12-21 | $8 / $40 / $0.40 / $10; > 272K: $16 / $60 / $0.80 / $20 | card, both context lengths |
+| `gpt-6.3-astra-healthcare`, `gpt-6.1-terra-healthcare`, `gpt-6-luna-healthcare` | 2026-12-11 | by their base rows | their base model's card | card, both context lengths |
+| `gpt-6.2-astra`, `gpt-6.2-sol` and their Healthcare configurations | 2026-11-17 / 24 | 2026-12-04 | $8 / $40 / $0.40 / $10 and $2 / $10 / $0.10 / $2.50 | card, both context lengths |
+| `gpt-6-astra-healthcare`, `gpt-6.1-sol-healthcare` | 2026-11-24 | 2026-12-04 | no cache-write price: rows of their own | card |
+| `gemini-4-carbon`, `-neon`, `-hydrogen` | 2026-11-10 / 18 / 12 | 2026-12-04 | $4 / $20 / $0.20, $3 / $15 / $0.15, $1.50 / $7.50 / $0.075 | card, live probe |
+| `claude-fable-5-2` | 2026-11-09 | 2026-11-10 | $8 / $40 / $0.20 / $10; fast $16 / $80 | card |
+| `kimi-k3.2-flash` | on the card, **not served** | **2026-12-27** | $0.30 / $1.20 / $0.006; 5-minute write $0.30 | card only: no call can be made |
+
+xAI has added no model since `grok-4.7` (2026-09). The listings also show
+`gpt-live-1.2` (a realtime voice model) and Google's live, transcribe,
+image and music models of December: none can run MyAgent's loop and none
+reaches a picker. OpenAI's Cyber, Rosalind and Law configurations are on
+its card and are not served to this key.
+
+## Method
+
+1. **Every provider's live listing through MyAgent's own fetchers** on a
+   bare host, and the price lookup for every served id: what each picker
+   offers, which row prices it, what is unpriced. This is what named the two
+   Helium ids.
+2. **The rate cards, each saved whole and compared by script**, not by eye:
+   Anthropic's pricing page (the model table, the fast table, the
+   web-search fee), OpenAI's (the Standard table at both context lengths and
+   the specialised-configuration table), Google's (the Standard tab of every
+   text model, with the dated Flash prices on both sides of New Year and
+   3.1 Pro above 200K), xAI's docs table and the listing's own price fields,
+   Moonshot's client-rendered table. For each published rate the script asks
+   MyAgent's lookup what it prices that model at.
+3. **The deprecation pages and release notes** of Anthropic, OpenAI and
+   Google, and Moonshot's model list, back to the last read.
+4. **Live probes, tiny**: which model answers each priced Gemini id and each
+   alias (`modelVersion`), Helium's thinking settings under both ids, its
+   usage object with a cache hit.
+5. **Real headless MyAgent runs** on a scratch share, on the committed code
+   and on the new tables: the cost line and the cost-log line.
+
+## Findings
+
+### Gemini Helium had no price row, under either of its ids
+
+Google released Gemini Helium on 2026-12-18 as Hydrogen's successor, at
+Hydrogen's card: **$1.50 input, $7.50 output, $0.075 cached** per million
+tokens, one rate at every prompt length, implicit caching only. MyAgent's
+picker is the live listing, so the model was offered from that day — and
+with no row it showed no cost and its runs were not written to the cost log.
+That is the design (there is deliberately no `gemini-4` family row: an
+unknown id is unpriced and says so, never priced at a neighbour's rate), and
+it is how this was found: a real run that morning opened with "⚠
+gemini-4-helium has no row in the Google pricing table".
+
+The model has **two ids**, and each needed a row:
+
+- `gemini-helium` is the id on every docs page — the pricing page, the
+  release notes, the deprecations table, the model page. It has no "4" in
+  it: the first Gemini 4 tier outside the `gemini-4` prefix.
+- `gemini-4-helium` is in the listing and on no docs page. It is an alias:
+  every call to it answered with `modelVersion` `gemini-helium`, and its
+  first call read the cache `gemini-helium` had just written (6,279 of
+  8,336 prompt tokens).
+
+Neither id is a prefix of the other, so one row cannot cover both. The
+alias's row is like the `-latest` rows: it holds its target's rate and is to
+be re-probed when a tier ships.
+
+One saved instruction pins the alias. It was left as it is — the alias is
+served, and priced now — but `gemini-helium` is the id Google documents, and
+an id that is on no docs page can leave the listing without a notice.
+
+### `gemini-helium` had no Thinking control
+
+This is beyond the pricing request and is a decision made here. MyAgent
+decides whether a Gemini model gets the Thinking checkbox, and a thinking
+setting on the wire, by a list of prefixes. `gemini-4-helium` was under
+`gemini-4`; `gemini-helium` was under none. So the documented id ran with no
+control and no setting, and Helium's default is High. Measured on a one-word
+lookup over an 8,336-token prompt:
+
+| Setting sent | Thinking tokens |
+|---|---|
+| none (the default, High) | 2,030 |
+| `low` | 245 |
+| `minimal` | 0, 121, 131, 186 (four runs) |
+| `thinking_budget` 0 | 120 |
+
+Thinking tokens are billed at the output rate, so the cost line was right
+either way once a row existed — but one model behaved differently by which
+of its two names was picked, and the cheaper behaviour was out of reach for
+one of them. `gemini-helium` joined `GEMINI_THINKING_PREFIXES`. Both ids
+accept `minimal`, `low`, `medium`, `high`, `xhigh` and a budget of 0;
+MyAgent sends low / medium / high, and `minimal` for Thinking off — the top
+of the quiet ladder, where an unlisted id starts, so Helium needed no seed
+there. The repository's own contract already said this: `tests/
+test_gemini_picker.py` requires every picker id to be thinking-capable and
+priced by a row of its own, and both Helium ids fail it on the committed
+code once they are in its listing.
+
+### `kimi-k3.2-flash` is priced ahead of its release
+
+Also a decision made here. Moonshot's price card has a fourth K3 row:
+**$0.30 input, $1.20 output, $0.006 cached, $0.30 for a 5-minute cache
+write**. The page says the model "isn't available on the Kimi API Platform
+yet", and the listing does not serve it, so no run has billed it.
+
+`kimi-k3` is both a model and a prefix of this id. MyAgent's picker takes
+every `kimi-k` id the listing serves, so the day Moonshot serves it the
+picker shows it — and the longest-prefix lookup would have landed on the
+`kimi-k3` row: 10x over on input, 12.5x on output, 50x on a cache hit, with
+no warning, because a row did match. That is the fault Claude Opus 5.6 had
+on 2026-12-22. The rows are in all three Kimi tables (base, cache hit,
+cache write). Price rows only: nothing about the model's request parameters
+is known, nothing else is wired, and no call has been made to it.
+
+### Every other rate is unchanged
+
+| Provider | Published rates compared | Checks of which row or card applies | Model ids | Differences |
+|---|---|---|---|---|
+| OpenAI | 188 | 25 | 25 | none |
+| Anthropic | 97 | 20 | 18 | none |
+| Google | 162 | 18 | 18 | none |
+| xAI | 64 | — | 27 | none |
+| Moonshot | 16 | 16 | 4 | none |
+| All | 527 | 79 | 92 | none |
+
+A rate is compared once for each condition its card distinguishes: both
+context lengths on OpenAI, both sides of New Year for the dated Gemini Flash
+prices, Anthropic's fast table and its web-search fee. The second column is
+the question a matching number cannot answer: does the id price by a row of
+its own, and does its long-context card apply.
+
+Before the change the same script found the two Helium ids with no row, and
+`kimi-k3.2-flash` priced by the `kimi-k3` row in all four of its rates.
+Fourteen rows on the cards belong to models MyAgent leaves unpriced under
+the retirement policy, and ten to configurations this key is not served.
+
+Also re-read, with no change needed:
+
+- **Anthropic**: the Models API lists nothing newer than the two 5.6 ids,
+  and no deprecation but Opus 4.5's (retires 2027-01-22).
+- **OpenAI**: the Healthcare prices still read "promotional ... at least
+  through December 31, 2026".
+- **Google**: the Flash promotion still reads "through December 31, 2026",
+  and the dated row ends it by itself on 2027-01-01. The three `-latest`
+  aliases resolve where their rows say (3.1-pro-preview, 3.8-flash,
+  3.5-flash-lite). `gemini-4-argon` now answers as `gemini-4-carbon`, as
+  announced. `gemini-3.7-flash` now answers as `gemini-3.8-flash`; its row
+  already holds that rate. `gemini-4-hydrogen` is not deprecated.
+- **Moonshot**: the K2 line is still served and its retirement still reads
+  "late December 2026".
+
+### A reference file had missed two models
+
+`MyAgent_Models_Settings_Costs.txt` lists each model's settings beside its
+price. It had no block for `claude-opus-5-6` or `claude-sonnet-5-6`, which
+were priced and wired on 2026-12-22. Both are added, with Helium and a note
+on K3.2 Flash.
+
+## Verified live through MyAgent itself
+
+Headless `-l` runs against a scratch share (`MYAGENT_DATA_DIR`), every tool
+toggle off, one `run_command` round trip each, the same task. Every run
+completed and answered `SMOKE_OK_2026 DONE`.
+
+On the committed code (a copy of the commit before, in a folder of its own):
+
+| Model | What the run showed |
+|---|---|
+| `gemini-4-helium` (Medium) | "⚠ gemini-4-helium has no row in the Google pricing table ...", then "⚠ Run NOT written to the API cost log"; no log file written |
+| `gemini-helium` (Medium) | the same two warnings for `gemini-helium`; no log file written |
+
+On the new tables:
+
+| Model | Calls | As MyAgent priced it | Logged |
+|---|---|---|---|
+| `gemini-4-helium` (Medium, temperature 0) | 2 | 3,152 in + 85 out = $0.0054; then 2,221 uncached + 1,045 cached + 47 out = $0.0038 | $0.0091 |
+| `gemini-helium` (Thinking off) | 2 | 3,152 in + 78 out = $0.0053; then 2,214 + 1,045 cached + 45 out = $0.0037 | $0.0090 |
+| `gemini-helium` (High) | 2 | 3,152 in + 78 out = $0.0053; then 2,214 + 1,045 cached + 47 out = $0.0038 | $0.0091 |
+
+Each logged figure is the row applied by hand to the tokens on its line: the
+first, 5,373 x $1.50 + 1,045 x $0.075 + 132 x $7.50 per million = $0.009128.
+The Thinking-off run carried the notice "Thinking is off: gemini-helium is
+sent thinking_level=minimal" — on the committed code that id was sent no
+setting at all. No warning in any of the three. These lines went to the
+scratch share's log, not the real one, and the state files in the
+repository were unchanged afterwards.
+
+The suite: 3,423 tests pass (147 modules, 12 skipped here), 20 of them new,
+all in `tests/test_helium_k32_pricing.py`; four existing modules had cases
+added with the tables (the pricing table, the picker's listing, the Gemini
+detection table, the quiet ladder's seeds). Run against the committed code,
+the new and extended tests fail in 25 places, the picker contract among
+them. `ruff check MyAgent.py myagent/`: 44 findings, all E402, the baseline.
+
+After the change the live inventory of step 1 shows a price row for each of
+the 68 picker models on the five providers, none priced by a catch-all row,
+and a Thinking control for each of Google's 13.
+
+## The run that was not logged
+
+The saved chats hold one run that used Helium while it had no row:
+`gemini-4-helium`, the morning of 2026-12-27, four calls. Its transcript still shows the tokens
+(an unpriced call prints them): 170,359 prompt tokens of which 90,703 were
+cache hits, and 4,108 output tokens. On Helium's card that is
+79,656 x $1.50 + 90,703 x $0.075 + 4,108 x $7.50 per million = **$0.157**.
+Nothing was written to the cost log for it, and nothing has been added
+since: a log line is written by its own run, and one written by hand was
+not asked for.
+
+## Decided here, not asked for
+
+- **`gemini-helium` got its Thinking control** (the prefix). The request
+  was for prices.
+- **`kimi-k3.2-flash` has price rows before it can be run.**
+- **Nothing was re-pointed at Helium**: the Google default stays
+  `gemini-3.8-flash`, the offline fallback list is as it was, and the Model
+  upgrade's Google default stays Gemini 4 Carbon at High.
+
+## Open
+
+- **Gemini 4 cache writes, from 2027-01-12.** Google's pricing page and its
+  release notes of 2026-12-11: "Starting January 12, 2027, cache writes on
+  all Gemini 4 models cost 1.25x your service tier's base input rate", in
+  exchange for a default minimum cache lifetime of 5 minutes; cache reads stay at
+  0.05x; Gemini 3 and earlier do not change. Today a write is free.
+  MyAgent's Gemini rows are (input, output, cached) and its usage reader has
+  no written-tokens bucket, so from that day a Carbon, Neon, Helium or
+  Hydrogen call will be logged **low by a quarter of the input rate on every
+  newly cached token**. It was not built ahead because the caching guide
+  names no usage field for the written tokens — only the cached-read count —
+  so there is nothing yet to price them from. On or after that date: read
+  one live usage object, then give the four rows a write rate and the reader
+  a bucket (the OpenAI rows of 2026-09-06 are the pattern).
+  `tests/test_helium_k32_pricing.py` pins today's state and is where that
+  change starts.
+- **The thinking-off notice on Helium** says "thinking_level=minimal (no
+  thinking tokens)". Minimal is "near-off" on Helium: four runs of one
+  prompt thought 0, 121, 131 and 186 tokens. The wording is not exact for
+  this tier; the rung sent is right.
+- **`xhigh`** is a thinking level on Helium, as on Neon and Hydrogen.
+  MyAgent's Gemini ladder ends at High.
+- **`kimi-k3.2-flash` is unrun.** When the listing serves it: one call, and
+  its reasoning settings — the K3 line's are assumed by prefix.
+- **Dates to re-read**: the Healthcare configurations' promotional prices
+  and the K2 line's retirement, after 2026-12-31; the Gemini Flash
+  promotion, which the dated row ends by itself on 2027-01-01; Gemini 4
+  cache writes, 2027-01-12; Opus 4.5's retirement, 2027-01-22.
+- **The other machines** price Helium as before until they pull.
+- **macOS**: nothing here is platform-specific, and nothing was run there.
+
+## What it cost
+
+About US$0.20, all on the Google key: the probes (most of it the 8K-prompt
+thinking comparison) and five headless runs at under a cent each. The
+listings, the pages and the comparison are free.
+
+## Re-running
+
+The scripts are not kept. The comparison is: save each provider's pricing
+page (Anthropic's `.md` copy is served again; Moonshot's table is in the
+HTML page's payload, not its `.md`), parse the tables, and for each
+published rate ask `StreamingMixin._get_pricing` — with `prompt_tokens` for
+a long-context card, `speed="fast"` for Anthropic's fast table, `today` for
+a dated price — then `_pricing_match` for whether the id prices by a row of
+its own. A Gemini id is compared with the card of the model that answers it
+(`modelVersion`), which is what catches an alias and a routed id.

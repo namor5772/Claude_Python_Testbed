@@ -11,8 +11,13 @@
   the five-provider PRICING audit of 2026-12-04 (seven new rows, one row
   that had been a promotion, one routed id, four retirements —
   docs/model-pricing-audit-2026-12-04.md) and the Claude Opus 5.6 / Sonnet
-  5.6 rows 2026-12-22 — docs/claude-5-6-wiring-2026-12-22.md (see the dated
-  notes in each section; constants.py is the source of truth)
+  5.6 rows 2026-12-22 — docs/claude-5-6-wiring-2026-12-22.md — and the
+  card-by-card check of 2026-12-27: every provider's published card compared
+  with the tables by script (527 rates and 79 checks of which row or card
+  applies, across 92 model ids, all equal once the Gemini Helium rows were
+  in; kimi-k3.2-flash priced ahead of its release) —
+  docs/model-pricing-check-2026-12-27.md (see the dated notes in each
+  section; constants.py is the source of truth)
 ================================================================================
 
 
@@ -29,8 +34,12 @@
   again on 2026-10-14 (the SelfBot model audit: the Sonnet 5.5 row
   added, Sonnet 4.5 removed on its deprecation), on 2026-12-04 (every
   row matches; Opus 4.5 removed on its deprecation, Opus 4.8's fast row
-  removed with its fast mode) and on 2026-12-22 (every row matches; the
-  Opus 5.6 and Sonnet 5.6 rows added, standard and — Opus — fast).
+  removed with its fast mode), on 2026-12-22 (every row matches; the
+  Opus 5.6 and Sonnet 5.6 rows added, standard and — Opus — fast) and on
+  2026-12-27 (the page's model table, its fast table and the web-search
+  fee compared with the tables by script: every row matches, each id
+  prices by a row of its own, and the Models API lists nothing newer than
+  the two 5.6 ids and no deprecation but Opus 4.5's).
 
   Server-side web_search additionally bills a FLAT $10 per 1,000 executed
   searches (ANTHROPIC_WEB_SEARCH_FEE — counted into the cost line and cost
@@ -329,6 +338,14 @@
     The page lists each at its base model's card, cache-write price
     INCLUDED, so they price by their base prefix and need no row.
   - No GPT-6 or GPT-5.6 tier is on the deprecations page.
+  2026-12-27 — the pricing page's Standard table and its specialised-
+  configuration table compared with OPENAI_PRICING and
+  OPENAI_LONG_CONTEXT_PRICING by script, short context and long: every row
+  and card matches, the seven Healthcare configurations included (still
+  "promotional ... at least through December 31, 2026"). The listing serves
+  no chat model newer than gpt-6.3-astra. On the card and not served to
+  this key, so with no row: the Cyber, Rosalind and Law configurations
+  (gpt-6.2-cyber, released 2026-12-21, among them).
   KNOWN STALE: this file still lists models the 2026-07 audit removed from
   OPENAI_PRICING (gpt-4o, gpt-4.5, the o-series, the gpt-5.0 base tiers) —
   constants.py is the source of truth for what actually prices.
@@ -561,6 +578,30 @@
   bills as the 3.6 Flash it is routed to; the Flash promo still reads
   "through December 31, 2026"; the three aliases resolve where the rows say;
   genie-4, a world-generation model, no longer reaches the picker.
+  Re-verified 2026-12-27 (the pricing page, the deprecations page and the
+  release notes read; every card compared with GEMINI_PRICING by script;
+  each priced id and the three aliases probed live): GEMINI HELIUM, GA
+  2026-12-18, had been in the picker for nine days — under two ids — with
+  no row; both ids have one since that day. Every other row matches, the
+  Flash promo still reads "through December 31, 2026", the three aliases
+  resolve where the rows say, gemini-4-argon answers as gemini-4-carbon
+  (routed since 2026-12-15, as announced) and gemini-3.7-flash answers as
+  gemini-3.8-flash.
+
+  CACHE WRITES ON GEMINI 4, FROM 2027-01-12 — NOT MODELLED. The pricing page
+  carries a warning, and the release notes of 2026-12-11 the announcement:
+  "Starting January 12, 2027, cache writes on all Gemini 4 models cost 1.25x
+  your service tier's base input rate", in exchange for a default minimum
+  cache lifetime of 5 minutes; cache reads stay at 0.05x; Gemini 3 and
+  earlier do not change. Today a write is free and the rows below are (input,
+  output, cached) with no write rate. From that day every newly cached
+  token of a Carbon / Neon / Helium / Hydrogen call is billed at 1.25x and
+  priced here at 1.0x, so the cost line and the log will read LOW by a
+  quarter of the input rate on those tokens. It cannot be built ahead: the
+  caching guide names no usage field that reports the written tokens (only
+  the cached-read count), so there is nothing to price them from until the
+  API reports them. Re-read the guide and one live usage object on or after
+  2027-01-12.
 
   THINKING TOKENS bill at the OUTPUT rate but are NOT inside
   candidates_token_count — they are their own bucket, thoughts_token_count.
@@ -594,11 +635,12 @@
    gemini-flash-latest had moved from 3.5-flash to 3.7-flash and
    gemini-flash-lite-latest from 3.1-flash-lite to 3.5-flash-lite; on
    2026-09-16 gemini-flash-latest served 3.8-flash; on 2026-12-04, with the
-   Gemini 4 line out, all three still resolved as the table says — revisit
-   whenever a new Gemini tier ships. * = the 3.6/3.7/3.8 Flash launch PROMO through
+   Gemini 4 line out, and again on 2026-12-27, with Helium out, all three
+   still resolved as the table says — revisit whenever a new Gemini tier
+   ships. * = the 3.6/3.7/3.8 Flash launch PROMO through
    2026-12-31; sticker $1.50/$7.50/$0.15 from 2027-01-01, see below.)
 
-  Gemini 4 Family                 (Argon 2026-10-17; the three tiers 2026-12-04)
+  Gemini 4 Family     (Argon 2026-10-17; the three tiers 2026-12-04; Helium 2026-12-27)
   ──────────────────────────────────────────────────────────────────────────
   Model Prefix           Input    Output   Cached
   ──────────────────────────────────────────────────────────────────────────
@@ -611,6 +653,18 @@
                                                     2026-12-04)
   gemini-4-neon          $3.00    $15.00   $0.15   (GA 2026-11-18; frontier-level,
                                                     faster; not on the free tier)
+  gemini-helium          $1.50    $7.50    $0.075  (GA 2026-12-18, rows added
+  gemini-4-helium        $1.50    $7.50    $0.075   2026-12-27; Hydrogen's
+                                                    successor at Hydrogen's card:
+                                                    "best-in-class intelligence
+                                                    with speed and efficiency for
+                                                    high-volume workloads"; also
+                                                    on the FREE tier. ONE model,
+                                                    TWO ids: the docs name only
+                                                    gemini-helium; the listing
+                                                    also serves gemini-4-helium,
+                                                    an alias — every call to it
+                                                    answered as gemini-helium)
   gemini-4-hydrogen      $1.50    $7.50    $0.075  (GA 2026-11-12; everyday
                                                     coding and agents; also on
                                                     the FREE tier, whose prompts
@@ -623,7 +677,7 @@
                          $4 / $20 / $0.20. Picker-hidden; its thinking wiring
                          stays for a pinned run, which is unpriced and warned.
                          No instruction pinned it.)
-  (All three current tiers: a unified 1M context, 64K output by default,
+  (Carbon, Neon and Hydrogen: a unified 1M context, 64K output by default,
    implicit caching only, one rate at every prompt length. Probed live
    2026-12-04: thinking_level low / medium / high on each (minimal is a 400;
    xhigh is accepted by neon and hydrogen and a 400 on carbon — MyAgent does
@@ -632,6 +686,25 @@
    hydrogen. Deliberately NO bare "gemini-4" catch-all row: a future 4.x
    tier is unpriced with a warning, not priced at a neighbour's rate —
    which is how these three were found.)
+
+  (Helium — found the same way: a real run on gemini-4-helium on
+   2026-12-27 showed "no row in the Google pricing table", no cost, and
+   reached no log. The same shape as the three above: 1M context, implicit
+   caching only (a 95% discount: cached is 0.05x input), one rate at every
+   prompt length. Neither id is a prefix of the other, so each has its own
+   row. Probed live that day under both ids: thinking_level minimal / low /
+   medium / high / xhigh all accepted, thinking_budget=0 accepted,
+   temperature accepted (Google's page: the server ignores it). Its default
+   with no thinking setting is HIGH — 2,030 thinking tokens on a one-word
+   lookup over an 8K prompt, against 245 at low and 0 to 186 at minimal.
+   The documented id, gemini-helium, has no "4" in it and no thinking
+   prefix took it, so until that day MyAgent offered it no Thinking control
+   and sent it no setting: it thought at that default on every call. It has
+   the control now, like its alias. Thinking off sends minimal, Google's
+   "near-off". MyAgent's ladder still ends at High: xhigh is not offered.
+   A call measured that day, on the row: 8,336 prompt tokens of which 6,279
+   were a cache hit, 2 of answer, 131 of thinking =
+   2,057 x $1.50 + 6,279 x $0.075 + 133 x $7.50 per million = $0.0046.)
 
   Gemini 3.8 Family                        (added 2026-09-16)
   ──────────────────────────────────────────────────────────────────────────
@@ -663,7 +736,9 @@
    3.8-flash (no shutdown date) and the pricing page no longer lists it —
    hidden from MyAgent's picker; the row STAYS while the API serves it,
    because deleting a Google row routes a pinned run to the bare "gemini-3"
-   catch-all at $0.50/$3.00 — mispriced, not unpriced.)
+   catch-all at $0.50/$3.00 — mispriced, not unpriced. On 2026-12-27 a call
+   to the id answered as gemini-3.8-flash: Google routes it now, and bills
+   it at 3.8 Flash's rate — the dated price this row already holds.)
 
   Gemini 3.6 Family                        (added 2026-07-31)
   ──────────────────────────────────────────────────────────────────────────
@@ -746,9 +821,12 @@
   Current Catalog — verified LIVE 2026-07-17 (re-verified 2026-08-18,
   2026-08-25, 2026-09-23 — which added grok-4.7 and moved the floating
   grok-latest alias on to it — 2026-10-17: unchanged, no retirement
-  notice for any language model on docs.x.ai — and 2026-12-04: every
+  notice for any language model on docs.x.ai — 2026-12-04: every
   served row unchanged, grok-build-0.1 and its grok-code-fast aliases GONE
-  from the listing and the docs, a 404 on each) against the listing's own
+  from the listing and the docs, a 404 on each — and 2026-12-27: the docs'
+  table and the listing's price fields compared with XAI_PRICING by script
+  for the 25 served ids and aliases and the two hidden 4.20 variants,
+  every row unchanged, no model newer than grok-4.7) against the listing's own
   price fields
   (/v1/language-models, unit = $1/10000 per MTok; grok-4.3 reports
   12500/25000 = $1.25/$2.50, grok-4.5, grok-4.6 and grok-4.7 all report
@@ -848,13 +926,33 @@
   re-verified 2026-08-25 and 2026-09-23, re-read 2026-10-26 (the K3.1 Pro
   line's rows added; the K2 line unpriced on Moonshot's retirement notice —
   closed to new accounts 2026-10-31, retired by the end of December 2026),
-  and again 2026-12-04: the three K3 rows, the cache-hit and both write
-  rates unchanged, the K2 retirement still "late December 2026".
+  again 2026-12-04: the three K3 rows, the cache-hit and both write
+  rates unchanged, the K2 retirement still "late December 2026" — and
+  2026-12-27 (the payload compared with all three Kimi tables by script):
+  those rows unchanged, the K2 line still served and still "late December
+  2026", and a NEW row on the card, kimi-k3.2-flash, which the page says
+  "isn't available on the Kimi API Platform yet" and the listing does not
+  serve.
   The page's table is rendered client-side: read its React payload, not the
   .md copy, whose <table> is empty.
   ──────────────────────────────────────────────────────────────────────────
   Model Prefix              Input    Output   Cache-Hit  Cache-Write 5m / 1h
   ──────────────────────────────────────────────────────────────────────────
+  kimi-k3.2-flash           $0.30    $1.20    $0.006     $0.30 / $0.60
+                                              (NOT SERVED YET — rows added
+                                              2026-12-27 ahead of its
+                                              release: "kimi-k3" is a model
+                                              AND a prefix of this id, so
+                                              the day the listing serves it
+                                              the picker shows it, and
+                                              without rows of its own it
+                                              would price by the kimi-k3
+                                              row, 10x over on input, 12.5x
+                                              on output and 50x on a cache
+                                              hit, with no warning. Price
+                                              rows only — its request
+                                              parameters are not known and
+                                              no call has been made to it)
   kimi-k3.1-pro-highspeed   $4.00    $20.00   $0.20      $4.00 / $8.00
                                               (2-3x the speed of K3.1 Pro,
                                               the same model; the premium is
@@ -996,10 +1094,15 @@
   - To update pricing: edit the tables in myagent/constants.py and regenerate
     this file.
 
-  Last updated: December 22, 2026 (the claude-opus-5-6 and claude-sonnet-5-6 rows, and
+  Last updated: December 27, 2026 (every provider's card compared with the tables by
+                script: the gemini-helium and gemini-4-helium rows — Gemini Helium, GA
+                2026-12-18, nine days unpriced; kimi-k3.2-flash rows ahead of its release;
+                every other row unchanged; Gemini 4's cache-write charge of 2027-01-12
+                noted as not modelled — docs/model-pricing-check-2026-12-27.md)
+  Before that:  December 22, 2026 (the claude-opus-5-6 and claude-sonnet-5-6 rows, and
                 Opus 5.6's fast row; every other Anthropic row re-read and unchanged —
-                docs/claude-5-6-wiring-2026-12-22.md)
-  Before that:  December 21, 2026 (the gpt-6.3-astra row and long-context card; three more
+                docs/claude-5-6-wiring-2026-12-22.md);
+                December 21, 2026 (the gpt-6.3-astra row and long-context card; three more
                 Healthcare configurations priced by their base rows —
                 docs/gpt-6-3-astra-2026-12-21.md);
                 December 4, 2026 (the five-provider pricing audit: gpt-6.2-astra /

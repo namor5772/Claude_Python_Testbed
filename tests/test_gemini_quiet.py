@@ -103,6 +103,8 @@ class QuietStyle(unittest.TestCase):
                               ("gemini-4-carbon", "budget0"), ("gemini-4-neon", "budget0"),
                               ("gemini-4-hydrogen", "budget0"),
                               ("gemini-4-xenon", "minimal"),    # an unlisted 4.x: starts at the top
+                              # Helium (2026-12-27): unseeded on purpose — it ACCEPTS minimal
+                              ("gemini-helium", "minimal"), ("gemini-4-helium", "minimal"),
                               ("gemini-3.8-flash", "budget0"), ("gemini-3.7-flash", "budget0"),
                               ("gemini-flash-latest", "budget0"), ("gemini-3.1-pro-preview", "low"),
                               ("gemini-3.1-pro-preview-customtools", "low"), ("gemini-pro-latest", "low"),

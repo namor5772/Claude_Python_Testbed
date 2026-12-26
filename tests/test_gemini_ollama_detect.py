@@ -26,6 +26,9 @@ GEMINI = {
     "gemini-4-carbon": True,    # the three tiers of 2026-11; low/medium/high probed live 2026-12-04
     "gemini-4-neon": True,
     "gemini-4-hydrogen": True,
+    "gemini-helium": True,      # GA 2026-12-18; minimal..xhigh probed live 2026-12-27 — its own
+    "gemini-4-helium": True,    # prefix: the documented id has no "4"; the alias rode "gemini-4"
+    "gemini-lithium": False,    # ...and a later bare-named tier is not taken until it is added
     "gemini-2.0-flash": False,
     "gemini-1.5-pro": False,
     "gemini-flash-latest": True,
@@ -51,6 +54,8 @@ GEMINI_LEVEL = {
     "gemini-4-carbon": True,
     "gemini-4-neon": True,
     "gemini-4-hydrogen": True,
+    "gemini-helium": True,      # no parsable version in the id: the level style, like the aliases
+    "gemini-4-helium": True,
     "gemini-flash-latest": True,
     "gemini-flash-lite-latest": True,
     "gemini-pro-latest": True,

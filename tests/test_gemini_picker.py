@@ -13,7 +13,13 @@ with the fallback list.
 2026-12-04 (the pricing audit): the Gemini 4 line is Carbon / Neon / Hydrogen
 — each priced by its own row and seeded on the quiet ladder — Argon is
 deprecated (picker-hidden, its price row gone), and genie-4, a world-generation
-model the listing gives NO supported_actions, no longer passes the filter."""
+model the listing gives NO supported_actions, no longer passes the filter.
+
+2026-12-27: Gemini Helium (GA 2026-12-18) is in the listing under two ids,
+gemini-helium and its alias gemini-4-helium; both pass the filter, and
+FallbackList's "every picker id is wired" holds for both — a price row each,
+and the thinking prefix the documented id lacked
+(tests/test_helium_k32_pricing.py)."""
 import unittest
 
 from tests._util import stub
@@ -39,6 +45,8 @@ LISTING = [
     ("gemini-4-carbon", GEN + ["batchGenerateContent"]),           # kept (2026-11-10)
     ("gemini-4-neon", GEN + ["batchGenerateContent"]),             # kept (2026-11-18)
     ("gemini-4-hydrogen", GEN + ["batchGenerateContent"]),         # kept (2026-11-12)
+    ("gemini-helium", GEN + ["batchGenerateContent"]),             # kept (2026-12-18) — no "4" in the id
+    ("gemini-4-helium", GEN + ["batchGenerateContent"]),           # kept: its alias, in the listing alone
     ("gemini-4-live", BIDI),                                       # wrong modality
     ("genie-4", []),                                               # world generation: NO actions listed
     ("gemini-decision-1", ["createDecision"]),                     # the Decisions API
@@ -72,10 +80,12 @@ PICKER = [
     "gemini-3.6-flash",
     "gemini-3.8-flash",
     "gemini-4-carbon",
+    "gemini-4-helium",
     "gemini-4-hydrogen",
     "gemini-4-neon",
     "gemini-flash-latest",
     "gemini-flash-lite-latest",
+    "gemini-helium",
     "gemini-pro-latest",
 ]
 

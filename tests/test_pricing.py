@@ -270,6 +270,17 @@ class TestGetPricing(unittest.TestCase):
                                           "cache_read": 0.075 / 1_000_000},
         ("Google", "gemini-4-argon"): None,
         ("Google", "gemini-4-xenon"): None,
+        # Gemini Helium (GA 2026-12-18, rows added 2026-12-27): Hydrogen's
+        # card under BOTH ids the listing serves — the documented
+        # gemini-helium and its alias gemini-4-helium, neither a prefix of
+        # the other (tests/test_helium_k32_pricing.py).
+        ("Google", "gemini-helium"): {"input": 1.50 / 1_000_000,
+                                      "output": 7.50 / 1_000_000,
+                                      "cache_read": 0.075 / 1_000_000},
+        ("Google", "gemini-4-helium"): {"input": 1.50 / 1_000_000,
+                                        "output": 7.50 / 1_000_000,
+                                        "cache_read": 0.075 / 1_000_000},
+        ("Google", "gemini-lithium"): None,
         # ...and gemini-3.5-flash-lite must not match gemini-3.5-flash (longer
         # prefix wins). The floating gemini-flash-lite-latest alias resolved
         # to it on 2026-08-25 (it had been 3.1-flash-lite at $0.25/$1.50).
@@ -331,6 +342,11 @@ class TestGetPricing(unittest.TestCase):
                                     "output": 10.00 / 1_000_000},
         ("Moonshot", "kimi-k3.1-pro-highspeed"): {"input": 4.00 / 1_000_000,
                                               "output": 20.00 / 1_000_000},
+        # kimi-k3.2-flash (2026-12-27): on the card, not served yet — its own
+        # row so that the "kimi-k3" prefix cannot price it 10x over the day
+        # it is (tests/test_helium_k32_pricing.py)
+        ("Moonshot", "kimi-k3.2-flash"): {"input": 0.30 / 1_000_000,
+                                      "output": 1.20 / 1_000_000},
         # The K2 line is retiring (new accounts cut off 2026-10-31, retirement
         # by the end of December 2026 — read 2026-10-26): unpriced under the
         # retiring-models policy, like kimi-k2.5 (retired 2026-08-31) before it
@@ -434,7 +450,10 @@ class TestUnpricedModelWarning(unittest.TestCase):
                                 ("OpenAI", "gpt-6.3-astra"),
                                 ("OpenAI", "gpt-6.3-astra-healthcare"),
                                 ("OpenAI", "gpt-6.1-terra-healthcare"),
-                                ("OpenAI", "gpt-6-luna-healthcare")):
+                                ("OpenAI", "gpt-6-luna-healthcare"),
+                                # the rows of 2026-12-27
+                                ("Google", "gemini-helium"), ("Google", "gemini-4-helium"),
+                                ("Moonshot", "kimi-k3.2-flash")):
             with self.subTest(provider=provider, model=model):
                 self.assertIsNone(StreamingMixin._unpriced_model_warning(provider, model))
 
