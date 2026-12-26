@@ -104,7 +104,8 @@ an id that is on no docs page can leave the listing without a notice.
 
 ### `gemini-helium` had no Thinking control
 
-This is beyond the pricing request and is a decision made here. MyAgent
+This is beyond the pricing request: a decision made here, reported as
+unrequested, and kept by the user the same day. MyAgent
 decides whether a Gemini model gets the Thinking checkbox, and a thinking
 setting on the wire, by a list of prefixes. `gemini-4-helium` was under
 `gemini-4`; `gemini-helium` was under none. So the documented id ran with no
@@ -132,7 +133,8 @@ code once they are in its listing.
 
 ### `kimi-k3.2-flash` is priced ahead of its release
 
-Also a decision made here. Moonshot's price card has a fourth K3 row:
+Also a decision made here, and kept by the same answer. Moonshot's price
+card has a fourth K3 row:
 **$0.30 input, $1.20 output, $0.006 cached, $0.30 for a 5-minute cache
 write**. The page says the model "isn't available on the Kimi API Platform
 yet", and the listing does not serve it, so no run has billed it.
@@ -291,14 +293,19 @@ is derived from the run's own record:
 No marker was added to the line: `unfinished@call` means killed mid-run,
 which this run was not. That it was written later is recorded here.
 
-## Decided here, not asked for
+## Decided here, not asked for — and kept
 
 - **`gemini-helium` got its Thinking control** (the prefix). The request
   was for prices.
 - **`kimi-k3.2-flash` has price rows before it can be run.**
-- **Nothing was re-pointed at Helium**: the Google default stays
-  `gemini-3.8-flash`, the offline fallback list is as it was, and the Model
-  upgrade's Google default stays Gemini 4 Carbon at High.
+
+Both were reported as unrequested, so that each could be kept or reverted.
+The user's answer, the same day: "keep the two unrequested choices". They stand, and
+are not open for review.
+
+What was deliberately not done: nothing was re-pointed at Helium. The Google
+default stays `gemini-3.8-flash`, the offline fallback list is as it was, and
+the Model upgrade's Google default stays Gemini 4 Carbon at High.
 
 ## Open
 
