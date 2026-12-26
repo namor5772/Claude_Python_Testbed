@@ -237,6 +237,8 @@ class ThinkingValueTests(unittest.TestCase):
         # rung: the box, and what is sent and saved, become high...
         h = self._strength_host("gemini-helium", "xhigh")
         h._update_thinking_strength_options()
+        self.assertEqual((h._thinking_strength_var.get(), h.thinking_effort),
+                         ("xhigh", "xhigh"))                     # held while on Helium
         h.model = "gemini-4-carbon"
         h._update_thinking_strength_options()
         self.assertEqual((h._thinking_strength_var.get(), h.thinking_effort), ("high", "high"))

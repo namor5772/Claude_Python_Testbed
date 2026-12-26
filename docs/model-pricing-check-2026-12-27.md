@@ -431,13 +431,23 @@ before the title and the log were given the wire's rule, it was logged
 Six new tests, with assertions added to the Model upgrade's: the real call
 for both ids and the tiers without the rung, the fallback to the legacy
 budget, the strength box in both directions, the summary against the wire,
-the tool's schema. Five were written first and, against the code before,
-failed in 26 places; the sixth pins what the Carbon run found. The suite is
-3,430 tests with them.
+the tool's schema. Run before the rung was wired — the tuple alone in place
+— four of the new tests and four of the extended ones failed in 26 places.
+The fifth new test, which also pins that no level is ever raised, passed
+there; it was tightened afterwards and fails when the box does not offer the
+rung. The sixth pins what the Carbon run found. The suite is 3,430 tests
+with them.
+
+**No saved instruction is affected.** The store was read that day: none of
+the four Google instructions is saved at `xhigh`, and no upgrade model is a
+Helium id. The instruction re-pointed to `gemini-helium` earlier is at
+medium, as it was.
 
 **A machine that has not pulled this** sends Medium for a saved `xhigh` on
 any Gemini model, Helium included, while its title and log say
-`thinking=xhigh`.
+`thinking=xhigh`. And its editor does not know the rung: opening an
+instruction saved at `xhigh` there shows High, and a SAVE on that machine
+writes High back to the shared store.
 
 ## Open
 
