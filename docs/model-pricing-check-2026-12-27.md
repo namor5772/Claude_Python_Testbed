@@ -98,9 +98,27 @@ Neither id is a prefix of the other, so one row cannot cover both. The
 alias's row is like the `-latest` rows: it holds its target's rate and is to
 be re-probed when a tier ships.
 
-One saved instruction pins the alias. It was left as it is — the alias is
-served, and priced now — but `gemini-helium` is the id Google documents, and
-an id that is on no docs page can leave the listing without a notice.
+One saved instruction pinned the alias — an id that is on no docs page, and
+so can leave the listing without a notice. It was reported and left; the
+user then asked for it to be changed, and the same day it was re-pointed to
+`gemini-helium`, the id Google documents. Two files, with MyAgent closed,
+each checked to differ from what it was by those values alone:
+
+- **The shared instruction store**: the entry's `model`. Written by the
+  app's own store writer, which reproduces the file byte for byte, so the
+  one value is all that changed. Its thinking settings and its upgrade model
+  are as they were.
+- **The laptop's `agent_state.json`**: `last_model` and the `model` of the
+  last-applied snapshot. A GUI launch restores that snapshot in preference
+  to the store, so with the store alone changed the next START on that
+  machine would still have run the alias; only a `-l` launch reads the
+  store. The other machines' snapshots are theirs and were not touched.
+
+The instruction was not run to check it: it is a real bank reconciliation.
+Its model settings — Thinking at medium, temperature 0 — are covered by the
+checks above: `gemini-helium` went through MyAgent at High and with Thinking
+off, its alias at Medium, and Medium was accepted under both ids in the
+probes.
 
 ### `gemini-helium` had no Thinking control
 
@@ -336,7 +354,13 @@ the Model upgrade's Google default stays Gemini 4 Carbon at High.
   and the K2 line's retirement, after 2026-12-31; the Gemini Flash
   promotion, which the dated row ends by itself on 2027-01-01; Gemini 4
   cache writes, 2027-01-12; Opus 4.5's retirement, 2027-01-22.
-- **The other machines** price Helium as before until they pull.
+- **The other machines** price Helium as before until they pull. That matters
+  more since the instruction was re-pointed: the store reaches them at once
+  through OneDrive and the code only with a pull, so until then a run of it
+  there is on `gemini-helium` with no price row and no Thinking control —
+  unlogged, and thinking at the model's default, High. A machine whose own
+  last-applied snapshot is this instruction keeps the model that snapshot
+  holds until the instruction is selected again there.
 - **macOS**: nothing here is platform-specific, and nothing was run there.
 
 ## What it cost
