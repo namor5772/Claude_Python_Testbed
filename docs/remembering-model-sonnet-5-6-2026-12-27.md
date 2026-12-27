@@ -187,6 +187,26 @@ that attempt could not have passed whatever the code did.
 Before the fix, the first attempt's thin run: refused at its end and again at the next run's
 start; its line US$0.0013 with no split. Two paid calls, in no log.
 
+## A memory with a diary and no text: the other readers
+
+Until this day a diary could not exist without `memory.md`. Now that is how a new memory starts
+whenever its first conversations are thin, so after the commit every reader that the checks above
+had not touched was run once on such a memory — in a temp folder, with no model called:
+
+- `memory.names`, `Store.exists` / `words` / `versions`, `Store.copy_to` (the copy gets the diary
+  and the time last awake, and no text file), and `request_texts` for the next remembering call;
+- the `manage_memories` tool: `list` (for a run with that memory, with the shared one, with none),
+  `read` (`(nothing is remembered yet)` between the text's marks, then the diary), `copy`,
+  `remember` (a first text, and no earlier state made of the nothing before it) and `edit`;
+- the command line, `python -m myagent.memory list` and `show`;
+- the Memories window on real widgets: its list, its facts line (`0 words. … In the diary: 1
+  conversation. Earlier states: 0.`), its text (`(nothing is remembered yet)` over the diary), and
+  its four buttons — Roll back says no earlier state has been kept, Copy copies, Edit saves a first
+  text, Delete deletes.
+
+Nothing raised, and the memory under test was as it had been afterwards. The check was made by
+hand and is not in the suite.
+
 ## The cost log: what is on a run's line
 
 Answered the same day, and unchanged by it. `stream_worker`'s `_add_memory_calls` adds each
