@@ -336,6 +336,33 @@ default, as before.
   2026-11-29, unchanged.
 - **macOS**: nothing here is platform-specific, and nothing was run there.
 
+## Found in the documents afterwards
+
+A pass over the documents the same day ("update docs"), after the change was
+committed with its own. The counted claims were in step but for two line
+counts in the README; the rest was prose the commit had not reached:
+
+- **The open item this audit closed stood open in three more places.**
+  "K3.2 Flash unrun" is an item of the 2026-12-27 check, and it is repeated
+  wherever that check is summarised: its write-up and CLAUDE.md were told,
+  the README's row for it, the project map's entry and the contract's
+  paragraph were not.
+- **The editor rule did not know the new levels.** The contract's paragraph
+  on which thinking controls each model shows gave every K3 model None / Low
+  / High / Max.
+- **A wrong figure for the K2 line, older than this audit.** The paragraph
+  on a memory's budgets said a Moonshot remembering call sends 16,000 or
+  8,192 output tokens on the K2 line. It sends 32,768 while the model thinks
+  and 8,192 with thinking off, as the code and its test have had it
+  throughout; 16,000 is the minimum Moonshot's documentation asks for in
+  tool loops. Written 2026-12-06, not caught then.
+- The README's row for `MyAgent_Models_Settings_Costs.txt` still dated the
+  file's last update to the 27th, and this write-up's own row sat beside the
+  October audit, out of the table's date order.
+
+Nothing in the OneDrive skills tree needed a change: two files there mention
+Kimi, neither its levels.
+
 ## What it cost
 
 About US$0.35, all on the Moonshot key: $0.15 for the ladder measurement
