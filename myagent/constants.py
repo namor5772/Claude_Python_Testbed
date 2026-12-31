@@ -609,7 +609,7 @@ META_TOOLS = [
                 "thinking_effort": {
                     "type": "string",
                     "enum": ["low", "medium", "high", "xhigh", "max"],
-                    "description": "Thinking effort level (optional; create uses this run's when it is omitted). 'xhigh' needs Opus 4.7+/Fable 5+ (or OpenAI gpt-5.2+/gpt-6, or Google's Gemini Helium — on any other Gemini model it runs as 'high'); 'max' needs Anthropic Opus 4.6+/Fable 5+ (or OpenAI gpt-5.6+/gpt-6).",
+                    "description": "Thinking effort level (optional; create uses this run's when it is omitted). 'xhigh' needs Opus 4.7+/Fable 5+ (or OpenAI gpt-5.2+/gpt-6, or Google's Gemini Helium — on any other Gemini model it runs as 'high'); 'max' needs Anthropic Opus 4.6+/Fable 5+ (or OpenAI gpt-5.6+/gpt-6). Moonshot's Kimi K3 models take low/high/max, and kimi-k3.2-flash medium and xhigh as well — on the other Kimi models 'medium' runs as 'high' and 'xhigh' as 'max'.",
                 },
                 "thinking_budget": {
                     "type": "integer",
@@ -628,7 +628,10 @@ META_TOOLS = [
                         "gpt-6-sol / gpt-6-luna / gpt-6.1-terra: none..max like 5.6; every Astra "
                         "(gpt-6-astra, gpt-6.2-astra, gpt-6.3-astra), gpt-6.1-sol and gpt-6.2-sol "
                         "are ALWAYS-reasoning — low/medium/high/xhigh/max, "
-                        "'none' is invalid there. Lower-cased to match the stored value."
+                        "'none' is invalid there. Moonshot's Kimi K3 models (kimi-k3, "
+                        "kimi-k3.1-pro and its -highspeed): none/low/high/max; kimi-k3.2-flash: "
+                        "none/low/medium/high/xhigh/max — a 'medium' or 'xhigh' given to the "
+                        "others runs as 'high' / 'max'. Lower-cased to match the stored value."
                     ),
                 },
                 "text_verbosity": {
@@ -2665,12 +2668,15 @@ XAI_NON_VISION_PREFIXES = ()
 # _kimi_* names because the MODELS are branded kimi-*. A legacy saved provider
 # value "Kimi" (2026-07-25 initial wiring) normalizes to "Moonshot" in
 # _restore_model_params.
-# Reached with the openai SDK pointed at KIMI_DEFAULT_BASE_URL. Kimi's API is
-# OpenAI-compatible but Chat-Completions-ONLY (no Responses endpoint), so the
-# provider does NOT reuse _messages_to_responses / _tools_to_responses — it has
-# its own translators in myagent/kimi_mixin.py. Requires MOONSHOT_API_KEY
-# (KIMI_API_KEY also accepted). Catalog, parameters, and the reasoning_content
-# round-trip contract verified against platform.kimi.ai docs 2026-07-25.
+# Reached with the openai SDK pointed at KIMI_DEFAULT_BASE_URL, on its Chat
+# Completions endpoint — the only OpenAI-compatible one Kimi had when this was
+# wired, so the provider does NOT reuse _messages_to_responses /
+# _tools_to_responses: it has its own translators in myagent/kimi_mixin.py.
+# (Moonshot's docs have since gained a Responses API and an Anthropic-style
+# Messages API, seen 2026-12-31; MyAgent uses neither.) Requires
+# MOONSHOT_API_KEY (KIMI_API_KEY also accepted). Catalog, parameters, and the
+# reasoning_content round-trip contract verified against platform.kimi.ai docs
+# 2026-07-25.
 KIMI_DEFAULT_BASE_URL = "https://api.moonshot.ai/v1"
 # Mirrors the PICKER (the live /v1/models catalog minus the retiring K2 line
 # below), re-verified with a real key 2026-10-26: the catalog serves six ids —
@@ -2684,8 +2690,13 @@ KIMI_DEFAULT_BASE_URL = "https://api.moonshot.ai/v1"
 # retiring-models policy; KIMI_DEPRECATED_MODEL_PREFIXES) while its PARAM
 # wiring below stays and a pinned instruction still runs it, served, behind
 # the "hidden from the model picker" warning. kimi-k2.5 was retired
-# 2026-08-31 (a 404 since).
-KIMI_FALLBACK_MODELS = ["kimi-k3.1-pro", "kimi-k3", "kimi-k3.1-pro-highspeed"]
+# 2026-08-31 (a 404 since). A SEVENTH id since late December 2026 (served on
+# 2026-12-31, not on 2026-12-27): kimi-k3.2-flash, "Kimi's first Flash model"
+# — 1M context, text / image / video input, $0.30 / $1.20 — which the picker
+# took the day the listing served it (every kimi-k id is taken) and this list
+# gained on 2026-12-31. The K2 line was still served that day.
+KIMI_FALLBACK_MODELS = ["kimi-k3.1-pro", "kimi-k3", "kimi-k3.1-pro-highspeed",
+                        "kimi-k3.2-flash"]
 KIMI_DEFAULT_MODEL = KIMI_FALLBACK_MODELS[0]
 # The retiring K2 line — the DOTTED k2.x ids (k2.6, k2.7-code, -highspeed;
 # k2.5 is gone already; the DASH family kimi-k2-* is dropped from the served
@@ -2710,12 +2721,29 @@ KIMI_DEPRECATED_MODEL_PREFIXES = ("kimi-k2.",)
 # (_kimi_reasoning_values): a model the table does not name takes the
 # listing's rungs, in KIMI_EFFORT_LADDER order. k2.6/k2.5 use the thinking
 # on/off checkbox instead; k2.7-code has no knob.
+# kimi-k3.2-flash has a ladder of its OWN (2026-12-31): the parameter
+# reference, the reasoning-effort guide, the thinking guide and its quickstart
+# all give it FIVE levels — low / medium / high / xhigh / max, default max —
+# where the rest of the line has three. Until that day it took the "kimi-k3"
+# row by prefix, so Medium and Xhigh were not offered and a saved medium was
+# sent as high. Measured the same day, because the API still accepts ANY
+# string in silence (an invalid one is answered, reasoning and all, like a
+# valid one) and the listing still names low / high / max for this id: one
+# question, 16 calls a level, the median reasoning tokens 355 / 438 / 521 /
+# 607 / 1,590 and the right answers 6 / 10 / 14 / 13 / 16 of 16 — each
+# documented level's median above the one below it (low against medium
+# settled on 46 calls each). "none" is on its ladder as on the others', and
+# as unlisted: 0 reasoning tokens, a prompt 72 tokens shorter
+# (docs/kimi-model-audit-2026-12-31.md).
 KIMI_REASONING_EFFORT = {
     "kimi-k3": ["none", "low", "high", "max"],
+    "kimi-k3.2-flash": ["none", "low", "medium", "high", "xhigh", "max"],
 }
 # The canonical order of a listing-published ladder (the K3 line's listing
-# entries carry reasoning_efforts.valid_efforts since 2026-10).
-KIMI_EFFORT_LADDER = ("none", "low", "medium", "high", "max")
+# entries carry reasoning_efforts.valid_efforts since 2026-10). xhigh joined
+# 2026-12-31 with kimi-k3.2-flash's documented ladder: a listing that names
+# it must not have it sorted behind max.
+KIMI_EFFORT_LADDER = ("none", "low", "medium", "high", "xhigh", "max")
 # The output cap the K3 line is sent as max_completion_tokens — the API's own
 # documented default for kimi-k3.1-pro / -highspeed / kimi-k3 ("defaults to
 # 131072 and can be set up to 1048576"), thinking on or off: until 2026-10-26
@@ -5056,8 +5084,22 @@ XAI_PRICING = {
 # the kimi-k3 row — 10x over on input, 12.5x on output, 50x on a cache hit —
 # with no warning, since a row DID match. Price rows only: nothing about its
 # request parameters is known or wired, and no call has been made to it.
+# Re-read 2026-12-31 (the Kimi audit, docs/kimi-model-audit-2026-12-31.md):
+# all sixteen rates unchanged; kimi-k3.2-flash is SERVED (and has its own
+# reasoning ladder since that day — KIMI_REASONING_EFFORT); the K2 line still
+# served on the last day of its notice. And for the first time the rates were
+# checked against the MONEY, not the card: the account balance
+# (GET /v1/users/me/balance) read around 56 calls on the four models, with a
+# cache write, a hit and a long reply on each. Its three falls are reproduced
+# to the last $0.00001 by these tables: Moonshot sums each model's tokens of
+# each kind (uncached input, cache write, cached input, output) over a
+# ten-minute batch, prices each sum at the card's rate and CUTS IT OFF at
+# $0.00001. MyAgent's per-call cost_usd keeps the fraction, so it can stand a
+# fraction of that unit above the charge (0.06% over those calls) and never
+# below it. The write tier was read from the response header of a writing
+# call on each model: 5 minutes.
 KIMI_PRICING = {
-    "kimi-k3.2-flash":            (0.30, 1.20),     # on the card, NOT served yet (2026-12-27)
+    "kimi-k3.2-flash":            (0.30, 1.20),     # served since late 2026-12; priced 2026-12-27, before it was
     "kimi-k3.1-pro-highspeed":    (4.00, 20.00),
     "kimi-k3.1-pro":              (2.00, 10.00),
     "kimi-k3":                    (3.00, 15.00),
@@ -5066,8 +5108,8 @@ KIMI_PRICING = {
 # exact-cost computation. Longest prefix wins (so -highspeed outranks its
 # base id, same convention as every other table). Both K3.1 Pro tiers read
 # the cache at $0.20 — the highspeed premium is on misses and output only.
-# kimi-k3.2-flash (the card's row of 2026-12-27, not served yet): $0.006,
-# 0.02x its input rate where the others read at 0.1x.
+# kimi-k3.2-flash (the card's row of 2026-12-27; served, and billed at it,
+# 2026-12-31): $0.006, 0.02x its input rate where the others read at 0.1x.
 KIMI_CACHE_HIT_PRICING = {
     "kimi-k3.2-flash":            0.006,
     "kimi-k3.1-pro-highspeed":    0.20,
@@ -5080,7 +5122,9 @@ KIMI_CACHE_HIT_PRICING = {
 # written token costs what an uncached one does; the K2 line writes none
 # (its usage carries no cache_write_tokens). Used only by kimi_mixin's
 # exact-cost computation, like the hit table. kimi-k3.2-flash's (the card's
-# row of 2026-12-27, not served yet) equals its miss rate too.
+# row of 2026-12-27) equals its miss rate too. All four were billed at these
+# rates on 2026-12-31, each write at the 5-minute tier by its response header
+# (msh-usage-cache-write-tokens-5m).
 KIMI_CACHE_WRITE_PRICING = {
     "kimi-k3.2-flash":            0.30,
     "kimi-k3.1-pro-highspeed":    4.00,

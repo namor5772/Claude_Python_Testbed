@@ -16,7 +16,10 @@
   with the tables by script (527 rates and 79 checks of which row or card
   applies, across 92 model ids, all equal once the Gemini Helium rows were
   in; kimi-k3.2-flash priced ahead of its release) —
-  docs/model-pricing-check-2026-12-27.md (see the dated notes in each
+  docs/model-pricing-check-2026-12-27.md — and the Kimi audit of 2026-12-31:
+  every Kimi rate unchanged, and for the first time checked against what
+  Moonshot takes from the account balance, not only against its card —
+  docs/kimi-model-audit-2026-12-31.md (see the dated notes in each
   section; constants.py is the source of truth)
 ================================================================================
 
@@ -956,27 +959,32 @@
   those rows unchanged, the K2 line still served and still "late December
   2026", and a NEW row on the card, kimi-k3.2-flash, which the page says
   "isn't available on the Kimi API Platform yet" and the listing does not
-  serve.
+  serve — and 2026-12-31 (the Kimi audit): all sixteen rates unchanged,
+  kimi-k3.2-flash SERVED (the platform changelog's December entry is its
+  launch), the K2 line still served on the last day of its notice.
   The page's table is rendered client-side: read its React payload, not the
   .md copy, whose <table> is empty.
   ──────────────────────────────────────────────────────────────────────────
   Model Prefix              Input    Output   Cache-Hit  Cache-Write 5m / 1h
   ──────────────────────────────────────────────────────────────────────────
   kimi-k3.2-flash           $0.30    $1.20    $0.006     $0.30 / $0.60
-                                              (NOT SERVED YET — rows added
-                                              2026-12-27 ahead of its
-                                              release: "kimi-k3" is a model
-                                              AND a prefix of this id, so
-                                              the day the listing serves it
-                                              the picker shows it, and
-                                              without rows of its own it
-                                              would price by the kimi-k3
-                                              row, 10x over on input, 12.5x
-                                              on output and 50x on a cache
-                                              hit, with no warning. Price
-                                              rows only — its request
-                                              parameters are not known and
-                                              no call has been made to it)
+                                              (served since late December
+                                              2026; rows added 2026-12-27,
+                                              ahead of its release: "kimi-k3"
+                                              is a model AND a prefix of this
+                                              id, so the day the listing
+                                              served it the picker showed it,
+                                              and without rows of its own it
+                                              would have priced by the
+                                              kimi-k3 row, 10x over on input,
+                                              12.5x on output and 50x on a
+                                              cache hit, with no warning.
+                                              1M context, vision,
+                                              reasoning_effort none / low /
+                                              medium / high / xhigh / max —
+                                              its own ladder since
+                                              2026-12-31; the same 131,072
+                                              output cap)
   kimi-k3.1-pro-highspeed   $4.00    $20.00   $0.20      $4.00 / $8.00
                                               (2-3x the speed of K3.1 Pro,
                                               the same model; the premium is
@@ -1012,6 +1020,20 @@
     prompt_cache_options, so every write is at the 5-minute tier, which
     equals the miss rate on every K3 model today. The KIMI_PRICING 2-tuple
     is the all-miss fallback estimate only.
+  - Checked against the money on 2026-12-31. Moonshot reports no cost per
+    call, but GET /v1/users/me/balance has five decimals: it was read around
+    56 calls on the four models (a cache write, a hit and a long reply on
+    each among them). The balance fell three times, ten minutes apart, by
+    $0.02085, $0.12244 and $0.04136 — $0.18465 where MyAgent had computed
+    $0.1847601 — and each fall is reproduced to the last $0.00001 from
+    MyAgent's own token buckets and the rates above. Moonshot's rule: per
+    ten-minute batch, each model's tokens of each kind (uncached input,
+    cache write, cached input, output) are summed, priced, and CUT OFF at
+    $0.00001. It does not round, and it does not charge call by call. So
+    MyAgent's figure can stand a fraction of $0.00001 above the charge for
+    each kind of token a run uses, and never below it. Each model's writes
+    were at the 5-minute tier by the response header
+    (msh-usage-cache-write-tokens-5m).
   - The legacy DASH family (kimi-k2-thinking, kimi-k2-thinking-turbo,
     kimi-k2-0905-preview, kimi-k2-0711-preview, kimi-k2-turbo-preview) was
     discontinued 2026-05-25; kimi-latest and kimi-thinking-preview are gone
@@ -1118,12 +1140,15 @@
   - To update pricing: edit the tables in myagent/constants.py and regenerate
     this file.
 
-  Last updated: December 27, 2026 (every provider's card compared with the tables by
+  Last updated: December 31, 2026 (the Kimi audit: no rate changed; kimi-k3.2-flash
+                served, its settings wired; the four Kimi models' rates checked against
+                the account balance — docs/kimi-model-audit-2026-12-31.md)
+  Before that:  December 27, 2026 (every provider's card compared with the tables by
                 script: the gemini-helium and gemini-4-helium rows — Gemini Helium, GA
                 2026-12-18, nine days unpriced; kimi-k3.2-flash rows ahead of its release;
                 every other row unchanged; Gemini 4's cache-write charge of 2027-01-12
-                noted as not modelled — docs/model-pricing-check-2026-12-27.md)
-  Before that:  December 22, 2026 (the claude-opus-5-6 and claude-sonnet-5-6 rows, and
+                noted as not modelled — docs/model-pricing-check-2026-12-27.md);
+                December 22, 2026 (the claude-opus-5-6 and claude-sonnet-5-6 rows, and
                 Opus 5.6's fast row; every other Anthropic row re-read and unchanged —
                 docs/claude-5-6-wiring-2026-12-22.md);
                 December 21, 2026 (the gpt-6.3-astra row and long-context card; three more

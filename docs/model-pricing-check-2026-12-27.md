@@ -474,7 +474,11 @@ writes High back to the shared store.
   only reachable by a run started without the editor. Found while the
   `xhigh` rule was written; not changed.
 - **`kimi-k3.2-flash` is unrun.** When the listing serves it: one call, and
-  its reasoning settings — the K3 line's are assumed by prefix.
+  its reasoning settings — the K3 line's are assumed by prefix. *Closed
+  2026-12-31* (`docs/kimi-model-audit-2026-12-31.md`): it was served by
+  then, the assumption was wrong — Moonshot gives it five levels, the K3
+  row three — and it has its own ladder; its price rows were right, and
+  were checked against the account balance.
 - **Dates to re-read**: the Healthcare configurations' promotional prices
   and the K2 line's retirement, after 2026-12-31; the Gemini Flash
   promotion, which the dated row ends by itself on 2027-01-01; Gemini 4

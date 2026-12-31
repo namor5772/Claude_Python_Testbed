@@ -8,7 +8,9 @@
   Gemini Helium added (both its ids), kimi-k3.2-flash noted, and the blocks
   for claude-opus-5-6 and claude-sonnet-5-6 (priced and wired 2026-12-22)
   added here, where they had been left out. The same afternoon Helium's
-  Thinking box gained xhigh.
+  Thinking box gained xhigh. On 2026-12-31, the audit of every Kimi model:
+  kimi-k3.2-flash is served, and has its own Reasoning values (Medium and
+  Xhigh, which the other Kimi models do not have).
   All prices in USD per million tokens ("/mio").
 ================================================================================
 
@@ -395,10 +397,19 @@ Floating aliases (no reasoning setting: the target's default level runs)
   MOONSHOT (KIMI)
 ================================================================================
 
-  Reasoning = None | Low | High | Max on each model (there is no Medium).
+  Reasoning = None | Low | High | Max on kimi-k3 and the K3.1 Pro line (there
+              is no Medium); None | Low | Medium | High | Xhigh | Max on
+              kimi-k3.2-flash. Max is the provider's default on all of them.
+              None switches the reasoning off; it is not in Moonshot's
+              documentation and was measured on each model.
   Temp      = not sent on any Kimi model (fixed by the provider).
   Reasoning tokens are billed as output. "Cache hit" = cached input.
   A 5-minute cache write costs the same as plain input.
+  These rates are what Moonshot charges: checked against the account
+  balance on 2026-12-31, all four models, every rate. (It charges in
+  ten-minute batches - each model's tokens of each kind summed, and each
+  sum cut off at $0.00001 - so MyAgent's per-call figure can be a fraction
+  of that unit above the charge.)
 
 kimi-k3.1-pro                                     (the picker default)
   Reasoning = None | Low | High | Max
@@ -415,12 +426,14 @@ kimi-k3.1-pro-highspeed                           (the same model, 2-3x faster)
   Temp      = not sent
   Standard : Input $4.00/mio, Out $20.00/mio, cache hit $0.20
 
-kimi-k3.2-flash                                   (NOT served on the API yet)
-  On Moonshot's price card since 2026-12; the card says it "isn't available
-  on the Kimi API Platform yet". Priced ahead of its release, so that the
-  kimi-k3 row cannot price it 10x over the day the picker shows it:
+kimi-k3.2-flash                                   (the cheap, fast one; served
+                                                   since late December 2026)
+  Reasoning = None | Low | Medium | High | Xhigh | Max
+  Temp      = not sent
   Standard : Input $0.30/mio, Out $1.20/mio, cache hit $0.006
-  Its settings are not known: nothing but the price is in MyAgent.
+  Moonshot's own notes: it tends to over-explain, and to overthink at Max;
+  it suggests Low, Medium or High for everyday work. On another Kimi model a
+  saved Medium is sent as High and a saved Xhigh as Max.
 
 
 ================================================================================

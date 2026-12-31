@@ -418,6 +418,9 @@ class LevelTests(unittest.TestCase):
         # the K3.1 Pro line (2026-10-26) shares k3's ladder
         self.assertEqual(self.levels("Moonshot", "kimi-k3.1-pro"), ["None", "Low", "High", "Max"])
         self.assertEqual(self.levels("Moonshot", "kimi-k3.1-pro-highspeed"), ["None", "Low", "High", "Max"])
+        # kimi-k3.2-flash has two more (2026-12-31): its own ladder, not the prefix's
+        self.assertEqual(self.levels("Moonshot", "kimi-k3.2-flash"),
+                         ["None", "Low", "Medium", "High", "Xhigh", "Max"])
         self.assertEqual(self.levels("Moonshot", "kimi-k2.6"), ["Off", "On"])
         self.assertEqual(self.levels("Moonshot", "kimi-k2.7-code"), [])   # always-on, no knob
         self.assertEqual(self.levels("Ollama", "qwen3:8b"), ["Off", "On"])

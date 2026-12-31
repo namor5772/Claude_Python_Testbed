@@ -4,6 +4,9 @@ What MyAgent exposes of Moonshot's Kimi catalogue, checked model by model
 against the live API and Moonshot's documentation on 2026-10-26, and what
 changed because of it. The previous audits were 2026-07-25 (the wiring),
 2026-08-25 (pricing) and 2026-09-23 (the `none` rung, the vision flags).
+The next is `docs/kimi-model-audit-2026-12-31.md`: a seventh model,
+`kimi-k3.2-flash`, with a reasoning ladder of its own, and the rates below
+checked against the account balance.
 
 Method: the raw `/v1/models` listing; the docs (models page, parameter
 reference, reasoning-effort and thinking guides, context-caching guide, the

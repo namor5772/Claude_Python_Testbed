@@ -587,9 +587,12 @@ class UIMixin(PaneNotesMixin):
                         self._xai_nearest_effort(current).capitalize())
                 self._on_thinking_mode_changed()
             elif support == "extended" and self.provider == "Moonshot":
-                # kimi-k3: sparse None/Low/High/Max ladder (no medium; None,
-                # a real off switch, since 2026-09-23; reasoning_effort's
-                # default is max). No temperature widgets: Kimi fixes sampling
+                # The model's own ladder (_kimi_reasoning_values): the sparse
+                # None/Low/High/Max on kimi-k3 and the K3.1 Pro line (no
+                # medium; None, a real off switch, since 2026-09-23), and
+                # None/Low/Medium/High/Xhigh/Max on kimi-k3.2-flash
+                # (2026-12-31); reasoning_effort's default is max on all of
+                # them. No temperature widgets: Kimi fixes sampling
                 # server-side, and _on_thinking_mode_changed's Moonshot branch
                 # keeps temp hidden — at None too.
                 self._thinking_mode_label.config(text="Reasoning")
@@ -602,7 +605,9 @@ class UIMixin(PaneNotesMixin):
                     # A stale saved mode coerces exactly as the request builder
                     # does (_kimi_reasoning_effort over _KIMI_EFFORT_COERCE), so
                     # the editor shows — and SAVE keeps — what a headless run
-                    # sends: a Claude Off is None here too, not Max.
+                    # sends: a Claude Off is None here too, not Max, and a
+                    # Medium / Xhigh picked on kimi-k3.2-flash is High / Max
+                    # once the model is changed to one without those rungs.
                     self._thinking_mode_var.set(self._kimi_reasoning_effort(
                         self._kimi_reasoning_values()).capitalize())
                 self._on_thinking_mode_changed()
@@ -698,7 +703,8 @@ class UIMixin(PaneNotesMixin):
             # the id (the reasoning ones still stream their summaries).
             return "extended" if self._xai_reasoning_values(mid) else None
         if self.provider == "Moonshot":
-            # kimi-k3 has the reasoning_effort knob (none/low/high/max) → the
+            # The K3 line has the reasoning_effort knob (none/low/high/max;
+            # kimi-k3.2-flash none/low/medium/high/xhigh/max) → the
             # extended mode combobox; k2.6/k2.5 take a plain enabled/disabled
             # thinking toggle → the checkbox (strength hidden, Ollama-style);
             # k2.7-code always thinks with no client knob at all → None.
@@ -1332,7 +1338,7 @@ class UIMixin(PaneNotesMixin):
             parts.append(f"reasoning={self._xai_effective_effort().capitalize()}")
             parts.append(f"temp={self.temperature:g}")
         elif support == "extended" and self.provider == "Moonshot":
-            # kimi-k3: reasoning_effort only — Kimi never takes temperature.
+            # The K3 line: reasoning_effort only — Kimi never takes temperature.
             # The effort that goes on the wire (_kimi_reasoning_effort, the
             # builder's own coercion), not the raw saved mode: a stale
             # "adaptive" was logged as Adaptive while "high" was sent.

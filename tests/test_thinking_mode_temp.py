@@ -66,6 +66,10 @@ class TempAfterModeTests(unittest.TestCase):
             for mode in ("None", "Low", "Max"):
                 with self.subTest(model=model, mode=mode):
                     self.assertFalse(self._temp_shown(self._host("Moonshot", model, mode)))
+        # kimi-k3.2-flash's two extra rungs (2026-12-31) hide it as well
+        for mode in ("None", "Low", "Medium", "High", "Xhigh", "Max"):
+            with self.subTest(model="kimi-k3.2-flash", mode=mode):
+                self.assertFalse(self._temp_shown(self._host("Moonshot", "kimi-k3.2-flash", mode)))
 
     def test_xai_always_shows_temperature(self):
         for model, mode in (("grok-4.3", "None"), ("grok-4.7", "Xhigh")):

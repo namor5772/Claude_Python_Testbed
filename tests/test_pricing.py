@@ -342,9 +342,10 @@ class TestGetPricing(unittest.TestCase):
                                     "output": 10.00 / 1_000_000},
         ("Moonshot", "kimi-k3.1-pro-highspeed"): {"input": 4.00 / 1_000_000,
                                               "output": 20.00 / 1_000_000},
-        # kimi-k3.2-flash (2026-12-27): on the card, not served yet — its own
-        # row so that the "kimi-k3" prefix cannot price it 10x over the day
-        # it is (tests/test_helium_k32_pricing.py)
+        # kimi-k3.2-flash (2026-12-27): priced from the card before the API
+        # served it — its own row so that the "kimi-k3" prefix could not price
+        # it 10x over the day it was (tests/test_helium_k32_pricing.py);
+        # served since late December, the row re-read 2026-12-31, unchanged
         ("Moonshot", "kimi-k3.2-flash"): {"input": 0.30 / 1_000_000,
                                       "output": 1.20 / 1_000_000},
         # The K2 line is retiring (new accounts cut off 2026-10-31, retirement

@@ -23,7 +23,10 @@ what MyAgent prices a call at once the rows below were in. What it had found:
   available on the Kimi API Platform yet". `kimi-k3` is a model AND a prefix
   of the id, so the day the listing serves it, it would have priced by that
   row — 10x over on input — with no warning, a row having matched. Price rows
-  only: nothing else about the model is known or wired.
+  only: nothing else about the model is known or wired. (It is served since
+  late December; its settings were wired on 2026-12-31 — the K3 row it took
+  by prefix lacked two of its five reasoning levels:
+  tests/test_kimi_k32_flash.py.)
 
 What did NOT move is pinned too: no "gemini-4" catch-all, the fallback list,
 the defaults, the Model upgrade's target — and that no Gemini row prices a
@@ -320,9 +323,12 @@ class K32FlashPrice(unittest.TestCase):
         self.assertEqual(StreamingMixin._pricing_match("Moonshot", "kimi-k3.3-pro")[0], "kimi-k3")
 
     def test_price_rows_only(self):
-        # Not served, so not offered: the offline list and the default are as
-        # they were, and the K2 line is still unpriced.
-        self.assertNotIn(K32, KIMI_FALLBACK_MODELS)
+        # On 2026-12-27 the model was not served, so it was not offered: price
+        # rows and nothing else. It has been served since (seen 2026-12-31),
+        # and that day it joined the offline list and was given its own
+        # reasoning ladder — tests/test_kimi_k32_flash.py. The default is as it
+        # was, and the K2 line is still unpriced.
+        self.assertIn(K32, KIMI_FALLBACK_MODELS)
         self.assertEqual(KIMI_DEFAULT_MODEL, "kimi-k3.1-pro")
         self.assertIsNone(StreamingMixin._get_pricing("Moonshot", "kimi-k2.6"))
 

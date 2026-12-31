@@ -207,8 +207,9 @@ class App(UIMixin, StateMixin, InstructionsMixin, SkillsMixin,
             base_url=XAI_DEFAULT_BASE_URL,
             timeout=_SDK_TIMEOUT,
         ) if self._has_xai else None
-        # Moonshot (Kimi) is OpenAI-compatible too, but Chat-Completions-only —
-        # same SDK, its own base URL/key, and its own translators (kimi_mixin).
+        # Moonshot (Kimi) is OpenAI-compatible too, and reached on Chat
+        # Completions — same SDK, its own base URL/key, and its own
+        # translators (kimi_mixin).
         self.kimi_client = openai.OpenAI(
             api_key=self._kimi_api_key,
             base_url=KIMI_DEFAULT_BASE_URL,

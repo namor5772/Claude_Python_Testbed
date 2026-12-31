@@ -2,9 +2,11 @@
 
 Kimi's API is OpenAI-compatible, so the provider rides on the already-installed
 ``openai`` SDK with ``base_url="https://api.moonshot.ai/v1"`` — no new
-dependency. Unlike xAI, the compatibility surface is **Chat Completions only**
-(no Responses endpoint), so the Responses translators cannot be reused: this
-mixin carries its own ``_messages_to_kimi`` / ``_tools_to_kimi``.
+dependency. Unlike xAI, it is reached on **Chat Completions** — the only
+compatible endpoint Kimi had when this was wired — so the Responses translators
+cannot be reused: this mixin carries its own ``_messages_to_kimi`` /
+``_tools_to_kimi``. (Moonshot's docs have since gained a Responses API and an
+Anthropic-style Messages API, seen 2026-12-31; MyAgent uses neither.)
 
 The load-bearing difference from every other OpenAI-compatible provider is
 **reasoning_content round-tripping**. Kimi's thinking models return their
@@ -26,6 +28,12 @@ platform.kimi.ai docs 2026-07-25 and re-audited live 2026-10-26:
   2026-09-23 / 2026-10-26). ROUND-TRIP REQUIRED. Output cap: the API's own
   131,072 default (KIMI_MAX_COMPLETION_TOKENS) — the 32,768 the K2 rule
   sent had LOWERED it.
+- ``kimi-k3.2-flash`` (served since late December 2026; wired 2026-12-31) —
+  a K3 model in every respect above but ONE: its ``reasoning_effort`` has
+  five documented levels, low / medium / high / xhigh / max (default max),
+  so it has a ladder row of its own (none / low / medium / high / xhigh /
+  max — "none" measured on it too). Under the ``kimi-k3`` prefix alone it
+  was offered None / Low / High / Max and a saved medium went out as high.
 - ``kimi-k2.7-code`` (+ ``-highspeed``) — always thinks; the ``thinking``
   param is rejected (behaviour baked in); keep is fixed "all".
   ROUND-TRIP REQUIRED.
@@ -118,11 +126,14 @@ from myagent.retry_util import (rate_limit_backoff, server_error_backoff,
                                 start_waiting_ticker)
 from myagent.pane_notes import PaneNotesMixin
 
-# Stale saved efforts from other providers' UIs coerced onto kimi-k3's SPARSE
-# none/low/high/max ladder (there is no medium). A Claude "off" becomes "none";
-# anything unmapped — "adaptive", junk — lands on "max", the API's own default.
-# The ONE coercion: the request builder, the Reasoning combobox and the
-# title / cost-log summary all go through _kimi_reasoning_effort.
+# An effort the model's ladder does NOT have — saved for another provider, or
+# for kimi-k3.2-flash (whose ladder has medium and xhigh) and now run on a
+# model of the SPARSE none/low/high/max ladder — coerced onto it. A Claude
+# "off" becomes "none"; anything unmapped — "adaptive", junk — lands on "max",
+# the API's own default. Only ever consulted for an effort the ladder lacks:
+# on kimi-k3.2-flash a saved medium or xhigh is sent as it is. The ONE
+# coercion: the request builder, the Reasoning combobox and the title /
+# cost-log summary all go through _kimi_reasoning_effort.
 _KIMI_EFFORT_COERCE = {
     "minimal": "low",
     "none": "low",       # for a ladder WITHOUT a none rung; k3's has one since 2026-09-23
@@ -139,10 +150,14 @@ class KimiMixin(PaneNotesMixin):
         family has no effort knob. The hand-verified KIMI_REASONING_EFFORT
         table answers FIRST (longest prefix wins, the xAI convention): the K3
         line's ladder carries the measured "none" rung the listing does not
-        publish. A model the table does not name takes the ladder the live
-        listing published for it (reasoning_efforts.valid_efforts, kept in
-        _kimi_caps by _fetch_kimi_models, in KIMI_EFFORT_LADDER order), so a
-        new tier gets its Reasoning combobox the day it appears; else None."""
+        publish, and kimi-k3.2-flash's own row the medium and xhigh its
+        listing entry leaves out. A model the table does not name takes the
+        ladder the live listing published for it (reasoning_efforts.
+        valid_efforts, kept in _kimi_caps by _fetch_kimi_models, in
+        KIMI_EFFORT_LADDER order), so a new tier gets its Reasoning combobox
+        the day it appears; else None. (A new K3.x id IS named — by the
+        "kimi-k3" prefix — and takes that row until it is given its own:
+        read its column of the parameter reference the day it is served.)"""
         mid = model_id or self.model or ""
         best = None
         best_len = 0
@@ -171,11 +186,11 @@ class KimiMixin(PaneNotesMixin):
         return best
 
     def _kimi_reasoning_effort(self, values):
-        """The reasoning_effort to send: the saved effort when the model
-        accepts it, else coerced onto the sparse ladder (medium→high,
-        xhigh→max, minimal→low, none→low where there is no none rung, a
-        Claude off→none where there is one, anything else→max, the API
-        default)."""
+        """The reasoning_effort to send: the saved effort when the model's
+        ladder has it (kimi-k3.2-flash's has medium and xhigh), else coerced
+        onto the ladder (medium→high, xhigh→max, minimal→low, none→low where
+        there is no none rung, a Claude off→none where there is one, anything
+        else→max, the API default)."""
         effort = getattr(self, "thinking_effort", "") or ""
         if effort in values:
             return effort

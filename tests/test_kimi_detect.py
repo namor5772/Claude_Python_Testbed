@@ -15,7 +15,9 @@ and a live probe, takes images after all (the doc had called it text-only).
 The whole K2 line is retiring (end of December 2026): hidden from the picker
 and unpriced since 2026-10-26, yet SERVED, so a pinned instruction still
 runs it with the param wiring below. A model none of the tables name takes
-the reasoning_effort ladder the listing published for it. The load-bearing
+the reasoning_effort ladder the listing published for it. kimi-k3.2-flash
+(served since late December 2026) is a K3 model with a ladder of its own —
+none/low/medium/high/xhigh/max, tests/test_kimi_k32_flash.py. The load-bearing
 piece is the reasoning_content ROUND-TRIP policy: required for the K3 line /
 k2.7-code / k2.6 (k2.6 with thinking.keep="all"), and forbidden for k2.5 (no
 Preserved Thinking support) — _messages_to_kimi must attach or strip
@@ -53,6 +55,9 @@ class TestKimiReasoningValues(unittest.TestCase):
         "kimi-k3.1-pro-highspeed": ["none", "low", "high", "max"],
         # Dated/preview ids inherit the family knob by prefix
         "kimi-k3-0801-preview": ["none", "low", "high", "max"],
+        # kimi-k3.2-flash has its own row (2026-12-31): five documented
+        # levels where the rest of the line has three, and the measured none
+        "kimi-k3.2-flash": ["none", "low", "medium", "high", "xhigh", "max"],
         # Toggle/always-on families have no effort knob
         "kimi-k2.6": None,
         "kimi-k2.5": None,
@@ -512,10 +517,12 @@ class TestFetchKimiModels(unittest.TestCase):
         return SimpleNamespace(models=SimpleNamespace(
             list=lambda: SimpleNamespace(data=data)))
 
-    # The six ids the live catalog served on 2026-10-26, with the capability
-    # fields the K3 line's entries carry (the K2 entries have no ladder)
+    # The ids the live catalog serves — six on 2026-10-26, and kimi-k3.2-flash
+    # with them on 2026-12-31 — with the capability fields the K3 line's
+    # entries carry (the K2 entries have no ladder; flash's entry is the K3
+    # line's, low / high / max included, though its documented ladder has five)
     LIVE_IDS = ["kimi-k2.6", "kimi-k2.7-code", "kimi-k2.7-code-highspeed",
-                "kimi-k3", "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed"]
+                "kimi-k3", "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed", "kimi-k3.2-flash"]
     K3_FLAGS = {"supports_image_in": True, "supports_video_in": True,
                 "supports_reasoning": True, "context_length": 1048576,
                 "supports_thinking_type": "only",
@@ -562,13 +569,14 @@ class TestFetchKimiModels(unittest.TestCase):
         self.assertIsNone(KimiMixin._kimi_listed_efforts(SimpleNamespace(id="x", **self.K2_FLAGS)))
         self.assertIsNone(KimiMixin._kimi_listed_efforts(SimpleNamespace(id="x", reasoning="yes")))
 
-    def test_the_live_catalog_offers_the_k3_line_and_serves_all_six(self):
+    def test_the_live_catalog_offers_the_k3_line_and_serves_all_seven(self):
         flags = {mid: (self.K3_FLAGS if mid.startswith("kimi-k3") else self.K2_FLAGS)
                  for mid in self.LIVE_IDS}
         obj = stub(KimiMixin, kimi_client=self._client(self.LIVE_IDS, flags))
         from myagent.constants import KIMI_DEFAULT_MODEL, KIMI_FALLBACK_MODELS
         picker = obj._fetch_kimi_models()
-        self.assertEqual(picker, ["kimi-k3", "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed"])
+        self.assertEqual(picker, ["kimi-k3", "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed",
+                                  "kimi-k3.2-flash"])
         # the fallback list mirrors the picker, and the default is offered
         self.assertEqual(set(picker), set(KIMI_FALLBACK_MODELS))
         self.assertIn(KIMI_DEFAULT_MODEL, picker)
@@ -580,6 +588,8 @@ class TestFetchKimiModels(unittest.TestCase):
             self.assertTrue(obj._is_kimi_vision_model(mid), mid)
         self.assertEqual(obj._kimi_reasoning_values("kimi-k3.1-pro-highspeed"),
                          ["none", "low", "high", "max"])
+        self.assertEqual(obj._kimi_reasoning_values("kimi-k3.2-flash"),
+                         ["none", "low", "medium", "high", "xhigh", "max"])
         self.assertIsNone(obj._kimi_reasoning_values("kimi-k2.7-code"))
 
     def test_filters_legacy_and_non_k_series(self):

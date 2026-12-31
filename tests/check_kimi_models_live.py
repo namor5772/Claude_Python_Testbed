@@ -2,12 +2,14 @@
 
 Deliberately outside the ``test*.py`` discovery pattern (like
 check_ollama_models_live.py and check_voice_models_live.py): it needs
-MOONSHOT_API_KEY, talks to api.moonshot.ai and is BILLED — about US$0.02
-for the whole ``all`` run at 2026-10-26 rates (a few hundred tokens per
-call). It drives MyAgent's REAL ``_stream_kimi_call`` on a bare host (no Tk,
-no store, no cost log) and prints, per request, the exact wire params and
-message shapes the mixin sent and the raw usage the API returned, which is
-what the 2026-10-26 audit (docs/kimi-model-audit.md) was decided on.
+MOONSHOT_API_KEY, talks to api.moonshot.ai and is BILLED — a few cents for
+the whole ``all`` run (a few hundred tokens per call; the run prints what
+MyAgent priced its calls at). It drives MyAgent's REAL ``_stream_kimi_call``
+on a bare host (no Tk, no store, no cost log) and prints, per request, the
+exact wire params and message shapes the mixin sent and the raw usage the
+API returned, which is what the 2026-10-26 audit (docs/kimi-model-audit.md)
+and the one of 2026-12-31 (docs/kimi-model-audit-2026-12-31.md) were decided
+on.
 
     python tests/check_kimi_models_live.py list
         the /v1/models catalog with every capability field the listing
@@ -19,17 +21,32 @@ what the 2026-10-26 audit (docs/kimi-model-audit.md) was decided on.
         write / hit buckets of call 2
     python tests/check_kimi_models_live.py effort MODEL EFFORT [EFFORT ...]
         one short question per rung, no tools: reasoning tokens per effort
-        ("none" is the measured off switch the docs do not list)
+        ("none" is the measured off switch the docs do not list). The
+        effort goes through MyAgent's own coercion, so the "request params"
+        line shows what a saved effort is SENT as (a medium on kimi-k3.1-pro
+        goes out as high). One question shows a rung is sent and answered;
+        it does not show two rungs differ — the API accepts any string, so
+        that takes many calls a rung and the reasoning tokens compared.
     python tests/check_kimi_models_live.py temp MODEL
         a plain request carrying temperature=0.3: HTTP 400 "only 1 is
         allowed" on every current model
     python tests/check_kimi_models_live.py all
-        list, a round trip on every picker model at low, the none / low
-        rungs on the K3 line, and the temperature probe on the default
+        list, a round trip on every picker model at low, EVERY rung of each
+        picker model's ladder (four on kimi-k3 and the K3.1 Pro line, six on
+        kimi-k3.2-flash), and the temperature probe on the default
 
 Re-run it when Moonshot announces a model, a retirement or a price (the
 price table lives in platform.kimi.ai/docs/pricing/chat — rendered
-client-side, so read the page's React payload, not its .md).
+client-side, so read the page's React payload, not its .md). A NEW K3.x id
+is named by the "kimi-k3" prefix in every Kimi table: read its column of the
+parameter reference (platform.kimi.ai/docs/api/models-overview.md) the day
+the listing serves it. What Moonshot charges can be read back from
+GET /v1/users/me/balance (five decimals): it falls in batches, every ten
+minutes at about one minute past, by each model's tokens of each kind
+(uncached input, cache write, cached input, output) summed over the batch,
+priced at the card's rate and CUT OFF at $0.00001 — not per call, and not
+rounded. Every command here ends with that figure for its own calls: read
+the balance before, and again after the next batch.
 """
 import json
 import os
@@ -42,7 +59,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import openai  # noqa: E402
 
-from myagent.constants import KIMI_DEFAULT_BASE_URL, KIMI_DEFAULT_MODEL  # noqa: E402
+from fractions import Fraction  # noqa: E402
+
+from myagent.constants import (KIMI_CACHE_HIT_PRICING, KIMI_CACHE_WRITE_PRICING,  # noqa: E402
+                               KIMI_DEFAULT_BASE_URL, KIMI_DEFAULT_MODEL, KIMI_PRICING)
 from myagent.kimi_mixin import KimiMixin  # noqa: E402
 from myagent.streaming_mixin import StreamingMixin  # noqa: E402
 
@@ -151,8 +171,39 @@ def describe_request(rec):
     return wire, shapes
 
 
+PRICED = []     # (model, usage dict) of every call this run reported with a cost
+
+
+def expected_fall(priced):
+    """What the account balance should fall by for these calls, in dollars,
+    when they post in one batch. Moonshot does not charge call by call: it
+    sums each model's tokens of each kind — uncached input, cache write,
+    cached input, output — over the batch, prices each sum at the card's rate
+    and cuts it off at $0.00001. Found 2026-12-31 against the balance: three
+    postings, 56 calls on four models, each reproduced to the unit by this
+    rule and by no other (per call, per model and per kind each missed) —
+    and a fourth posting, two calls, given by it before the balance moved."""
+    sums = {}
+    for model, usage in priced:
+        row = KimiMixin._kimi_prefix_value(KIMI_PRICING, model)
+        if row is None:
+            continue
+        rates = {"input_tokens": row[0], "output_tokens": row[1],
+                 "cache_read_input_tokens":
+                     KimiMixin._kimi_prefix_value(KIMI_CACHE_HIT_PRICING, model, row[0]),
+                 "cache_creation_input_tokens":
+                     KimiMixin._kimi_prefix_value(KIMI_CACHE_WRITE_PRICING, model, row[0])}
+        for bucket, rate in rates.items():
+            # in units of $0.00001: tokens x (USD per MTok) / 10, kept exact
+            sums[(model, bucket)] = (sums.get((model, bucket), 0)
+                                     + usage.get(bucket, 0) * Fraction(str(rate)) / 10)
+    return sum(int(v) for v in sums.values()) / 1e5
+
+
 def report_call(label, h, rec, stop, blocks, text, had_thinking, usage):
     wire, shapes = describe_request(rec)
+    if (usage or {}).get("cost_usd") is not None:
+        PRICED.append((h.model, usage))
     print(f"--- {label} ---")
     print("  request params :", json.dumps(wire, sort_keys=True))
     print("  request msgs   :", " | ".join(shapes))
@@ -260,19 +311,26 @@ def main(argv):
             print(f"\n########## roundtrip {mid}")
             roundtrip(mid, "low", True, caps)
         for mid in picker:
-            if h_knob(mid, caps):
-                print(f"\n########## none / low rungs on {mid}")
-                effort_probe(mid, ["none", "low"], caps)
+            ladder = h_ladder(mid, caps)
+            if ladder:
+                print(f"\n########## every rung on {mid}: {' / '.join(ladder)}")
+                effort_probe(mid, ladder, caps)
         print(f"\n########## temperature on {KIMI_DEFAULT_MODEL}")
         temp_probe(KIMI_DEFAULT_MODEL)
     else:
         print(__doc__)
         return 2
+    if PRICED:
+        computed = sum(usage["cost_usd"] for _model, usage in PRICED)
+        print(f"\n=== {len(PRICED)} priced calls: MyAgent computed ${computed:.7f}; "
+              f"the balance should fall by ${expected_fall(PRICED):.5f} "
+              f"(if they post in one batch, with no other call on the key)")
     return 0
 
 
-def h_knob(mid, caps):
-    return bool(make_host(mid, caps=caps)._kimi_reasoning_values(mid))
+def h_ladder(mid, caps):
+    """The model's reasoning ladder as MyAgent offers it, or None."""
+    return make_host(mid, caps=caps)._kimi_reasoning_values(mid)
 
 
 if __name__ == "__main__":
