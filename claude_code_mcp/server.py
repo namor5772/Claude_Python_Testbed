@@ -11,13 +11,19 @@ behaviour is MyAgent's; the handful of methods that need a Tk window are
 overridden here, on the subclass, never in the package:
 
   _request_confirmation / _confirm_*_action — the Tk confirmation dialogs.
-      No dialog can open here, and Claude Code may be running with its own
-      permission prompts bypassed, so by DEFAULT a confirm is refused and
-      the result says why (Claude Code's own Bash tool covers the command
-      case). Register with -e MYAGENT_MCP_CONFIRM=allow to grant them; the
-      result then carries a note naming the pattern MyAgent would have asked
-      about. COMMAND_BLOCKED patterns stay blocked either way (that gate is
-      in run_powershell itself).
+      No dialog can open here, so a confirmation is answered by policy
+      (confirm_policy.py, beside this file; MYAGENT_MCP_CONFIRM). By
+      DEFAULT, since 2027-01-01, the mail tools that always confirm are
+      marked so that Claude Code asks the user before every call of one —
+      in every permission mode, its own prompts bypassed or not — and the
+      confirmation of a call that arrives from such a Claude Code is
+      granted. Every other confirm is refused (a confirm-pattern command,
+      for which Claude Code's own Bash tool is the way; a mail action
+      reached through another tool; any other client) and the result says
+      that no person decided. `allow` grants them all with nothing marked,
+      the result carrying a note that names what MyAgent would have asked
+      about; `deny` refuses them all. COMMAND_BLOCKED patterns stay blocked
+      either way (that gate is in run_powershell itself).
   do_user_prompt / do_upgrade_model — controls of a MyAgent RUN, not tools
       over the world; left out of the catalogue and answered with guidance
       if called anyway.
@@ -98,11 +104,24 @@ from myagent.chat_mixin import ChatMixin  # noqa: E402
 from myagent.event_loop_mixin import EventLoopMixin  # noqa: E402
 from myagent.constants import (  # noqa: E402
     DEFAULT_SYSTEM_PROMPT, DEFAULT_INSTRUCTION, OLLAMA_DEFAULT_BASE_URL,
+    GMAIL_CONFIRM_TOOLS, PROTON_CONFIRM_TOOLS, OUTLOOK_CONFIRM_TOOLS,
 )
+
+# confirm_policy.py is this file's sibling. Run as a script — the only way
+# this file is run — its folder already heads sys.path; the line below is
+# for any other way of loading it.
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.append(HERE)
+import confirm_policy  # noqa: E402
 
 SERVER_NAME = "myagent"
 EXCLUDED_TOOLS = ("find_element", "user_prompt", "upgrade_model", "conversation_cost")
-CONFIRM_POLICY = (os.environ.get("MYAGENT_MCP_CONFIRM") or "deny").strip().lower()
+CONFIRM_POLICY = confirm_policy.policy_of(os.environ.get("MYAGENT_MCP_CONFIRM"))
+# The tools Claude Code itself asks the user about under the default policy:
+# the mail tools that ALWAYS confirm, by MyAgent's own three lists — read,
+# never edited, so a tool MyAgent adds to one is marked from the next start.
+PROMPTED_TOOLS = frozenset(GMAIL_CONFIRM_TOOLS + PROTON_CONFIRM_TOOLS + OUTLOOK_CONFIRM_TOOLS)
 
 
 class _Flag:
@@ -195,6 +214,12 @@ class Host(UIMixin, StateMixin, InstructionsMixin, SkillsMixin,
         self.debug_enabled = _Flag(False)
         self.show_activity = _Flag(False)
         self._disabled_confirm_patterns = set()
+        # Who is asking, for _confirm_policy: the tool the client called and
+        # what the client said of itself (set around each call by _run_one),
+        # and the place MyAgent's dispatcher looks for a refusal no person gave.
+        self._mcp_tool = ""
+        self._mcp_client = ("", "")
+        self._confirm_refusal = ""
         self._blocked_tools = set()
         self._playwright = None
         self._browser = None
@@ -297,20 +322,22 @@ class Host(UIMixin, StateMixin, InstructionsMixin, SkillsMixin,
     # --- Tk-bound methods replaced -----------------------------------------
 
     def _confirm_policy(self, label, detail):
-        """MyAgent's confirmation dialog, decided by policy. Default DENY:
-        Claude Code may be running with permissions bypassed, and then an
-        auto-granted confirm would be no gate at all. Register the server
-        with -e MYAGENT_MCP_CONFIRM=allow to grant them (Claude Code's own
-        per-call prompt then being the gate)."""
-        if CONFIRM_POLICY != "allow":
-            self._warn(f"⚠ {label} refused ({detail}): MyAgent would ask for confirmation "
-                       "here and no dialog can open in Claude Code. For a command, use "
-                       "Claude Code's own Bash tool; to let this server grant confirms, "
-                       "register it with -e MYAGENT_MCP_CONFIRM=allow\n")
-            return False
-        self._warn(f"⚠ {label} granted without MyAgent's dialog ({detail}); "
-                   "Claude Code's permission prompt is the gate here\n")
-        return True
+        """MyAgent's confirmation dialog, answered by policy — the rules and
+        the words are confirm_policy.decide's. By default the confirmation of
+        a mail tool Claude Code asked the user about is granted and every
+        other one is refused; what decides is the tool the CLIENT called
+        (_mcp_tool), never the key the confirmation asks under. A refusal
+        leaves its reason where MyAgent's dispatcher looks for one no person
+        gave (_confirm_refusal: streaming_mixin's _with_confirm_note, and
+        run_powershell), so the result says that nobody decided and not
+        "rejected by the user"."""
+        name, version = self._mcp_client
+        decision = confirm_policy.decide(CONFIRM_POLICY, self._mcp_tool, PROMPTED_TOOLS,
+                                         name, version, label, detail)
+        self._warn(decision.note + "\n")
+        if not decision.granted:
+            self._confirm_refusal = decision.reason
+        return decision.granted
 
     def _request_confirmation(self, command, matched_pattern=""):
         return self._confirm_policy("command confirm", f"pattern {matched_pattern!r}")
@@ -374,7 +401,21 @@ class Host(UIMixin, StateMixin, InstructionsMixin, SkillsMixin,
 
 HOST = Host()
 WORKER = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="myagent-tools")
-server = Server(SERVER_NAME)
+# The instructions are what a model is told of this server at initialize: the
+# tool descriptions are MyAgent's own and promise MyAgent's dialog.
+server = Server(SERVER_NAME,
+                instructions=confirm_policy.instructions(CONFIRM_POLICY, PROMPTED_TOOLS))
+
+
+def _client():
+    """The client of the request being handled, as (name, version) — what it
+    said of itself at initialize; ("", "") when that cannot be read, which
+    confirm_policy takes for a client that is not known to ask anyone."""
+    try:
+        info = server.request_context.session.client_params.clientInfo
+        return str(info.name or ""), str(info.version or "")
+    except Exception:
+        return "", ""
 
 
 def _drain_notes():
@@ -416,10 +457,18 @@ def _to_content(result, warnings):
     return out
 
 
-def _run_one(name, arguments):
+def _run_one(name, arguments, client=("", "")):
     HOST.stop_requested = False
+    # One worker thread runs one call at a time, so the host can hold whose
+    # call this is for any confirmation it meets; a refusal's reason belongs
+    # to this call alone.
+    HOST._mcp_tool, HOST._mcp_client = name, client
+    HOST._confirm_refusal = ""
     block = _ToolBlock(name, f"mcp_{name}", arguments or {})
-    result = HOST._run_tool(block)      # MyAgent's dispatcher, crash guard included
+    try:
+        result = HOST._run_tool(block)      # MyAgent's dispatcher, crash guard included
+    finally:
+        HOST._mcp_tool, HOST._mcp_client = "", ("", "")
     return _to_content(result, _drain_notes())
 
 
@@ -428,18 +477,29 @@ async def list_tools():
     loop = asyncio.get_running_loop()
     tools = await loop.run_in_executor(WORKER, HOST.catalogue)
     _drain_notes()
-    return [types.Tool(name=t["name"], description=t.get("description", ""),
-                       inputSchema=t["input_schema"]) for t in tools]
+    listed = []
+    for t in tools:
+        # Under the default policy a mail tool that always confirms carries
+        # Claude Code's approval marker; every other entry is as it was.
+        meta = confirm_policy.tool_meta(CONFIRM_POLICY, t["name"], PROMPTED_TOOLS)
+        listed.append(types.Tool(name=t["name"], description=t.get("description", ""),
+                                 inputSchema=t["input_schema"],
+                                 **({"_meta": meta} if meta else {})))
+    return listed
 
 
 @server.call_tool(validate_input=False)   # every do_* validates and answers in words, as in MyAgent
 async def call_tool(name, arguments):
     loop = asyncio.get_running_loop()
-    return await loop.run_in_executor(WORKER, _run_one, name, arguments)
+    return await loop.run_in_executor(WORKER, _run_one, name, arguments, _client())
 
 
 async def main():
     protocol_out = anyio.wrap_file(io.TextIOWrapper(os.fdopen(_PROTOCOL_FD, "wb"), encoding="utf-8"))
+    given = (os.environ.get("MYAGENT_MCP_CONFIRM") or "").strip()
+    if given and given.lower() not in confirm_policy.POLICIES:
+        log(f"MYAGENT_MCP_CONFIRM={given!r} is none of {', '.join(confirm_policy.POLICIES)}: "
+            "every confirmation is refused")
     log(f"serving MyAgent tools from {REPO} (confirm policy: {CONFIRM_POLICY})")
     async with stdio_server(stdout=protocol_out) as (read_stream, write_stream):
         await server.run(read_stream, write_stream, server.create_initialization_options())

@@ -35,28 +35,108 @@ servers (register those in Claude Code directly).
 
 ## Confirmations
 
-MyAgent asks before a confirm-pattern command (`rm`, `mv`, …) and before a
-mail send / trash. No dialog can open here, and Claude Code may be running
-with its own prompts bypassed, so the DEFAULT is to refuse those calls with a
-result that says why. To let the server grant them (Claude Code's per-call
-prompt then being the gate), re-register with the variable:
+MyAgent asks a person before a mail send, reply, draft send, trash or label
+deletion, and before a confirm-pattern command (`rm`, `mv`, …). No MyAgent
+dialog can open here, so a confirmation is answered by a policy — the
+variable `MYAGENT_MCP_CONFIRM`, read once when the server starts
+(`confirm_policy.py`, the pure half of `server.py`):
+
+| Value | A mail send / reply / draft send / trash / label deletion | Every other confirmation |
+|---|---|---|
+| unset, or `prompt` — the default since 2027-01-01 | **Claude Code asks the user, on every call; then granted** | refused |
+| `allow` | granted, nothing asked by the server | granted |
+| `deny` — the default until 2027-01-01 | refused | refused |
+
+A value that is none of the three is `deny` (the server's log names it): a
+typing mistake never opens a gate. Why the default changed, what was measured
+and what is still open: `docs/mcp-mail-approval-prompt-2027-01-01.md`.
+
+### The default: Claude Code asks
+
+The fifteen mail tools that ALWAYS confirm — `send`, `reply`, `send_draft`,
+`trash` and `delete_label` of `gmail_`, `proton_` and `outlook_`, by
+MyAgent's own three `*_CONFIRM_TOOLS` lists — carry
+`_meta["anthropic/requiresUserInteraction"]: true` in `tools/list`. Claude
+Code then shows its permission prompt on every call of one: in every
+permission mode, `auto` and `bypassPermissions` included, with no "don't ask
+again", and an allow rule does not skip it. One keypress, as MyAgent's dialog
+is one click. Where nobody can answer (`claude -p`, `dontAsk`) Claude Code
+refuses the call itself, before it reaches the server.
+
+A call that arrives was therefore put to a person, and the server grants its
+confirmation — under three rules:
+
+- **Only to a client known to ask.** The server reads what the client said
+  of itself at initialize and grants to `claude-code` 2.1.292 or later — the
+  release from which nothing skips a marked tool's prompt: no permission
+  mode, no allow rule, no hook answering `allow`, no mod's approval (the
+  marker itself is older, named in the notes of 2.1.246; the behaviour was
+  measured on 2.1.358). An older Claude Code, and any other client — the
+  smoke scripts, the one-call client below without `allow` — may not know
+  the marker, or may let something skip its prompt, and is refused.
+- **By the tool that was called, never by the key a confirmation asks
+  under.** `proton_modify_labels` moving mail to Trash or Spam asks as
+  `proton_trash`; it carries no marker, so nobody was asked, and it is
+  refused. Use the account's `*_trash` tool, which is asked about.
+- **A confirm-pattern command stays refused.** The marker is per tool and
+  `run_command` confirms only for some commands: marking it would ask about
+  every one. Claude Code's own Bash tool is the way for such a command.
+
+The server's `instructions` (what Claude Code passes to the model at the
+start of a session) say the same in a few lines, and that the prompt is the
+confirmation: for an action the user asked for, no second question in the
+conversation is needed.
+
+What this does NOT cover, by Claude Code's own design: code the user installs
+into it. A mod's own calls (`$.mcp.call`) raise no permission prompt, and an
+Agent SDK application answers for its user in its `canUseTool` callback; a
+call of either kind reaches the server like a prompted one and is granted.
+The gate holds against the model in every permission mode — not against a mod
+or an application someone chose to install.
+
+### `allow` and `deny`
 
     claude mcp remove myagent -s user
     claude mcp add --scope user -e MYAGENT_MCP_CONFIRM=allow myagent -- <python> <server.py>
+
+`allow` grants every confirmation and marks nothing, so Claude Code's own
+per-call permission prompt is the only gate — and a session in
+`bypassPermissions` mode shows none, while one in `auto` mode leaves the
+decision to a classifier, not to a person. `deny` refuses every confirmation.
+
+### A refusal is nobody's decision
+
+A refusal names the dialog MyAgent would have shown ("Send a Proton email
+from roman1@ri.com.au?") and says, in MyAgent's own words for a confirmation
+no person answered, that nobody decided:
+
+    user denied: proton_send was rejected by the user
+    [This was not a person's decision: the action needs a person's approval, and …
+    Nobody approved it and nobody refused it. Do not try it again in this run; …]
+
+The first line is the mail tool's own and not the server's to change; the
+bracket is added by MyAgent's dispatcher from the reason the server leaves in
+`_confirm_refusal`. A call the USER declines at Claude Code's prompt never
+reaches the server: Claude Code reports that one, and it was a person's
+decision.
 
 `COMMAND_BLOCKED` patterns are refused either way, inside MyAgent's
 `run_powershell`. Note that list is Windows-shaped; `rm -rf /` is a CONFIRM
 pattern (`\brm\b`), not a blocked one.
 
-The refusal names the dialog MyAgent would have shown ("Send a Proton email
-from roman1@ri.com.au?"), so the person who asked can be told exactly what
-was declined.
-
 ### One call granted, the registration kept
+
+Since 2027-01-01 this route is needed only where Claude Code cannot ask: a
+client that is not Claude Code, a headless run, a confirm-pattern command
+through `run_command`. It has no human gate of its own — the only check on it
+is Claude Code's permission prompt for the command that runs the script; a
+session in `bypassPermissions` mode shows none, and one in `auto` mode leaves
+that decision to a classifier.
 
 The policy is read from the environment once, at import, so a separate client
 process that spawns `server.py` with the variable set grants confirms in THAT
-child alone — the registered server stays deny-by-default. Verified
+child alone — the registered server keeps its own policy (deny-by-default
+when this was written). Verified
 2026-11-07: a `proton_send` the registered server had refused, sent this way
 from the same Claude Code session once the user had asked for it explicitly.
 From the venv, in the repo root:
@@ -96,9 +176,18 @@ microphone call from Claude Code's terminal raises that app's own prompt.
 ## Checks
 
     <venv python> smoke.py     # list + read-only calls, zero tokens
-    <venv python> smoke2.py    # screenshot image, clipboard, the deny policy
+    <venv python> smoke2.py    # screenshot image, clipboard, a confirm-pattern command refused
+    <venv python> smoke3.py    # who answers a confirmation: the three policies, the marker, the client
 
-Both spawn `server.py` with this process's WHOLE environment
+`smoke3.py` (2027-01-01) sends no mail and deletes nothing: the one call that
+is GRANTED names an account that does not exist, an attachment that does not
+exist and a recipient at `.invalid`, so it ends in an error after the
+confirmation and before any connection. It spawns the server six times — as
+another client, as `claude-code` at the floor version and one below it, and
+under `deny`, a misspelt value and `allow` — and checks the fifteen markers,
+the server's instructions, each grant and each refusal's wording.
+
+All three spawn `server.py` with this process's WHOLE environment
 (`env=dict(os.environ)`), as Claude Code does. Left to the SDK's default the
 child gets a dozen variables, and on Windows `OneDrive` is not one of them:
 `datapaths` then falls back to the repo-root `skills/` folder and the server
@@ -106,7 +195,8 @@ serves 98 tools and `No skills defined.` — the first Windows run, 2026-11-07,
 until the scripts passed the environment. They also set stdout to UTF-8, since
 a cp1252 Windows console cannot print the `•` / `⚠` in tool results, and the
 `run_command` check joins its two commands with `;`, which bash and PowerShell
-share. Both pass on the Windows laptop since that day.
+share. The first two pass on the Windows laptop since that day, `smoke3.py`
+since 2027-01-01.
 
 ## Live use
 
@@ -140,7 +230,11 @@ MyAgent run, and both are worth knowing before pasting the next instruction:
   went through the one-call client because the instruction asked for them in
   so many words; Claude Code's own permission prompt is the only gate on that
   path, and a session with permissions bypassed has none. For unattended runs
-  MyAgent's dialog, or the Telegram relay, remains the safer design.
+  MyAgent's dialog, or the Telegram relay, remains the safer design. (Since
+  2027-01-01 a mail send, reply, trash or label deletion called through the
+  registered server shows Claude Code's approval prompt instead — one
+  keypress each, in every permission mode — and needs no one-call client:
+  see Confirmations.)
 - **Browser steps.** The skills are written for MyAgent's `browser_*` tools.
   In Claude Code the tighter route is a small Playwright script per checkpoint
   (form filled and read back; Continue and the confirm dialog; Confirm and the
@@ -174,7 +268,9 @@ Proton and Outlook, nothing else touched; the saved settings read through
 that made it safe is the one to keep: the read-only and mark-read calls went
 through the REGISTERED server, and the four `*_trash` calls plus the send went
 through the one-call allow client above, one script per phase, each granted
-result carrying the server's `granted without MyAgent's dialog` note. The
+result carrying the server's `granted without MyAgent's dialog` note. (Since
+2027-01-01 such calls go through the registered server as well, each at
+Claude Code's approval prompt.) The
 over-trash hazard MyAgent's version of this instruction guards against (a
 2026-06-08 run trashed every unread email) does not change here: the
 numbered list is the only authority, and the matching step is what enforces
@@ -217,6 +313,36 @@ new tool does: at its server's next start, so after `/mcp` → Reconnect.
 
 Server log lines go to stderr (Claude Code's MCP log); the protocol owns the
 real stdout, and fd 1 is pointed at stderr so child processes cannot corrupt it.
+
+### One keypress for a mail send (2027-01-01, the Windows laptop)
+
+A test email asked for in a Claude Code session ("write an email from … to
+…") was refused by the registered server and went out through the one-call
+client above — a refused call, a reading of this file, a hand-written script
+and a run of it, in a session whose default permission mode is `auto`, so
+probably with no prompt shown at any step. The user's question — why this is
+trouble here and seamless in MyAgent — and then "do the one keystroke
+version. Just confirm this will not change the behaviour of MyAgent at all"
+gave the Confirmations section above its present form.
+
+What was measured on the way, worth knowing before relying on it elsewhere:
+
+- Claude Code names itself `claude-code` at initialize and gives its version
+  (`2.1.358` that day), and declares the `elicitation` capability.
+- A tool marked `requiresUserInteraction` by THIS SDK (`mcp` 1.27.0:
+  `types.Tool(..., _meta={...})`) is honoured: in headless runs the marked
+  tool came back `MCPTool requires permission.` without reaching the server,
+  under `auto` with the tool allow-listed and under `bypassPermissions`,
+  while an unmarked tool ran — a probe server first, then this server itself
+  with a `proton_send` that could go nowhere.
+- Nothing in MyAgent changed: the folder reads the package, and the refusal's
+  honest wording comes from `_confirm_refusal`, which MyAgent's dispatcher
+  has read since 2026-12-03.
+
+Not yet seen by anyone: the prompt itself. The session that made the change
+ran the old server, and a headless run can show only the refusal — the first
+mail send after `/mcp` → Reconnect is the check. `docs/mcp-mail-approval-prompt-2027-01-01.md`
+has the rest, with three things found that day and left.
 
 ## Skills
 

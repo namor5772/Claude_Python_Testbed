@@ -1872,12 +1872,20 @@ clipboard commands. Tools appear in Claude Code as mcp__myagent__<name>.
              of a MyAgent run — there is no run here), and MyAgent's own MCP
              servers.
 
-Confirmations: no dialog can open in the server, so by default every action
-MyAgent would ask about — a confirm-pattern command, a mail send or trash —
-is REFUSED, with a result naming the dialog that would have been shown.
-Registering the server with MYAGENT_MCP_CONFIRM=allow lets it grant them,
-Claude Code's own per-call prompt then being the gate. Blocked patterns are
-refused either way.
+Confirmations (this paragraph is of 2027-01-01): no MyAgent dialog can open
+in the server, so a confirmation is answered by a policy. By default the
+fifteen mail tools that always confirm — send, reply, send_draft, trash and
+delete_label of gmail, proton and outlook — are marked so that Claude Code
+shows the user its own approval prompt on every call, in every permission
+mode, and the confirmation of a call that arrives from such a Claude Code
+(2.1.292 or later) is granted. Everything else MyAgent would ask about — a
+confirm-pattern command, a move to Trash or Spam by a modify_labels tool,
+any call from another client — is REFUSED, with a result that names the
+dialog and says that no person decided. Registering the server with
+MYAGENT_MCP_CONFIRM=allow lets it grant every confirmation with nothing
+asked, Claude Code's own per-call prompt then being the only gate;
+MYAGENT_MCP_CONFIRM=deny refuses every one, the default until that day.
+Blocked patterns are refused either way.
 
 manage_memories must name its memory there ("shared", or a memory's name),
 because the server is not a run of an instruction.
